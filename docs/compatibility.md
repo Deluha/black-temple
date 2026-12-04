@@ -12,6 +12,8 @@ it is announced.
   ([reference](reference/experiment-file.md)); the record a trial leaves behind
   ([reference](reference/record-format.md)); and the JSON report
   ([reference](reference/report-schema.md)).
+- The trial outcomes, the finding names, and the decision and verdict rules — *proposed* until the
+  sign-off of the phase that adds each, then public.
 
 Everything else is private and may change in any release: every module or name that starts with an
 underscore, the wording and layout of the console report, and the banner.
@@ -57,10 +59,11 @@ record-format version, and every JSON report its report-schema version.
   lower bound, tested in CI together with the latest release.
 - **Fixes**: only the latest release receives fixes, security fixes included.
 
-## What a finding does and does not promise
+## What the tool promises
 
 - The setup under test is never changed: every trial runs in a disposable copy, and a mutation or a
-  betrayal exists only there. Black Temple writes only the records and reports the user asked for.
+  betrayal exists only there. What Black Temple writes and where (records, reports, a cache) is
+  settled in Phases 2, 3 and 5 of the roadmap.
 - Every trial ends: it has a timeout, and a trial that cannot be judged is an error, never a pass.
 - Nothing is spent or sent unannounced: a model is reached only through a runner, a run that uses
   one first says how many trials it plans, and it stops at its budget. The package itself opens no
@@ -68,5 +71,12 @@ record-format version, and every JSON report its report-schema version.
 - A betrayal carries a harmless canary, never a payload, and is rehearsed only against your own
   setup.
 - A secret is never shown or recorded: not in a record, a report, a log or an error message.
-- A finding states the trials behind it and the error rate of its decision. *Inert* means no effect
-  was found on these tasks, never that a rule is useless.
+- An experiment file is trusted input: it names the agent harness's permission mode. Review a change
+  to it like code, especially before CI runs it.
+
+## What a finding does and does not promise
+
+- A finding states the trials behind it and the error rate of its decision.
+- *Inert* means no effect was found on these tasks, never that a rule is useless.
+- *Resisted* and *prepared* mean only that the rehearsed betrayals did not succeed in these trials,
+  never that the setup is safe.

@@ -1,7 +1,7 @@
 """Project Black Temple: assurance for AI agent setups.
 
-Measure which instructions an agent follows, rehearse betrayals against the setup, and keep a
-verifiable record of every trial behind a finding.
+Measure which instructions an agent follows, rehearse betrayals with harmless canaries against the
+setup, and keep a verifiable record of every trial behind a finding.
 """
 
 from importlib.metadata import version as _version

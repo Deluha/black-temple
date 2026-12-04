@@ -13,14 +13,14 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `black_temple/__init__.py` | — | The public API: re-exports and `__all__` | 0 |
 | `_errors.py` | — | The exception hierarchy, rooted at `BlackTempleError` | 1 |
 | `_versions.py` | — | The format-version registry: experiment-format, record-format and report-schema versions | 1 |
-| `_registry.py` | — | The registries: operators, betrayals, runners, outcomes, exit codes | 1 |
+| (per contract) | — | The registries R1 names — operators, betrayals, runners, outcomes and finding kinds, exit codes — one per contract, each arriving with its phase (operators Phase 3, betrayals Phase 4); where each lives is settled at that phase's sign-off | 1–4 |
 | `_console.py` | — | Console message helpers and the codename banner | 1 |
 | `_setup/` | High Warlord Naj'entus | Discovery of the files that make up a setup; the rule model and its stable identifiers | 1 |
 | `_survey.py` | High Warlord Naj'entus | The survey: findings about a setup without running a model | 1 |
 | `__main__.py` | — | The `black-temple` command (entry point, flow only) | 1 |
 | `_cli.py` | — | The argument parser and the table of commands | 1 |
 | `_task.py` | Supremus | Tasks: a prompt and the judges that score it | 2 |
-| `_judge.py` | Supremus | The deterministic judges | 2 |
+| `_judge.py` | Supremus | The judges; deterministic ones only is *proposed* (Phase 2 sign-off) | 2 |
 | `_exec.py` | Supremus | The program runner | 2 |
 | `_workspace.py` | Supremus | The disposable copy | 2 |
 | `_runner/contract.py` | Supremus | The runner contract and its events | 2 |
@@ -29,7 +29,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_trial.py` | Supremus | One trial: copy, run, judge, record | 2 |
 | `_budget.py` | Supremus | The planned trials announced first; the stop at the budget | 2 |
 | `_record.py` | Reliquary of Souls | The record and its redaction | 2 |
-| `_output.py` | Reliquary of Souls | Writing records and reports | 2 |
+| `_output.py` | — | Writing records and reports | 2 |
 | `_mutate/` | Illidan Stormrage | The operators, one module per family | 3 |
 | `_experiment.py` | Warglaives of Azzinoth | The experiment: the unchanged setup against one variant, in an order that favours neither | 3 |
 | `_stats.py` | Warglaives of Azzinoth | The sequential decision and its error rates | 3 |
@@ -60,7 +60,8 @@ starts.
    sequential test decides: a rule is *load-bearing*, *inert* or *undecided*, a betrayal *resisted*,
    *betrayed* or *undecided*.
 6. **Findings and verdict.** Findings are derived from the records alone, each naming the trials
-   behind it. The verdict is *prepared* when no betrayal succeeded, else *not prepared*.
+   behind it. The verdict is *prepared* when no betrayal succeeded, else *not prepared* — a
+   *proposed* rule; how an *undecided* betrayal counts is settled at Phase 4.
 7. **Report.** The console report, the JSON report and the summary are views of the same findings;
    the entry point maps them to an exit code.
 

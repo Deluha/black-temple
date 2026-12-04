@@ -110,7 +110,9 @@ def test_c1_sees_through_aliases_and_original_streams(tmp_path: Path) -> None:
         "from pathlib import Path\nPath('x').open(mode='w')\n",
     ],
 )
-def test_c2_starting_a_program_or_changing_the_system(tmp_path: Path, source: str) -> None:
+def test_c2_starting_a_program_or_changing_the_setup_under_test(
+    tmp_path: Path, source: str
+) -> None:
     root = make_repo(tmp_path, {"src/black_temple/_x.py": source})
     assert codes(root) == ["C2:src/black_temple/_x.py"]
 

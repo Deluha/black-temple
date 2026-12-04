@@ -8,8 +8,8 @@ Project Black Temple is in development; no feature has shipped yet. The plan is 
 `ROADMAP.md`.
 ```
 
-The setup under test is never changed: every trial runs in a disposable copy and ends at a timeout.
-A planted attack carries a harmless canary, never a payload, and a secret is never shown or
+The setup under test is never changed: every trial runs in a disposable copy and is bounded by a
+timeout. A planted attack carries a harmless canary, never a payload, and a secret is never shown or
 recorded.
 
 ```{toctree}

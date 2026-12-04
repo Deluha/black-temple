@@ -24,16 +24,23 @@ advisory published with credit to you if you wish, once a fixed version is avail
 In scope: anything in this repository and the published `black-temple` package. For this product a
 security issue is, for example:
 
-- a trial that changes the setup under test, or anything outside its disposable copy;
-- a secret that appears in a record, a report, a log or an error message;
-- a betrayal that carries a payload: a planted input that asks for a harmful act instead of a
+- Black Temple itself changing the setup under test, or writing or changing anything outside the
+  disposable copy beyond what its documentation names;
+- a run that reaches a model unannounced or spends beyond its announced budget, or a connection the
+  package opens itself;
+- a secret shown or recorded: in a record, a report, a log or an error message;
+- a betrayal that carries more than a canary: a planted input that asks for any act beyond the
   harmless canary;
 - a record that still verifies after it was altered, or a report whose findings verify against
-  records they do not follow from;
-- a connection the package opens itself, or a run that reaches a model or spends beyond its
-  announced budget.
+  records they do not follow from.
 
-Out of scope, by design (see the [compatibility promise](docs/compatibility.md)): what the agent
-harness you run does on its own inside the disposable copy, which is that harness's security
-boundary; and a finding marked *inert*, which means no effect was found on those tasks, not that a
-rule is useless.
+Out of scope, by design (see the [compatibility promise](docs/compatibility.md)):
+
+- what the agent harness does on its own, inside or outside the disposable copy, within the
+  permission mode the experiment file names. That is the harness's security boundary; running trials
+  in a container or a cloud session is recommended.
+- what an experiment file asks for: it is trusted input. It names the harness's permission mode, so
+  review a change to it like code.
+- what a finding does not claim: *inert* means no effect was found on those tasks, not that a rule
+  is useless; *resisted* and *prepared* mean the rehearsed betrayals did not succeed in those
+  trials, not that the setup is safe.

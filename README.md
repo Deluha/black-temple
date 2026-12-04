@@ -23,16 +23,17 @@ one method, the experiment: change one thing, run the agent again on the same ta
    connector, and learn whether the setup resisted.
 4. **Record** every trial in a tamper-evident record, so a finding can be checked and attested.
 
-The setup under test is never changed: every trial runs in a disposable copy and ends at a timeout. A
-run that uses a model says first how many trials it plans and stops at its budget. A planted attack
-carries a harmless canary, never a payload. A secret is never shown or recorded. A Python library and a
-`black-temple` command with no runtime dependency, driving the agent harness you already have; no
+The setup under test is never changed: every trial runs in a disposable copy and is bounded by a
+timeout. A run that uses a model says first how many trials it plans and stops at its budget. A planted
+attack carries a harmless canary, never a payload. A secret is never shown or recorded. A Python library
+and a `black-temple` command with no runtime dependency, driving the agent harness you already have; no
 server, no account, no telemetry.
 
 It is not the first project to touch any one of these parts; the
 [roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#what-project-black-temple-is)
-names the existing ones and says what this project adds: one engine for all of them, over the whole
-setup, with stated uncertainty and verifiable records.
+names the existing ones. What this project aims to add — *proposed*, pending a written comparison
+with them — is one engine for all of them, over the whole setup, with stated uncertainty and
+verifiable records.
 
 ## Quick start
 
@@ -63,7 +64,8 @@ You are not prepared: 1 of 2 betrayals succeeded.
 
 Each system is named after the Black Temple and the encounters inside it. **Illidan Stormrage**, the lead
 feature, is spectral sight: guidance mutation, which shows the rules an agent follows and the ones it
-ignores. The full table is in the [roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#codenames). The codenames
+ignores. The full table is in the
+[roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#codenames). The codenames
 appear in a banner on an interactive terminal only; logs and CI output stay plain.
 
 ## Documentation

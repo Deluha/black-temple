@@ -15,15 +15,15 @@ through [the verify command](qa-and-ci.md#verify).
 
 - All console output goes through the helpers in `black_temple._console` (R2, checker C1).
 - Shape: what happened — why — the next step. Example:
-  `No experiment file found at black-temple.toml. Pass one with: black-temple run --experiment <file>`.
+  `Budget spent after 40 of 60 trials; 3 comparisons stopped early. Raise it in the experiment file.`
 - Plain text. Colour and the codename banner appear only on an interactive terminal; logs, CI output
   and `--quiet` runs stay plain.
 - A secret is never printed (R9): a message says that a value is missing or does not match, never
   what it is.
-- The vocabulary is fixed by the [ROADMAP words](../../../../ROADMAP.md#words) (setup, rule, task,
-  trial, record, mutation, betrayal, experiment, runner) and by the outcomes: a trial `passed`,
-  `failed` or ended in `error`; a rule is *load-bearing*, *inert*, *undecided* or *unexercised*; a
-  betrayal is *resisted*, *betrayed* or *undecided*; the verdict is *prepared* or *not prepared*.
+- Use the [ROADMAP words](../../../../ROADMAP.md#words) and the outcome names its phases give, never
+  a synonym. The outcome names are *proposed* until their phase's sign-off: trial outcomes at Phase 2,
+  finding names at Phase 3, betrayal results and the verdict rule at Phase 4 — including how an
+  *undecided* betrayal counts toward the verdict.
 - *Inert* always reads as "no effect found on these tasks", never as "useless"; a finding names the
   trials behind it.
 - A run that uses a model states the trials it plans and its budget before the first trial (R5).
@@ -33,7 +33,8 @@ through [the verify command](qa-and-ci.md#verify).
 ## CLI flags
 
 - Long flags in kebab case (`--no-color`); a short flag only for the most common ones (`-q`).
-- Shared flags (`--quiet`, `--experiment`, `--format`, `--output`) mean the same on every command.
+- Shared flags (`--quiet`, `--format`, `--output`) mean the same on every command. Command and flag
+  names are *proposed* until the Phase 1 sign-off.
 - No flag ever carries a secret; a credential stays in the agent harness's own configuration.
 - Exit codes are a documented, tested table; a new code is an ask-first item.
 
