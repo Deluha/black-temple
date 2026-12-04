@@ -23,4 +23,5 @@ reference. Any change to one of them is an ask-first item (R6).
    refused with a clear error that says what to change; add a compatibility test with a committed
    sample of the old format.
 7. Changelog entry under *Added* or *Changed*, naming the format and its version (R7).
-8. The session runs [the verify command](../qa-and-ci.md#verify), then the `reviewer`.
+8. The `reviewer` reviews the diff; the session then runs
+   [the verify command](../qa-and-ci.md#verify) once, after the last fix.

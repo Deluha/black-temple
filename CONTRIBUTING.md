@@ -34,8 +34,8 @@ the docs build and workflow lint.
    before code is written: the three formats (experiment file, record, report schema), the
    outcomes, the decision and verdict rules and exit codes, public API and command signatures,
    runtime dependencies, anything that lets a trial change the setup under test, exceed the budget
-   or plant a payload, and CI. The full list and the
-   reasons are in the
+   or plant a payload, the guidance machinery and CI, and publishing a release. The full list and
+   the reasons are in the
    [conventions](.claude/skills/black-temple-development/references/conventions.md#ask-first).
 2. Follow the [conventions](.claude/skills/black-temple-development/references/conventions.md#hard-rules)
    and the [style guide](.claude/skills/black-temple-development/references/style.md). Tests live

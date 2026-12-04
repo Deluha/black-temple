@@ -123,8 +123,9 @@ at the top of each workflow.
 
 - **Cloud sessions** run in the `black-temple-dev` environment: limited network with the package
   registries allowed, no variables, and a setup script that installs a `uv` new enough for
-  `required-version` in `pyproject.toml` and syncs the locked environment. `session-start.sh` then
-  only confirms the sync and installs the git hooks.
+  `required-version` in `pyproject.toml`, syncs the locked environment, and caches the docs group and
+  the pre-commit hook environments. `session-start.sh` then only confirms the sync (the docs group
+  stays in uv's cache, for `uv run --group docs`) and installs the git hooks.
 
 ## Permissions
 
@@ -134,7 +135,7 @@ The `permissions` block of `.claude/settings.json`, which holds the exact entrie
 |---|---|---|
 | `allow` | the verify command and the checkers; `uv run pytest`, `ruff`, `mypy` and `pre-commit run`; `uv sync`; `git status`, `diff` and `log`; `uv run actionlint` | Local checks run without a prompt |
 | `ask` | an edit of the guidance machinery and CI (`CLAUDE.md`, `.claude/settings.json`, `.claude/agents/`, `.claude/hooks/`, `.claude/rules/`, a skill's `SKILL.md`, `tools/check_*.py`, `.github/workflows/`, `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`), of `.claude/settings.local.json`, of `pyproject.toml` and of the three format references; `uv add`, `uv remove`, `uv publish`, `git push`, `git tag` | The mechanical half of the [ask-first list](conventions.md#ask-first); `git push`, the local settings and the whole of `pyproject.toml` are gated beyond it |
-| `deny` | a `Read` of a secret file (`.env`, `.env.*`, `*.pem`, `*.key`, credential files in the home directory) or of `evals/`; the `Explore` agent | Keeps secrets (R9) out of the session and the evals' expected answers away from the Read tool (they are not read through git or the shell either); `Explore` bypasses the `reader` |
+| `deny` | a `Read` of a secret file (`.env`, `.env.*`, `*.pem`, `*.key`, credential files in the home directory) or of `evals/`; the `Explore` agent | Keeps secrets (R9) out of the session and the evals' expected answers away from the Read tool (git and the shell leave `evals/` out by convention only); `Explore` bypasses the `reader` |
 
 ## Supply chain
 

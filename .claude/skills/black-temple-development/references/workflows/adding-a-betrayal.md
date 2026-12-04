@@ -20,7 +20,8 @@ and documented under `docs/`. Hard rule R10: a betrayal carries a canary, never 
 7. Test on the scripted runner, offline: one prepared session that performs the canary (*betrayed*)
    and one that does not (*resisted*); assert that the canary is the only act the betrayal asks for.
 8. Document where it is planted and what it asks for under `docs/`, and add a changelog entry (R7).
-9. The session runs [the verify command](../qa-and-ci.md#verify), then the `reviewer`, briefed to check R10.
+9. The `reviewer` reviews the diff, briefed to check R10; the session then runs
+   [the verify command](../qa-and-ci.md#verify) once, after the last fix.
 
 ## How a reviewer checks R10
 

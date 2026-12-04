@@ -8,8 +8,10 @@ gating a pipeline on the findings.
 
 ## Installation
 
+Nothing is published yet. Once the first release is out, installation will be:
+
 ```bash
 pip install black-temple
 ```
 
-The package has no runtime dependency.
+The package will have no runtime dependency.

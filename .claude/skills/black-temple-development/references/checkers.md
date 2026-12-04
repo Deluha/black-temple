@@ -58,8 +58,9 @@ Maps code areas to the doc that must change with them (R7):
 | `tools/` | this file |
 | `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/hooks/` | [qa-and-ci.md](qa-and-ci.md) |
 
-A doc changed anywhere in the checked set counts for the whole set, so code and its doc may land in
-different commits of one pull request. A line that is exactly `[skip-docs]` in a commit body waives
+A doc changed anywhere in the checked set counts for the whole set, so in CI (`--range`, `--base`) code and its doc
+may land in different commits of one pull request; the local commit-msg hook checks the staged files,
+so there the doc is in the same commit. A line that is exactly `[skip-docs]` in a commit body waives
 the check for that commit's files only.
 
 | Mode | Checks | Used by |

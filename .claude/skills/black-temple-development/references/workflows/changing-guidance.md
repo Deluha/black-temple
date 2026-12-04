@@ -12,8 +12,9 @@ on the [ask-first list](../conventions.md#ask-first). What the guidance checker 
 - Model tiers (an agent's `model` and `effort`) are named only in the agent's frontmatter and the
   [roles table](../recipes.md#roles); G6 keeps the two equal.
 - `evals/evals.json` is not read inside a session: `.claude/settings.json` denies `Read(evals/**)` so
-  the expected answers stay hidden from the agent they test, and it is not read through git or the
-  shell either. The owner edits the evals outside a session; checker G7 still validates them.
+  the expected answers stay hidden from the agent they test. Only the Read tool is denied: git and
+  the shell leave `evals/` out by convention (`git diff <range> -- . ':!evals'`), the session's own
+  diff reads included. The owner edits the evals outside a session; checker G7 still validates them.
 
 ## Steps
 
@@ -28,7 +29,8 @@ on the [ask-first list](../conventions.md#ask-first). What the guidance checker 
    `CLAUDE.md`, its row in the [ask-first table](../conventions.md#ask-first) and the list's row in
    [qa-and-ci.md](../qa-and-ci.md#permissions).
 6. Prefer a mechanical guard over a guidance line ([lessons loop](../recipes.md#lessons-loop)).
-7. The session runs [the verify command](../qa-and-ci.md#verify), then the `reviewer`.
+7. The `reviewer` reviews the diff; the session then runs
+   [the verify command](../qa-and-ci.md#verify) once, after the last fix.
 
 ## Verification
 

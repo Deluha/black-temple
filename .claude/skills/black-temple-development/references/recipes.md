@@ -32,7 +32,8 @@ the phase in `ROADMAP.md`).
 
 ## Roles
 
-Model and effort live only here and in each agent's frontmatter; checker G6 keeps the two equal.
+Model and effort live only here, in each agent's frontmatter and, for the session, in
+`.claude/settings.json`; checker G6 keeps the table and the frontmatter equal.
 
 | Role | Agent | Model | Effort | Tools | Use it for |
 |---|---|---|---|---|---|

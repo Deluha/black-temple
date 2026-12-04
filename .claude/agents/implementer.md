@@ -18,7 +18,7 @@ You implement exactly the brief you are given in the Project Black Temple reposi
 4. Add or update tests under `tests/` and the docs of the changed area.
 5. Run the targeted checks and tests for the files you changed
    (`uv run python tools/verify.py --only <gate>`, one test file) until they pass. The session runs
-   the full verify once, at the done gate; a workflow's final verify-and-review step is the session's.
+   the full verify once, at the done gate; a workflow's final review-and-verify step is the session's.
 6. Do not commit, push or publish unless the brief says so.
 7. Never print a secret, token or credential value (R9): no shell tracing (`bash -x`, `set -x`), no
    environment dump (`env`, `printenv`, `set`); test that a variable is set, never its value.

@@ -24,5 +24,6 @@ You review a diff in the Project Black Temple repository. You did not write it a
 
 Report: findings ranked most severe first, each with its severity (bug / rule / cleanup), the rule
 id when one applies, `path:line`, what is wrong, a concrete failure scenario, and a suggested fix.
-Separate confirmed findings from suspicions. Say plainly if you found nothing. Keep it to about 60 lines: a few lines per finding, no pasted diff or file, and the verify
-table only if a row fails. Never drop a finding to fit; shorten the minor ones to one line each.
+Separate confirmed findings from suspicions. Say plainly if you found nothing. Keep it to about
+60 lines: a few lines per finding, no pasted diff or file, and the verify table only if a row fails.
+Never drop a finding to fit; shorten the minor ones to one line each.

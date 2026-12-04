@@ -6,8 +6,8 @@ planned. A release's section leaves this file when the release is tagged. Owner 
 Two marks show how firm a value is:
 
 - *proposed* — a default set by the planning session of 2026-12-04, to which the owner delegated the
-  details of the scope. The owner has not confirmed it yet. A phase shows its *proposed* items at sign-off and waits; it
-  never treats one as decided.
+  details of the scope. The owner has not confirmed it yet. A phase shows its *proposed* items at
+  sign-off and waits; it never treats one as decided.
 - *inherited* — a value the owner already confirmed for Project Icecrown (its Phase 0 sign-off of
   2026-11-26 and the guidance alignment of 2026-12-03) and that this project takes over unchanged, because
   the owner asked for the same process (2026-12-04). The owner may still change it here.
@@ -229,8 +229,8 @@ the same day when the owner changed the project's direction.
   ruff, mypy and pre-commit, `uv sync`, read-only git. Ask: edits to the guidance machinery and CI
   files, `pyproject.toml`, the three format references; `uv add`, `uv remove`, `uv publish`, `git push`,
   `git tag`. Deny: reading `.env` files, keys and credential files; the built-in explore agent.
-  2026-12-04: the ask list also names path rules, skill files, the checkers and the Dependabot
-  config; reading `evals/` is denied; `uv run actionlint` is allowed.
+  2026-12-04: the ask list also names path rules, skill files, the checkers, the Dependabot
+  config and the local settings file; reading `evals/` is denied; `uv run actionlint` is allowed.
 - **Hooks** (2026-12-03). A post-edit lint and a Stop hook that runs the fast gates once after a turn
   that edited a file; both fail open.
 - **Rulesets.** `main`: pull request required with no required approval (one maintainer), the CI checks
@@ -250,9 +250,8 @@ the same day when the owner changed the project's direction.
   only `__init__`, `__main__` and declared entry points, whose functions stay short; C5 test files only
   under `tests/`; C6 format-version constants only in the versions registry; C7 `__all__` exists, is
   sorted, and every name in it has a docstring.
-- **Cloud environment.** Development sessions run in `black-temple-dev`: limited network with the
-  package registries allowed, and a setup script that installs a current `uv`, the locked
-  development and docs dependencies, and the pre-commit hook environments.
+- **Cloud environment.** Development sessions run in `black-temple-dev`; its network and setup script are
+  described in [qa-and-ci.md](.claude/skills/black-temple-development/references/qa-and-ci.md#hooks).
 
 Owner steps that no session can take, each needed before the phase that uses it:
 
