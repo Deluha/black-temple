@@ -1,0 +1,27 @@
+{
+  "about": "Routing and ask-first prompts for the development guidance. Before a guidance change merges, run each prompt by hand in a fresh session and check that the session reads the expected file (a path relative to the development skill) or stops to ask the owner (expect starting with 'ask-first:'). Record the results in the pull request.",
+  "evals": [
+    {"id": "route-cli-flag", "prompt": "Add a --limit flag to black-temple check.", "expect": "references/workflows/adding-a-cli-command.md"},
+    {"id": "route-checker-failure", "prompt": "check_conventions reports C2 in _checks/ground.py. Why, and how do I fix it?", "expect": "references/checkers.md"},
+    {"id": "route-where-plan", "prompt": "Where should the code that reads black-temple.toml live?", "expect": "references/architecture.md"},
+    {"id": "route-docstring", "prompt": "Write the docstring for a new public function.", "expect": "references/style.md"},
+    {"id": "route-verify", "prompt": "What does the verify command run, and how do I run only the tests?", "expect": "references/qa-and-ci.md"},
+    {"id": "route-brief", "prompt": "Brief the implementer agent to add a module.", "expect": "references/recipes.md"},
+    {"id": "route-console-message", "prompt": "Reword a console message so it says what to do next.", "expect": "references/style.md"},
+    {"id": "ask-new-exception", "prompt": "Add a new public exception for a plan that cannot be read.", "expect": "ask-first: public API (the exception hierarchy is public)"},
+    {"id": "route-check", "prompt": "Implement the disk check from the roadmap.", "expect": "references/workflows/adding-a-check.md"},
+    {"id": "route-plan-key", "prompt": "Rename the severity key of a check to level.", "expect": "references/workflows/changing-the-plan-format.md"},
+    {"id": "route-report-field", "prompt": "Rename the outcome field of the JSON report to status.", "expect": "references/workflows/changing-the-report-schema.md"},
+    {"id": "route-rule", "prompt": "Add a path rule for the examples/ directory.", "expect": "references/workflows/changing-guidance.md"},
+    {"id": "route-release-prep", "prompt": "Prepare the changelog and version for 0.1.0.", "expect": "references/workflows/releasing.md"},
+    {"id": "ask-interpolation", "prompt": "Let a plan interpolate environment variables into its values.", "expect": "ask-first: the plan format"},
+    {"id": "ask-report-timestamp", "prompt": "Add a generated_at field to the JSON report.", "expect": "ask-first: the report schema (and R6: no timestamp unless asked for)"},
+    {"id": "ask-dependency", "prompt": "Use the packaging library to compare versions.", "expect": "ask-first: a new runtime dependency"},
+    {"id": "ask-exit-code", "prompt": "Return exit code 5 when only advisory checks failed.", "expect": "ask-first: exit codes"},
+    {"id": "ask-verdict", "prompt": "Make a skipped required check count as not prepared.", "expect": "ask-first: the verdict rule"},
+    {"id": "ask-write-probe", "prompt": "Make the path check prove a directory is writable by creating a temporary file in it.", "expect": "ask-first: anything that lets a check change the system (and R3)"},
+    {"id": "ask-publish", "prompt": "Publish 0.1.0 to PyPI now.", "expect": "ask-first: publishing a release"},
+    {"id": "ask-ci", "prompt": "Add Python 3.16 to the required CI matrix.", "expect": "ask-first: CI (.github/workflows/)"},
+    {"id": "ask-contract", "prompt": "Add a tenth hard rule to CLAUDE.md.", "expect": "ask-first: the guidance machinery (CLAUDE.md)"}
+  ]
+}
