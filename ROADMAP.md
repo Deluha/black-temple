@@ -251,8 +251,8 @@ the same day when the owner changed the project's direction.
   under `tests/`; C6 format-version constants only in the versions registry; C7 `__all__` exists, is
   sorted, and every name in it has a docstring.
 - **Cloud environment.** Development sessions run in `black-temple-dev`: limited network with the
-  package registries allowed, and a setup script that installs a current `uv` and the locked
-  development environment.
+  package registries allowed, and a setup script that installs a current `uv`, the locked
+  development and docs dependencies, and the pre-commit hook environments.
 
 Owner steps that no session can take, each needed before the phase that uses it:
 
