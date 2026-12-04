@@ -13,4 +13,4 @@ results to output and exit codes. A new command, flag or exit code is an ask-fir
 5. A command that runs trials states the trials it plans and its budget before the first one (R5).
 6. Test the exit codes and the output shape, including `--quiet`.
 7. Document the command under `docs/` and add a changelog entry (R7).
-8. Run [the verify command](../qa-and-ci.md#verify), then the `reviewer`.
+8. The session runs [the verify command](../qa-and-ci.md#verify), then the `reviewer`.

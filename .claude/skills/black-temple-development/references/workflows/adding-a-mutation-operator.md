@@ -20,4 +20,4 @@ Stormrage, the operator contract). The contract is fixed in Phase 3 and document
 6. Test on the scripted runner and on a setup the test builds itself (`tmp_path`), offline (R5); add
    a property-based test that every other rule's text and identifier stay unchanged.
 7. Document the operator under `docs/` and add a changelog entry (R7).
-8. Run [the verify command](../qa-and-ci.md#verify), then the `reviewer`.
+8. The session runs [the verify command](../qa-and-ci.md#verify), then the `reviewer`.

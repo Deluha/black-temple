@@ -17,7 +17,7 @@ uv run ruff check --fix; uv run ruff format # lint and format
 ## Operating principles
 
 1. **Flag uncertainties — ask, don't assume.** Validate a request against the repository's patterns
-   and flag a conflict. Unattended: take the most reasonable reading and record the assumption.
+   and flag a conflict. Unattended and not ask-first: take the most reasonable reading, record it.
 2. **Roles.** The session designs, signs off, writes briefs and owns the ask-first gates and the done
    gate: it reads the diff and runs the verify command itself. The `implementer` writes, the `reader`
    reads, the `reviewer` reviews. A small edit (one file, about 20 changed lines, no ask-first item,
@@ -33,7 +33,7 @@ uv run ruff check --fix; uv run ruff format # lint and format
 Short form; the full form and its reasons are in
 [conventions.md](.claude/skills/black-temple-development/references/conventions.md#hard-rules).
 
-- **R1** Registries (operators, betrayals, runners, outcomes, findings, exit codes, format
+- **R1** Registries (operators, betrayals, runners, outcomes, finding kinds, exit codes, format
   versions) are imported, never hardcoded.
 - **R2** Shared helpers are reused, never re-implemented; console output goes through the message
   helpers.
@@ -69,9 +69,9 @@ Stop and ask the owner before changing any of these
 2. Route through the skill and read the routed file.
 3. Grep the established pattern before writing new code; validate against the rules, flag conflicts.
 4. Implement (or brief the `implementer`).
-5. Verify with the verify command ([Commands](#commands)), once, at the done gate.
-6. Update the changed area's docs (R7).
-7. Simplicity audit, then the `reviewer` agent on every diff beyond a small edit.
+5. Update the changed area's docs (R7).
+6. Simplicity audit, then the `reviewer` agent on every diff beyond a small edit.
+7. Verify with the verify command ([Commands](#commands)) once, at the done gate: after the last fix.
 8. `/clear` before an unrelated task; one fresh session per roadmap phase.
 
 ## Compact instructions

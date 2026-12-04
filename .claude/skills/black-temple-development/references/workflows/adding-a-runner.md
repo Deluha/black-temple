@@ -22,4 +22,4 @@ The contract is fixed in Phase 2 and documented under `docs/`.
    using the scripted runner.
 8. Document the runner, the harness versions it supports and its permission mode under `docs/`, and
    add a changelog entry (R7).
-9. Run [the verify command](../qa-and-ci.md#verify), then the `reviewer`.
+9. The session runs [the verify command](../qa-and-ci.md#verify), then the `reviewer`.

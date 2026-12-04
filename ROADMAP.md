@@ -182,7 +182,7 @@ is merged. Kick-off prompt: "Implement Phase N of `ROADMAP.md` following its Run
    file.
 2. **Re-read first.** Before the phase starts, re-read its entry against the current code and re-check
    every figure or claim in it that may have gone stale; an item that no longer holds is reported to the
-   owner, not built. A new finding goes into this file as a proposed item, not into the pull request.
+   owner, not built. A new finding goes into this file as a proposed item and is not built in this phase.
 3. **Sign-off first.** Present the phase's sign-off items to the owner — the *proposed* defaults, the
    items with no default, and the concrete form of each (signatures, file layouts with sample content,
    sample output) — and wait for confirmation before writing code. Record each confirmed decision under
@@ -223,12 +223,14 @@ the same day when the owner changed the project's direction.
 - **CI matrix.** Tests on Python 3.11–3.15 on `ubuntu-24.04`; 3.11 and 3.15 on `macos-15` (arm64) and
   `windows-2025`; 3.15 on `ubuntu-24.04-arm`; a lowest-bound job on 3.11; pre-release dependencies and
   `3.16-dev` reported and non-blocking. Runner labels pinned, never `-latest`.
-- **Models.** Session `opus` at effort `high`; `implementer` `opus` / `high`; `reviewer` `opus` /
-  `xhigh`; `reader` `sonnet` / `medium`; `scribe` `haiku` / `low`. Aliases, not pinned model IDs.
+- **Models.** Aliases, not pinned model IDs; each role's model and effort are in the
+  [roles table](.claude/skills/black-temple-development/references/recipes.md#roles).
 - **Permissions.** Default mode `acceptEdits`. Allow: the verify and check commands, `uv run` of pytest,
   ruff, mypy and pre-commit, `uv sync`, read-only git. Ask: edits to the guidance machinery and CI
   files, `pyproject.toml`, the three format references; `uv add`, `uv remove`, `uv publish`, `git push`,
   `git tag`. Deny: reading `.env` files, keys and credential files; the built-in explore agent.
+  2026-12-04: the ask list also names path rules, skill files, the checkers and the Dependabot
+  config; reading `evals/` is denied; `uv run actionlint` is allowed.
 - **Hooks** (2026-12-03). A post-edit lint and a Stop hook that runs the fast gates once after a turn
   that edited a file; both fail open.
 - **Rulesets.** `main`: pull request required with no required approval (one maintainer), the CI checks

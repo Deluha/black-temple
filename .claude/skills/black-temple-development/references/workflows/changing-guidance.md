@@ -10,10 +10,10 @@ on the [ask-first list](../conventions.md#ask-first). What the guidance checker 
 - Budgets: `CLAUDE.md` stays within its G2 budget (rewrap or tighten a line rather than raise it);
   path rules and command skills stay pointer-only (G4, G5).
 - Model tiers (an agent's `model` and `effort`) are named only in the agent's frontmatter and the
-  [roles table](../recipes.md#roles) (G6).
-- `evals/evals.json` cannot be read inside a session: `.claude/settings.json` denies `Read(evals/**)`
-  so the expected answers stay hidden from the agent they test. The owner edits the evals outside a
-  session; checker G7 still validates them.
+  [roles table](../recipes.md#roles); G6 keeps the two equal.
+- `evals/evals.json` is not read inside a session: `.claude/settings.json` denies `Read(evals/**)` so
+  the expected answers stay hidden from the agent they test, and it is not read through git or the
+  shell either. The owner edits the evals outside a session; checker G7 still validates them.
 
 ## Steps
 
@@ -25,10 +25,10 @@ on the [ask-first list](../conventions.md#ask-first). What the guidance checker 
 4. Before renaming or re-levelling a heading, grep the old anchor repository-wide and update every
    pointer to it; the checker reports a dead one (G1).
 5. A new permission gate in `.claude/settings.json` changes together with its ask-first bullet in
-   `CLAUDE.md`, its row in the [ask-first table](../conventions.md#ask-first) and its row in
+   `CLAUDE.md`, its row in the [ask-first table](../conventions.md#ask-first) and the list's row in
    [qa-and-ci.md](../qa-and-ci.md#permissions).
 6. Prefer a mechanical guard over a guidance line ([lessons loop](../recipes.md#lessons-loop)).
-7. Run [the verify command](../qa-and-ci.md#verify), then the `reviewer`.
+7. The session runs [the verify command](../qa-and-ci.md#verify), then the `reviewer`.
 
 ## Verification
 
@@ -48,4 +48,3 @@ on the [ask-first list](../conventions.md#ask-first). What the guidance checker 
 - [qa-and-ci.md](../qa-and-ci.md) when a hook, a permission gate or a workflow changes (docs-sync needs
   it for `.claude/hooks/`, `.github/workflows/` and `.pre-commit-config.yaml`).
 - The [roles table](../recipes.md#roles) when an agent is added or its model, effort or tools change.
-- The [ask-first table](../conventions.md#ask-first) when an ask-first bullet of `CLAUDE.md` changes.

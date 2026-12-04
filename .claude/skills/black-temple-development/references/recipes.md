@@ -52,13 +52,16 @@ A brief is self-contained; the agent knows nothing else.
 - **Files** — the files to read and the files to change.
 - **Exact change** — what to add, remove or rename.
 - **Constraints** — the hard rules and ask-first items that apply; what not to touch.
-- **Acceptance criteria** — checkable statements, including `uv run python tools/verify.py` passing.
-- **Report** — what to send back: the diff summary, the verify table, open questions. A report is
-  conclusions and `path:line` pointers, never pasted files or diffs; each agent's file caps its
-  length.
+- **Acceptance criteria** — checkable statements, including the targeted checks to run
+  (`uv run python tools/verify.py --only <gate>`, a test file).
+- **Report** — what to send back: the diff summary, the summary line of each passing check, the raw
+  output of each failing one, open questions. A report is conclusions and `path:line` pointers, never
+  pasted files or diffs; each agent's file caps its length.
 
 A reviewer brief gives the diff range (`git diff <base>..<head>`) and the acceptance criteria —
-never the author's reasoning, so the review is not anchored on it.
+never the author's reasoning, so the review is not anchored on it. Uncommitted work is named too:
+`git diff HEAD` for tracked files and `git status --short` for new ones. A range that touches
+`evals/` is read without it (`git diff <range> -- . ':!evals'`).
 
 ## Orchestration
 
@@ -73,7 +76,8 @@ stays available; `general-purpose` is never used for an edit or a review — the
 **Verify once.** The `implementer` runs the targeted tests and checks for the files it changed and
 pastes the raw output of every failing check and the summary line of each passing one (missing output
 counts as a failure). The session reads every diff an agent produces and runs the full
-`uv run python tools/verify.py` once, at the done gate; a subagent's summary is never evidence of done.
+`uv run python tools/verify.py` once, at the done gate — after the last fix, before the commit; a
+subagent's summary is never evidence of done. The `reviewer` runs it too, as part of its own check.
 
 **When a result is wrong.** An agent that skipped files, skipped tests or stopped early is rerun with a
 higher effort on the call; one that had the full context, clearly tried and was still wrong hands the
