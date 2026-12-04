@@ -60,8 +60,8 @@ Stop and ask the owner before changing any of these
 - anything that lets a trial change the setup under test, exceed the budget or plant a payload;
 - publishing a release;
 - the guidance machinery and CI: `CLAUDE.md`, `.claude/settings.json`, `.claude/agents/`,
-  `.claude/hooks/`, `.claude/rules/`, a skill's `SKILL.md`, `tools/check_*.py`, `.github/workflows/`,
-  `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`.
+  `.claude/hooks/`, `.claude/rules/`, a skill's `SKILL.md`, `tools/{check_*,_toolkit,verify}.py`,
+  `.github/workflows/`, `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`.
 
 ## Workflow for any change
 

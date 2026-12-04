@@ -33,6 +33,8 @@
       "Edit(.claude/rules/**)",
       "Edit(.claude/skills/*/SKILL.md)",
       "Edit(tools/check_*.py)",
+      "Edit(tools/_toolkit.py)",
+      "Edit(tools/verify.py)",
       "Edit(.github/dependabot.yml)",
       "Edit(.github/workflows/**)",
       "Edit(.pre-commit-config.yaml)",

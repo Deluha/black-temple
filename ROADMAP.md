@@ -229,8 +229,8 @@ the same day when the owner changed the project's direction.
   ruff, mypy and pre-commit, `uv sync`, read-only git. Ask: edits to the guidance machinery and CI
   files, `pyproject.toml`, the three format references; `uv add`, `uv remove`, `uv publish`, `git push`,
   `git tag`. Deny: reading `.env` files, keys and credential files; the built-in explore agent.
-  2026-12-04: the ask list also names path rules, skill files, the checkers, the Dependabot
-  config and the local settings file; reading `evals/` is denied; `uv run actionlint` is allowed.
+  2026-12-04: the ask list also names path rules, skill files, the checkers, their shared toolkit
+  and the verify command, the Dependabot config and the local settings file; reading `evals/` is denied; `uv run actionlint` is allowed.
 - **Hooks** (2026-12-03). A post-edit lint and a Stop hook that runs the fast gates once after a turn
   that edited a file; both fail open.
 - **Rulesets.** `main`: pull request required with no required approval (one maintainer), the CI checks
