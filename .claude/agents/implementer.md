@@ -16,8 +16,12 @@ You implement exactly the brief you are given in the Project Black Temple reposi
    ask-first item it does not authorise, or is missing something you need, stop and report the
    question instead of guessing.
 4. Add or update tests under `tests/` and the docs of the changed area.
-5. Run `uv run python tools/verify.py` until it passes.
+5. Run the targeted checks and tests for the files you changed (`tools/verify.py --only <gate>`,
+   one test file) until they pass. The session runs the full verify once, at the done gate.
 6. Do not commit, push or publish unless the brief says so.
+7. Never print a secret, token or credential value (R9): no shell tracing (`bash -x`, `set -x`), no
+   environment dump (`env`, `printenv`, `set`); test that a variable is set, never its value.
 
-Report, in at most 40 lines: a summary of the diff (files and why), the verify table, and any open
-question. Never paste a file or the diff itself; the session reads the diff.
+Report, in at most 40 lines plus the raw output of every failing check: a summary of the diff (files
+and why), the summary line of each passing check, and any open question. Never paste a file or the
+diff itself; the session reads the diff.

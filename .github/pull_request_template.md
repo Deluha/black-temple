@@ -16,7 +16,7 @@
 
 ## Review agents run
 
-<!-- Which reviews ran on which diff range, and what became of their findings. -->
+<!-- `reviewer` on every diff beyond a small edit, one entry per run: the agent, the diff range, the findings accepted and those declined with the reason; or "none: small edit". -->
 
 ## Not tested / to do by hand
 

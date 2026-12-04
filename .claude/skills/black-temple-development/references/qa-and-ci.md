@@ -3,7 +3,8 @@
 The gates every change passes, where each one runs, and the support matrix.
 
 Contents: [Verify](#verify) · [Gates](#gates) · [Tests](#tests) · [Support matrix](#support-matrix) ·
-[CI workflows](#ci-workflows) · [Hooks](#hooks) · [Supply chain](#supply-chain) ·
+[CI workflows](#ci-workflows) · [Hooks](#hooks) · [Permissions](#permissions) ·
+[Supply chain](#supply-chain) ·
 [Repository settings](#repository-settings)
 
 ## Verify
@@ -124,6 +125,16 @@ at the top of each workflow.
   registries allowed, no variables, and a setup script that installs a `uv` new enough for
   `required-version` in `pyproject.toml` and syncs the locked environment. `session-start.sh` then
   only confirms the sync and installs the git hooks.
+
+## Permissions
+
+The `permissions` block of `.claude/settings.json`, which holds the exact entries:
+
+| List | Covers | Why |
+|---|---|---|
+| `allow` | the verify command and the checkers; `uv run pytest`, `ruff`, `mypy` and `pre-commit run`; `uv sync`; `git status`, `diff` and `log`; `uv run actionlint` | Local checks run without a prompt |
+| `ask` | an edit of the guidance machinery and CI (`CLAUDE.md`, `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agents/`, `.claude/hooks/`, `.claude/rules/`, a skill's `SKILL.md`, `tools/check_*.py`, `.github/workflows/`, `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`), of `pyproject.toml` and of the three format references; `uv add`, `uv remove`, `uv publish`, `git push`, `git tag` | The mechanical half of the [ask-first list](conventions.md#ask-first) |
+| `deny` | a `Read` of a secret file (`.env*`, `*.pem`, `*.key`, credential files in the home directory) or of `evals/`; the `Explore` agent | Keeps secrets (R9) and the evals' expected answers out of the session; `Explore` bypasses the `reader` |
 
 ## Supply chain
 

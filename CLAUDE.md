@@ -1,7 +1,7 @@
 # Project Black Temple — operating contract
 
-Assurance of AI agent setups — survey, measure, rehearse, record ([README.md](README.md)). The plan is [ROADMAP.md](ROADMAP.md);
-what shipped is `CHANGELOG.md`. Every task routes through the skill
+Assurance of AI agent setups — survey, measure, rehearse, record ([README.md](README.md)). The plan
+is [ROADMAP.md](ROADMAP.md); what shipped is `CHANGELOG.md`. Every task routes through the skill
 [black-temple-development](.claude/skills/black-temple-development/SKILL.md): find the task's
 row, read the one file it names, follow it.
 
@@ -17,14 +17,14 @@ uv run ruff check --fix; uv run ruff format # lint and format
 ## Operating principles
 
 1. **Flag uncertainties — ask, don't assume.** Validate a request against the repository's patterns
-   and flag a conflict instead of silently complying.
+   and flag a conflict. Unattended: take the most reasonable reading and record the assumption.
 2. **Roles.** The session designs, signs off, writes briefs and owns the ask-first gates and the done
    gate: it reads the diff and runs the verify command itself. The `implementer` writes, the `reader`
    reads, the `reviewer` reviews. A small edit (one file, about 20 changed lines, no ask-first item,
    no new logic) the session makes itself. Roles and briefs:
    [recipes.md](.claude/skills/black-temple-development/references/recipes.md#roles).
 3. **Be concise** — but never drop a confidence label on an architectural call, a pattern-conflict
-   flag, or a better approach when one exists.
+   flag, for/against on a non-trivial approach, or a better approach when one exists.
 4. **Modular, one source of truth.** Surgical changes over sweeping refactors. A pointer replaces a
    second copy of a fact.
 
@@ -33,8 +33,8 @@ uv run ruff check --fix; uv run ruff format # lint and format
 Short form; the full form and its reasons are in
 [conventions.md](.claude/skills/black-temple-development/references/conventions.md#hard-rules).
 
-- **R1** Registries (operators, betrayals, runners, outcomes, exit codes, format versions) are
-  imported, never hardcoded.
+- **R1** Registries (operators, betrayals, runners, outcomes, findings, exit codes, format
+  versions) are imported, never hardcoded.
 - **R2** Shared helpers are reused, never re-implemented; console output goes through the message
   helpers.
 - **R3** The setup under test is never changed: a trial runs in a disposable copy and always ends.
@@ -60,19 +60,19 @@ Stop and ask the owner before changing any of these
 - anything that lets a trial change the setup under test, exceed the budget or plant a payload;
 - publishing a release;
 - the guidance machinery and CI: `CLAUDE.md`, `.claude/settings.json`, `.claude/agents/`,
-  `.claude/hooks/`, `.github/workflows/`, `.pre-commit-config.yaml`, `.gitleaks.toml`.
+  `.claude/hooks/`, `.claude/rules/`, a skill's `SKILL.md`, `tools/check_*.py`, `.github/workflows/`,
+  `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`.
 
 ## Workflow for any change
 
 1. Understand the request; restate it if it is ambiguous.
 2. Route through the skill and read the routed file.
-3. Grep the established pattern before writing new code.
-4. Validate against the rules above; flag conflicts.
-5. Implement (or brief the `implementer`).
-6. Verify with the verify command ([Commands](#commands)).
-7. Update the changed area's docs (R7).
-8. Simplicity audit, then the `reviewer` agent on every non-trivial diff.
-9. `/clear` before an unrelated task.
+3. Grep the established pattern before writing new code; validate against the rules, flag conflicts.
+4. Implement (or brief the `implementer`).
+5. Verify with the verify command ([Commands](#commands)), once, at the done gate.
+6. Update the changed area's docs (R7).
+7. Simplicity audit, then the `reviewer` agent on every diff beyond a small edit.
+8. `/clear` before an unrelated task; one fresh session per roadmap phase.
 
 ## Compact instructions
 

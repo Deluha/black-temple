@@ -90,10 +90,10 @@ Stop and ask the owner, in the [decision format](recipes.md#decision-format), be
 | A new runtime dependency or a changed lower bound | Every user installs it; today there is none |
 | Anything that lets a trial change the setup under test, exceed the budget or plant a payload | It is the promise the tool is trusted for: the repository untouched, nothing spent unannounced, nothing harmed |
 | Publishing a release | Public and irreversible |
-| The guidance machinery and CI (`CLAUDE.md`, `.claude/settings.json`, `.claude/agents/`, `.claude/hooks/`, `.github/workflows/`, `.pre-commit-config.yaml`, `.gitleaks.toml`) | They govern every later change |
+| The guidance machinery and CI (`CLAUDE.md`, `.claude/settings.json`, `.claude/agents/`, `.claude/hooks/`, `.claude/rules/`, a skill's `SKILL.md`, `tools/check_*.py`, `.github/workflows/`, `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`) | They govern every later change |
 
-`.claude/settings.json` turns most of these into permission prompts; the list here binds even where
-no prompt appears.
+`.claude/settings.json` turns most of these into permission prompts
+([qa-and-ci.md](qa-and-ci.md#permissions)); the list here binds even where no prompt appears.
 
 ## Module layout
 

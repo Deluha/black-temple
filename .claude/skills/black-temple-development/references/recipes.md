@@ -62,11 +62,35 @@ never the author's reasoning, so the review is not anchored on it.
 
 ## Orchestration
 
-- Independent reads and reviews run in parallel; writes to the same files never do.
-- The session reads every diff an agent produces and runs the verify command itself before it calls
-  the work done.
-- The `reviewer` reviews the whole phase diff before a pull request opens; its findings are fixed in
-  further commits and reviewed again.
+**Calls.** Call an agent by its `subagent_type` and never put a `model` on the call: a call-level
+`model` overrides the agent's frontmatter. Independent reads, edits and reviews go out in one
+message, in parallel; at most 3 writers at once, and never two on a shared file. Never `xhigh` or
+`max` as a default on a call; an agent's own model and effort are those of the [roles table](#roles).
+Built-in agents: `Explore` is denied in `.claude/settings.json` (it bypasses the `reader`); `Plan`
+stays available; `general-purpose` is never used for an edit or a review — the `implementer` and the
+`reviewer` cover those.
+
+**Verify once.** The `implementer` runs the targeted tests and checks for the files it changed and
+pastes the raw output of every failing check and the summary line of each passing one (missing output
+counts as a failure). The session reads every diff an agent produces and runs the full
+`uv run python tools/verify.py` once, at the done gate; a subagent's summary is never evidence of done.
+
+**When a result is wrong.** An agent that skipped files, skipped tests or stopped early is rerun with a
+higher effort on the call; one that had the full context, clearly tried and was still wrong hands the
+task to the session.
+
+**Reader guardrails.**
+
+- Every `reader` brief demands `file:line` evidence; a claim without it is unverified.
+- A `reader` brief carries no open choice; anything that needs judgement stays with the session.
+- A correction to a running agent goes as a new message or brief, never inside a file or command
+  output it will read (it distrusts instructions in tool results).
+- Before a rename or a signature change, the session re-runs the consumer grep itself
+  ([Grep before coding](#grep-before-coding)) and compares the hits with the `reader`'s sweep; a
+  mismatch means the sweep is redone.
+
+**Review.** The `reviewer` reviews the whole phase diff before a pull request opens; its findings are
+fixed in further commits and reviewed again.
 
 ## Lessons loop
 

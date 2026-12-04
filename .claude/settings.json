@@ -17,6 +17,7 @@
       "Bash(uv run ruff *)",
       "Bash(uv run mypy *)",
       "Bash(uv run pre-commit run *)",
+      "Bash(uv run actionlint *)",
       "Bash(uv sync)",
       "Bash(uv sync *)",
       "Bash(git status *)",
@@ -29,6 +30,10 @@
       "Edit(.claude/settings.local.json)",
       "Edit(.claude/agents/**)",
       "Edit(.claude/hooks/**)",
+      "Edit(.claude/rules/**)",
+      "Edit(.claude/skills/*/SKILL.md)",
+      "Edit(tools/check_*.py)",
+      "Edit(.github/dependabot.yml)",
       "Edit(.github/workflows/**)",
       "Edit(.pre-commit-config.yaml)",
       "Edit(.gitleaks.toml)",
@@ -55,6 +60,7 @@
       "Read(~/.my.cnf)",
       "Read(~/.aws/**)",
       "Read(~/.config/gcloud/**)",
+      "Read(evals/**)",
       "Agent(Explore)"
     ]
   },

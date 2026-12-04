@@ -44,8 +44,14 @@ the docs build and workflow lint.
 3. Update the documentation of what you changed, and add an entry under "Unreleased" in
    `CHANGELOG.md`. A change in a documented area without its doc fails the docs-sync check; write
    `[skip-docs]` on its own line in the commit body when there is genuinely nothing to document.
-4. Commit messages: an imperative subject of at most 72 characters; a body that explains why.
+4. Write the commit messages as described in [Commit messages](#commit-messages).
 5. Open a pull request and fill in its template.
+
+## Commit messages
+
+The subject, the body and the `[skip-docs]` line follow the
+[style guide's commit-message section](.claude/skills/black-temple-development/references/style.md#commit-messages);
+that section is their only home.
 
 ## Building the documentation
 

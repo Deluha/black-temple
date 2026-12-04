@@ -180,20 +180,23 @@ is merged. Kick-off prompt: "Implement Phase N of `ROADMAP.md` following its Run
 
 1. **Read.** This file, then `CLAUDE.md` and the skill; route each commit through the skill's workflow
    file.
-2. **Sign-off first.** Present the phase's sign-off items to the owner — the *proposed* defaults, the
+2. **Re-read first.** Before the phase starts, re-read its entry against the current code and re-check
+   every figure or claim in it that may have gone stale; an item that no longer holds is reported to the
+   owner, not built. A new finding goes into this file as a proposed item, not into the pull request.
+3. **Sign-off first.** Present the phase's sign-off items to the owner — the *proposed* defaults, the
    items with no default, and the concrete form of each (signatures, file layouts with sample content,
    sample output) — and wait for confirmation before writing code. Record each confirmed decision under
    the phase, dated, in the phase's first commit.
-3. **Implement.** One commit per table row, in order, each passing the verify command.
-4. **Review.** The `reviewer` agent reviews the whole phase diff before the pull request opens; its
+4. **Implement.** One commit per table row, in order, each passing the verify command.
+5. **Review.** The `reviewer` agent reviews the whole phase diff before the pull request opens; its
    findings are fixed in further commits and reviewed again.
-5. **Deliver.** One pull request for the phase; the phase's Status row names it ("In review"). The next
+6. **Deliver.** One pull request for the phase; the phase's Status row names it ("In review"). The next
    phase's first commit sets the previous row to "Merged". Each phase adds its entry to the
    "Unreleased" section at the top of `CHANGELOG.md`; Phase 7 turns it into the release entry.
-6. **Stay in scope.** The scope rules bind every phase. A phase that finds an agreed item infeasible, or
+7. **Stay in scope.** The scope rules bind every phase. A phase that finds an agreed item infeasible, or
    needs something not listed here, stops and asks the owner; it never narrows or widens scope itself.
-7. **Tests are offline.** No test touches the network or starts an agent; they use the scripted runner.
-8. **Each phase ships something usable.** The package builds, installs and passes its tests from the
+8. **Tests are offline.** No test touches the network or starts an agent; they use the scripted runner.
+9. **Each phase ships something usable.** The package builds, installs and passes its tests from the
    built wheel at the end of every phase.
 
 ### Phase 0 — Temple of Karabor: foundation and guidance
