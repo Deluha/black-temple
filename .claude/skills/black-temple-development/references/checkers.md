@@ -15,14 +15,20 @@ only what `ruff` and `mypy` cannot express.
 | Code | Rule | Source |
 |---|---|---|
 | C1 | No `print()` call and no `sys.stdout`, `sys.stderr`, `sys.__stdout__` or `sys.__stderr__` access (also through an alias of `sys`) outside `_messages.py` | R2 |
-| C2 | Outside `_exec.py`: no import of `subprocess`, `pty` or `multiprocessing`. Outside `_output.py`: no call of a method named `chmod`, `chown`, `hardlink_to`, `kill`, `killpg`, `lchown`, `makedirs`, `mkdir`, `popen`, `remove`, `removedirs`, `rename`, `renames`, `rmdir`, `rmtree`, `symlink_to`, `system`, `touch`, `truncate`, `unlink`, `write_bytes` or `write_text`, and no `open(…)` or `.open(…)` whose literal mode holds `w`, `a`, `x` or `+`. It matches names, so it does not see `os.replace` (`str.replace` shares the name) or a mode held in a variable; review covers those | R3 |
-| C3 | Outside `_checks/network.py` (or a package of that name): no import of `socket`, `ssl`, `http.client`, `http.server`, `urllib.request`, `ftplib`, `smtplib`, `requests`, `httpx`, `aiohttp` or `urllib3` | R5 |
+| C2 | Outside `_exec.py` (or a package `_exec/`): no import of `subprocess`, `pty` or `multiprocessing`; no call of a method named `kill`, `killpg`, `popen`, `fork`, `forkpty`, `startfile`, `posix_spawn*`, `exec*` or `spawn*`; no `os.system`. Outside `_output.py` (or a package `_output/`): no import of `tempfile`; no call of a method named `chmod`, `chown`, `copyfile`, `copytree`, `hardlink_to`, `lchmod`, `lchown`, `makedirs`, `mkdir`, `removedirs`, `rename`, `renames`, `rmdir`, `rmtree`, `symlink_to`, `touch`, `unlink`, `utime`, `write_bytes` or `write_text`; no `copy`, `copy2`, `link`, `move`, `remove`, `replace`, `symlink` or `truncate` called on `os` or `shutil` (these names are too common to match on any receiver); no `open(…)`, `io.open(…)`, `os.fdopen(…)` or `path.open(…)` whose literal mode holds `w`, `a`, `x` or `+`. Importing a banned name from `os` or `shutil` is flagged like calling it | R3 |
+| C3 | Outside `_checks/network.py` (or a package of that name): no import of `socket`, `ssl`, `http.client`, `http.server`, `urllib.request`, `ftplib`, `smtplib`, `socketserver`, `xmlrpc`, `imaplib`, `poplib`, `nntplib`, `telnetlib`, `requests`, `httpx`, `aiohttp` or `urllib3`, also under `TYPE_CHECKING` | R5 |
 | C4 | Every top-level module or package of `black_temple` is private (`_*`) unless it is `__init__.py`, `__main__.py` or an entry point declared in `pyproject.toml`; every function in an entry-point module or package is at most 40 lines | R8 |
 | C5 | No `test_*.py`, `*_test.py` or `conftest.py` outside `tests/` (tracked and untracked files, ignored ones excluded) | R4 |
 | C6 | A module-level name ending in `_VERSION` (including tuple targets and assignments inside module-level `if`, `try` and `with` blocks; reading one, as in `TABLE[PLAN_FORMAT_VERSION] = …`, is fine) is assigned only in `_versions.py` | R1, R6 |
 | C7 | `black_temple/__init__.py` declares `__all__` as a literal list; every name in it is defined or imported there and has a docstring where it is defined (an imported module counts as documented here; its own docstring is its module's business). Sorting is ruff's RUF022 | R8 |
 
-The entry points come from `[project.scripts]` and `[project.entry-points.pytest11]`; the checker
+C2 and C3 match names in the syntax tree. They do not see an aliased module (`import os as o`), a
+mode or flags held in a variable (`os.open` with `O_WRONLY`), a dynamic import, a process started
+through `asyncio` or `concurrent.futures`, a connection opened through `asyncio`, or a submodule
+reached as an attribute (`import urllib`, then `urllib.request`). A path whose whole name reads as a
+mode (`archive.open("wax")`) is a false positive. Review covers what the names miss.
+
+The entry points come from `[project.scripts]`; the checker
 reads them from `pyproject.toml` rather than keeping its own list (R1).
 
 ## check_guidance_integrity.py

@@ -17,9 +17,6 @@ PYPROJECT = """
 [project]
 name = "black-temple"
 scripts = { black-temple = "black_temple.__main__:main" }
-
-[project.entry-points.pytest11]
-black_temple = "black_temple.pytest_plugin"
 """
 
 INIT = '''"""Package."""
@@ -92,13 +89,25 @@ def test_c1_sees_through_aliases_and_original_streams(tmp_path: Path) -> None:
         "import subprocess\n",
         "from subprocess import run\n",
         "import multiprocessing.pool\n",
+        "import tempfile\n",
         "import os\nos.remove('x')\n",
         "import os\nos.system('true')\n",
+        "import os\nos.execv('x', [])\n",
+        "import os\nos.kill(1, 9)\n",
+        "from os import remove\n",
+        "from os import system\n",
+        "from shutil import rmtree\n",
+        "import shutil\nshutil.move('a', 'b')\n",
+        "import os\nos.replace('a', 'b')\n",
         "from pathlib import Path\nPath('x').write_text('y')\n",
         "import shutil\nshutil.rmtree('x')\n",
         "open('x', 'w')\n",
         "open('x', mode='ab')\n",
+        "open(file='x', mode='w')\n",
+        "import io\nio.open('x', 'w')\n",
+        "import os\nos.fdopen(3, 'w')\n",
         "from pathlib import Path\nPath('x').open('r+')\n",
+        "from pathlib import Path\nPath('x').open(mode='w')\n",
     ],
 )
 def test_c2_starting_a_program_or_changing_the_system(tmp_path: Path, source: str) -> None:
@@ -106,12 +115,13 @@ def test_c2_starting_a_program_or_changing_the_system(tmp_path: Path, source: st
     assert codes(root) == ["C2:src/black_temple/_x.py"]
 
 
-def test_c2_allows_reading(tmp_path: Path) -> None:
+def test_c2_allows_reading_and_lookalikes(tmp_path: Path) -> None:
     source = (
-        "import os\nimport shutil\nfrom pathlib import Path\n"
+        "import os\nimport platform\nimport shutil\nimport tarfile\nfrom pathlib import Path\n"
         "open('x')\nopen('x', 'rb')\nPath('x').open(encoding='utf-8')\nPath('x').read_text()\n"
         "shutil.which('git')\nshutil.disk_usage('/')\nos.access('x', os.W_OK)\n"
-        "'a'.replace('a', 'b')\n"
+        "'a'.replace('a', 'b')\n[1].remove(1)\nplatform.system()\n"
+        "tarfile.open('archive.tar')\nos.open('data.txt', os.O_RDONLY)\n"
     )
     root = make_repo(tmp_path, {"src/black_temple/_x.py": source})
     assert cc.check(root) == []
@@ -121,8 +131,9 @@ def test_c2_the_runner_starts_programs_and_the_writer_writes(tmp_path: Path) -> 
     root = make_repo(
         tmp_path,
         {
-            "src/black_temple/_exec.py": "import subprocess\n",
+            "src/black_temple/_exec.py": "import subprocess\n\ndef f(p):\n    p.kill()\n",
             "src/black_temple/_output.py": "from pathlib import Path\nPath('x').write_text('y')\n",
+            "src/black_temple/_output/files.py": "import tempfile\nopen('x', 'w')\n",
         },
     )
     assert cc.check(root) == []
@@ -133,10 +144,10 @@ def test_c2_the_exemptions_do_not_cross(tmp_path: Path) -> None:
         tmp_path,
         {
             "src/black_temple/_exec.py": "open('x', 'w')\n",
-            "src/black_temple/_output.py": "import subprocess\n",
+            "src/black_temple/_output.py": "import subprocess\n\ndef f(p):\n    p.kill()\n",
         },
     )
-    assert codes(root) == ["C2:src/black_temple/_exec.py", "C2:src/black_temple/_output.py"]
+    assert codes(root) == ["C2:src/black_temple/_exec.py"] + ["C2:src/black_temple/_output.py"] * 2
 
 
 @pytest.mark.parametrize(
@@ -146,6 +157,8 @@ def test_c2_the_exemptions_do_not_cross(tmp_path: Path) -> None:
         "from urllib import request\n",
         "import http.client\n",
         "import requests\n",
+        "import xmlrpc.client\n",
+        "import socketserver\n",
     ],
 )
 def test_c3_network_imports(tmp_path: Path, source: str) -> None:
@@ -176,7 +189,6 @@ def test_c4_public_modules_need_an_entry_point(tmp_path: Path) -> None:
         tmp_path,
         {
             "src/black_temple/helpers.py": "",
-            "src/black_temple/pytest_plugin.py": "",
             "src/black_temple/__main__.py": "",
             "src/black_temple/public_pkg/__init__.py": "",
             "src/black_temple/_private_pkg/__init__.py": "",
@@ -272,7 +284,7 @@ def test_c7_accepts_an_imported_module(tmp_path: Path) -> None:
 
 
 def test_entry_points_are_read_from_pyproject(tmp_path: Path) -> None:
-    assert cc.declared_entry_points(make_repo(tmp_path)) == {"__main__", "pytest_plugin"}
+    assert cc.declared_entry_points(make_repo(tmp_path)) == {"__main__"}
 
 
 def test_the_documented_guarded_modules_match_the_checker() -> None:

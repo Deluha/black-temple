@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import ast
 import fnmatch
+import re
 import sys
 import tomllib
 from pathlib import Path, PurePosixPath
@@ -27,32 +28,69 @@ EXEC_MODULE = "_exec.py"
 OUTPUT_MODULE = "_output.py"
 NETWORK_MODULE = "_checks/network.py"
 PROCESS_MODULES = frozenset({"subprocess", "pty", "multiprocessing"})
-MUTATING_CALLS = frozenset(
+FILE_MODULES = frozenset({"tempfile"})
+# Names that start or signal a process, on any receiver; the runner may use them.
+PROCESS_CALLS = frozenset(
+    {
+        "execl",
+        "execle",
+        "execlp",
+        "execlpe",
+        "execv",
+        "execve",
+        "execvp",
+        "execvpe",
+        "fork",
+        "forkpty",
+        "kill",
+        "killpg",
+        "popen",
+        "posix_spawn",
+        "posix_spawnp",
+        "spawnl",
+        "spawnle",
+        "spawnlp",
+        "spawnlpe",
+        "spawnv",
+        "spawnve",
+        "spawnvp",
+        "spawnvpe",
+        "startfile",
+    }
+)
+# Names that change the file system, on any receiver; the writer may use them.
+FILE_CALLS = frozenset(
     {
         "chmod",
         "chown",
+        "copyfile",
+        "copytree",
         "hardlink_to",
-        "kill",
-        "killpg",
+        "lchmod",
         "lchown",
         "makedirs",
         "mkdir",
-        "popen",
-        "remove",
         "removedirs",
         "rename",
         "renames",
         "rmdir",
         "rmtree",
         "symlink_to",
-        "system",
         "touch",
-        "truncate",
         "unlink",
+        "utime",
         "write_bytes",
         "write_text",
     }
 )
+# Names too common to match on any receiver: flagged only as os.<name> or shutil.<name>.
+STDLIB_RECEIVERS = frozenset({"os", "shutil"})
+STDLIB_PROCESS_CALLS = frozenset({"system"})
+STDLIB_FILE_CALLS = frozenset(
+    {"copy", "copy2", "link", "move", "remove", "replace", "symlink", "truncate"}
+)
+MODE_SECOND = frozenset({"io", "codecs", "builtins", "os"})
+MODE = re.compile(r"[rwaxbtU+]+")
 WRITE_MODE_CHARACTERS = frozenset("wax+")
 NETWORK_MODULES = frozenset(
     {
@@ -67,6 +105,12 @@ NETWORK_MODULES = frozenset(
         "httpx",
         "aiohttp",
         "urllib3",
+        "socketserver",
+        "xmlrpc",
+        "imaplib",
+        "poplib",
+        "nntplib",
+        "telnetlib",
     }
 )
 ALWAYS_PUBLIC = frozenset({"__init__.py", "__main__.py"})
@@ -101,7 +145,6 @@ def declared_entry_points(root: Path) -> frozenset[str]:
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
     project = pyproject.get("project", {})
     targets: list[str] = list(project.get("scripts", {}).values())
-    targets += list(project.get("entry-points", {}).get("pytest11", {}).values())
     names = set()
     for target in targets:
         module = str(target).split(":", 1)[0].split(".")
@@ -166,40 +209,66 @@ def check_output(rel: str, inner: Path, tree: ast.AST) -> list[Violation]:
 
 
 def check_read_only(rel: str, inner: Path, tree: ast.AST) -> list[Violation]:
-    """C2: a program is started only by the runner, and a file is written only by the writer."""
+    """C2: a program is started only by the runner, and a file is changed only by the writer."""
     top = f"{Path(inner.parts[0]).stem}.py"
-    found = set()
+    banned_modules: frozenset[str] = frozenset()
+    banned_calls: frozenset[str] = frozenset()
+    banned_stdlib: frozenset[str] = frozenset()
     if top != EXEC_MODULE:
-        found |= {
-            Violation(rel, line, "C2", f"import of {module!r} outside {EXEC_MODULE}")
-            for line, module, _ in _imported_modules(tree)
-            if module.split(".")[0] in PROCESS_MODULES
-        }
+        banned_modules |= PROCESS_MODULES
+        banned_calls |= PROCESS_CALLS
+        banned_stdlib |= STDLIB_PROCESS_CALLS
     if top != OUTPUT_MODULE:
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            if isinstance(node.func, ast.Attribute) and node.func.attr in MUTATING_CALLS:
-                found.add(Violation(rel, node.lineno, "C2", f"mutating call .{node.func.attr}()"))
-            elif _opens_for_writing(node):
-                found.add(Violation(rel, node.lineno, "C2", "open() in a writing mode"))
+        banned_modules |= FILE_MODULES
+        banned_calls |= FILE_CALLS
+        banned_stdlib |= STDLIB_FILE_CALLS
+    found = set()
+    for line, module, full_name in _imported_modules(tree):
+        name = full_name.rsplit(".", 1)[-1]
+        if module.split(".")[0] in banned_modules:
+            found.add(Violation(rel, line, "C2", f"import of {module!r}"))
+        elif module in STDLIB_RECEIVERS and name in banned_calls | banned_stdlib:
+            found.add(Violation(rel, line, "C2", f"import of {full_name}"))
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        if isinstance(func, ast.Attribute) and (
+            func.attr in banned_calls
+            or (func.attr in banned_stdlib and _receiver(func) in STDLIB_RECEIVERS)
+        ):
+            found.add(Violation(rel, node.lineno, "C2", f"call of .{func.attr}()"))
+        elif top != OUTPUT_MODULE and _opens_for_writing(node):
+            found.add(Violation(rel, node.lineno, "C2", "open() in a writing mode"))
     return sorted(found)
 
 
+def _receiver(func: ast.Attribute) -> str | None:
+    return func.value.id if isinstance(func.value, ast.Name) else None
+
+
 def _opens_for_writing(node: ast.Call) -> bool:
-    """Return whether ``node`` is ``open(path, mode)`` or ``path.open(mode)`` with a write mode."""
-    if isinstance(node.func, ast.Name) and node.func.id == "open":
+    """Return whether ``node`` opens a file with a literal mode that writes.
+
+    ``open(path, mode)``, ``io.open(path, mode)`` and ``os.fdopen(fd, mode)`` take the mode second;
+    ``path.open(mode)`` takes it first, where a string counts only if it reads as a mode.
+    """
+    func = node.func
+    first_is_mode = False
+    if isinstance(func, ast.Name) and func.id == "open":
         positional = node.args[1:2]
-    elif isinstance(node.func, ast.Attribute) and node.func.attr == "open":
-        positional = node.args[:1]
+    elif isinstance(func, ast.Attribute) and func.attr in {"open", "fdopen"}:
+        first_is_mode = func.attr == "open" and _receiver(func) not in MODE_SECOND
+        positional = node.args[:1] if first_is_mode else node.args[1:2]
     else:
         return False
-    modes = positional + [keyword.value for keyword in node.keywords if keyword.arg == "mode"]
+    keywords = [keyword.value for keyword in node.keywords if keyword.arg == "mode"]
     return any(
         isinstance(mode, ast.Constant)
         and isinstance(mode.value, str)
-        and WRITE_MODE_CHARACTERS.intersection(mode.value)
-        for mode in modes
+        and bool(WRITE_MODE_CHARACTERS.intersection(mode.value))
+        and (mode in keywords or not first_is_mode or MODE.fullmatch(mode.value) is not None)
+        for mode in positional + keywords
     )
 
 

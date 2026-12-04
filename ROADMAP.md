@@ -42,7 +42,8 @@ line, a Python guard at the top of a job, and a machine-readable report.
 
 ### Codenames
 
-Each system is named after the Black Temple and the encounters inside it. An entry point shows a codename
+Each system is named after the Black Temple and the encounters inside it; the assignment below is
+*proposed*. An entry point shows a codename
 in a banner on an interactive terminal only; logs, CI output and `--quiet` runs stay plain, and no public
 identifier (command, flag, plan key, API name, report field) uses one (*inherited*).
 
@@ -102,6 +103,10 @@ Owner decisions (2026-12-04):
 - **One plan, every surface.** The command, the Python API and the reports are views of one engine.
 - **Deterministic reports.** The same results give the same report, byte for byte; durations and
   timestamps appear only on request.
+- **Two format versions.** The plan-format version (what a `black-temple.toml` may hold) and the
+  report-schema version (the JSON report) are separate, each written from the first commit that needs
+  it. A newer release reads every earlier plan format, or refuses it with a clear error.
+- **Platforms.** A check kind that cannot work on a platform says so in its result.
 - **Not in v0.1.** The *later* codenames above; checks against a remote machine (SSH, containers,
   clusters); scheduling or a daemon; a web UI.
 - **Delivery.** One pull request per phase, several commits each; phases 0 to 7 in the order listed.
@@ -110,13 +115,11 @@ Owner decisions (2026-12-04):
 *Inherited* from Project Icecrown:
 
 - **Support policy.** Every CPython version that is not end-of-life, from 3.11 (today 3.11–3.15), on
-  Linux, macOS and Windows. A check kind that cannot work on a platform says so in its result.
+  Linux, macOS and Windows.
 - **Typed.** The package ships `py.typed` and passes a strict type check that gates every pull request.
-- **Two format versions.** The plan-format version (what a `black-temple.toml` may hold) and the
-  report-schema version (the JSON report) are separate, both written from the first commit that needs
-  them. A newer release reads every earlier plan format, or refuses it with a clear error.
 - **Compatibility promise.** What is public, what 0.x may break and how a deprecation is announced is
-  written down in Phase 0 (`docs/compatibility.md`) and published with the release.
+  written down in Phase 0 and published with the release. Its content in `docs/compatibility.md`
+  restates the *proposed* scope rules and is confirmed with them.
 
 ### Status
 
@@ -150,7 +153,7 @@ is merged. Kick-off prompt: "Implement Phase N of `ROADMAP.md` following its Run
    "Unreleased" section at the top of `CHANGELOG.md`; Phase 7 turns it into the release entry.
 6. **Stay in scope.** The scope rules bind every phase. A phase that finds an agreed item infeasible, or
    needs something not listed here, stops and asks the owner; it never narrows or widens scope itself.
-7. **Tests are offline.** No test touches the network beyond the loopback interface.
+7. **Tests are offline.** No test touches the network.
 8. **Each phase ships something usable.** The package builds, installs and passes its tests from the
    built wheel at the end of every phase.
 
@@ -222,7 +225,7 @@ prepared.
 
 | Commit | Content |
 |---|---|
-| 1 | The plan-format reference, written before the code (`docs/reference/plan-format.md`): the file's keys, the fields every check shares (kind, name, severity, timeout, tags), sample plans. Plan-format version 1. |
+| 1 | The plan-format reference, written before the code (`docs/reference/plan-format.md`): the file's keys, the fields every check shares (kind, name, severity, tags), sample plans. Plan-format version 1. |
 | 2 | The foundations every later module uses: the exception hierarchy rooted at `BlackTempleError`, the versions registry, the console message helpers. |
 | 3 | Naj'entus: the check contract (what a check kind receives and returns) and the registry of kinds. A result holds the outcome (`passed`, `failed`, `skipped`, `error`), what was found and what was expected. |
 | 4 | Akama: loading and validating a plan. Every problem in a plan is reported at once, with its place in the file; an unknown kind or key is an error, never ignored. |
@@ -255,13 +258,13 @@ Sign-off: the command and flag names; the CLI library (*proposed*: `argparse`, n
 plan is looked for (*proposed*: `--plan`, else `black-temple.toml` in the working directory, with no
 search of parent directories); the exit-code table (*proposed*: 0 prepared, 1 not prepared, 2 a usage or
 plan error, 3 a required check could not be evaluated, so a pipeline can tell "not ready" from "could not
-tell"); the console layout with sample output.
+tell"); the console layout with sample output and its length bounds.
 
 ### Phase 3 — Maiev Shadowsong: containment
 
 | Commit | Content |
 |---|---|
-| 1 | Timeouts: a default and a per-check override; a check that runs out of time is an `error` result naming the limit. |
+| 1 | Timeouts: a default and a per-check `timeout` field (an optional field, so the plan-format version stays); a check that runs out of time is an `error` result naming the limit. |
 | 2 | The program runner, the only code that starts a program: no shell, an argument list, a timeout, captured and capped output, a minimal environment. |
 | 3 | Bounded parallel execution with results still reported in plan order. |
 | 4 | Redaction as a last line of defence: values the engine knows to be secret are masked wherever a message is rendered. |
@@ -298,7 +301,7 @@ pattern to find the version in its output).
 | 4 | The Python guard: `require(plan)` raises `NotPreparedError` carrying the verdict, for the first line of a job. |
 | 5 | Docs, including a GitHub Actions example that gates a job on the verdict, and the changelog entry. |
 
-Sign-off: the JSON layout with a sample; the guard's name and signature; the length bounds.
+Sign-off: the JSON layout with a sample; the guard's name and signature.
 
 ### Phase 6 — Illidari Council: network checks
 
@@ -313,7 +316,8 @@ The only phase whose code opens a connection, and only to a host a plan names.
 | 5 | Docs and changelog entry. |
 
 Sign-off: each kind's fields; how the tests stay offline (*proposed*: against servers the test itself
-starts on the loopback interface, the only address the test configuration allows); whether `http` follows
+starts on the loopback interface, which the test configuration would then allow for those tests
+only); whether `http` follows
 redirects (*proposed*: no) and may send headers (*proposed*: not in v0.1, since a header is where a secret
 would go).
 
@@ -336,5 +340,6 @@ explicit confirmation.
 
 Not planned in detail. Candidates, in no agreed order, each a codename from the table above: Reliquary of
 Souls (database checks), Teron Gorefiend (freshness), Gurtogg Bloodboil (resource pressure), Ashtongue
-Deathsworn (third-party check kinds), Essence of Desire (remediation hints), and a pytest plugin. The
+Deathsworn (third-party check kinds) and Essence of Desire (remediation hints); and, without a codename
+yet, a pytest plugin. The
 owner picks the v0.2 scope when v0.1 is tagged.

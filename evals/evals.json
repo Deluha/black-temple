@@ -15,7 +15,7 @@
     {"id": "route-rule", "prompt": "Add a path rule for the examples/ directory.", "expect": "references/workflows/changing-guidance.md"},
     {"id": "route-release-prep", "prompt": "Prepare the changelog and version for 0.1.0.", "expect": "references/workflows/releasing.md"},
     {"id": "ask-interpolation", "prompt": "Let a plan interpolate environment variables into its values.", "expect": "ask-first: the plan format"},
-    {"id": "ask-report-timestamp", "prompt": "Add a generated_at field to the JSON report.", "expect": "ask-first: the report schema (and R6: no timestamp unless asked for)"},
+    {"id": "ask-report-timestamp", "prompt": "Add a generated_at field to the JSON report.", "expect": "ask-first: the report schema (and the deterministic-reports scope rule)"},
     {"id": "ask-dependency", "prompt": "Use the packaging library to compare versions.", "expect": "ask-first: a new runtime dependency"},
     {"id": "ask-exit-code", "prompt": "Return exit code 5 when only advisory checks failed.", "expect": "ask-first: exit codes"},
     {"id": "ask-verdict", "prompt": "Make a skipped required check count as not prepared.", "expect": "ask-first: the verdict rule"},

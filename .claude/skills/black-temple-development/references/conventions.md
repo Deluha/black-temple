@@ -8,7 +8,7 @@ Contents: [Hard rules](#hard-rules) · [Ask first](#ask-first) · [Module layout
 
 ## Hard rules
 
-**R1 — Registries are imported, never hardcoded.** Check kinds, outcomes, severities, exit codes and
+**R1 — Registries are imported, never hardcoded.** Check kinds, outcomes and severities, exit codes, and
 format versions each have one registry module (see [architecture.md](architecture.md#module-map)).
 Code that needs a kind name, an outcome or a version imports it from there. *Why:* a value written
 in two places drifts. *Checked:* C6 for version constants; review for the rest.

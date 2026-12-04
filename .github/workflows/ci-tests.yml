@@ -69,8 +69,8 @@ jobs:
           python-version: "3.11"
       - name: Resolve every direct dependency at its lower bound
         run: uv lock --resolution lowest-direct
-      - name: Install, with every optional extra
-        run: uv sync --group test --all-extras
+      - name: Install
+        run: uv sync --group test
       - name: Show the resolved versions
         run: uv pip list
       - name: Run the tests
@@ -90,8 +90,8 @@ jobs:
           python-version: "3.15"
       - name: Resolve the newest releases, pre-releases included
         run: uv lock --upgrade --prerelease allow
-      - name: Install, with every optional extra
-        run: uv sync --group test --all-extras
+      - name: Install
+        run: uv sync --group test
       - name: Run the tests
         run: uv run pytest
 

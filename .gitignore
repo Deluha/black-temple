@@ -19,7 +19,6 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 .hypothesis/
-.benchmarks/
 
 # Documentation build
 docs/_build/
