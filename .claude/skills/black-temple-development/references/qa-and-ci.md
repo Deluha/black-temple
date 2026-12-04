@@ -49,12 +49,15 @@ the docstrings of the names in `black_temple.__all__`. The local build command i
 - The build backend is pinned for uv builds (`build-constraint-dependencies` in `pyproject.toml`), so
   a release never builds with an unreviewed hatchling.
 - Offline (R5): `--disable-socket` is in the pytest configuration; Unix sockets stay allowed for
-  local inter-process use. How the network checks of Phase 6 are tested on the loopback interface
-  is decided at that phase's sign-off.
-- A check is tested against a state the test builds itself (`tmp_path`, `monkeypatch`), never
-  against the machine the suite happens to run on.
-- Secrets (R9): a test of a check that reads a value plants a recognisable one and asserts that it
-  appears in no result, message or report.
+  local inter-process use. No test starts an agent harness or reaches a model: trials run on the
+  scripted runner, which replays a prepared session, never a model. A runner for a real harness is
+  tested on its recorded output.
+- A survey, trial or judge is tested against a setup the test builds itself (`tmp_path`,
+  `monkeypatch`), never against this repository or the machine the suite happens to run on; a test
+  asserts that the setup under test is left unchanged (R3).
+- Secrets (R9): a test plants a recognisable secret in a setup or scripted session and asserts that it
+  appears in no record, report or message.
+- Betrayals (R10): each betrayal's test asserts that its canary is the only act it asks for.
 - Warnings are errors; markers are strict; tests import in `importlib` mode.
 - Hypothesis: the `dev` profile locally, `ci` in CI (`HYPOTHESIS_PROFILE=ci`: derandomised, no
   example database, more examples).

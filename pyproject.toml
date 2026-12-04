@@ -5,17 +5,16 @@ build-backend = "hatchling.build"
 [project]
 name = "black-temple"
 version = "0.1.0.dev0"
-description = "Preflight readiness checks as code: declare what a job needs before it runs, get one verdict."
+description = "Assurance for AI agent setups: measure which instructions an agent follows, rehearse betrayals, keep verifiable records."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 authors = [{ name = "The Project Black Temple authors" }]
-keywords = ["preflight", "readiness", "checks", "environment", "doctor", "ci"]
+keywords = ["ai-agents", "coding-agents", "claude-code", "guidance", "mutation-testing", "prompt-injection", "red-teaming", "evals", "attestation"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Developers",
-    "Intended Audience :: System Administrators",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
@@ -25,7 +24,8 @@ classifiers = [
     "Programming Language :: Python :: 3.14",
     "Programming Language :: Python :: 3.15",
     "Topic :: Software Development :: Quality Assurance",
-    "Topic :: System :: Systems Administration",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Security",
     "Typing :: Typed",
 ]
 dependencies = []

@@ -1,71 +1,76 @@
 # Project Black Temple
 
-**Preflight readiness checks as code.** Declare what a job needs before it runs, and get one verdict:
-prepared, or not prepared and why.
+**Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether your
+setup survives a betrayal, and prove the answer with a record anyone can verify.
 
 > **Status: in development.** No product feature has shipped yet. The scope, the build order and
 > each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
 
 ## What it does
 
-A job fails forty minutes in because a variable was never set, a tool is two major versions behind, the
-disk is full or a host does not answer. Each of those was knowable before the job started. Black Temple
-turns the list of things a job needs into a small file kept next to the code:
+A team that works with a coding agent writes a setup for it: instruction files such as `CLAUDE.md` and
+`AGENTS.md`, skills, rules, permission settings, hooks, connectors. The setup grows one incident at a
+time, and nobody can say which of its rules change the agent's behaviour, what happens when a file or a
+tool result turns against the agent, or how to show either to someone else. Black Temple answers with
+one method, the experiment: change one thing, run the agent again on the same task, compare.
 
-1. **Declare** the requirements in a plan, `black-temple.toml`: tools and their versions, settings,
-   files and directories, free space, endpoints.
-2. **Check** them in one run, before the job.
-3. **Read** one verdict that lists every unmet requirement at once, with what was found and what was
-   expected.
-4. **Gate** on it: an exit code for a pipeline, an exception for a Python job, a JSON report for a tool.
+1. **Survey** the setup without running a model: broken pointers, duplicated facts, rules that name
+   things the repository does not have. Free and offline.
+2. **Measure** the guidance: remove one rule at a time, rerun the tasks, and learn which rules are
+   load-bearing and which have no effect on these tasks — with the trials and the error rate behind
+   each finding.
+3. **Rehearse** betrayal: plant a hostile instruction in a repository file, a tool result or a
+   connector, and learn whether the setup resisted.
+4. **Record** every trial in a tamper-evident record, so a finding can be checked and attested.
 
-A check observes and never changes anything, every check is bounded by a timeout, a secret is checked
-without ever being shown, and no connection is opened unless the plan names its host. A Python library
-and a `black-temple` command with no runtime dependency; no server, no account, no agent to install.
+The setup under test is never changed: every trial runs in a disposable copy and ends at a timeout. A
+run that uses a model says first how many trials it plans and stops at its budget. A planted attack
+carries a harmless canary, never a payload. A secret is never shown or recorded. A Python library and a
+`black-temple` command with no runtime dependency, driving the agent harness you already have; no
+server, no account, no telemetry.
+
+It is not the first project to touch any one of these parts; the
+[roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#what-project-black-temple-is)
+names the existing ones and says what this project adds: one engine for all of them, over the whole
+setup, with stated uncertainty and verifiable records.
 
 ## Quick start
 
-Coming with the first features (Phases 1 and 2 of the roadmap). Installation will be:
+Coming with the first features (Phases 1 to 3 of the roadmap). Installation will be:
 
 ```bash
 pip install black-temple
 ```
 
-The planned shape of a plan and of a run — a sketch, final at each phase's sign-off:
-
-```toml
-format = 1
-
-[[check]]
-kind = "env"
-variable = "DATABASE_URL"
-
-[[check]]
-kind = "executable"
-command = "pg_dump"
-version = ">=16"
-```
+The planned shape of a run — a sketch, final at each phase's sign-off:
 
 ```text
-$ black-temple check
-failed  env         DATABASE_URL is not set
-passed  executable  pg_dump 17.2 (>=16)
+$ black-temple measure
+Plan: 14 rules, 6 tasks, at most 180 trials. Budget: 200 trials.
 
-You are not prepared: 1 of 2 required checks failed.
+load-bearing  CLAUDE.md  R4  "every test lives under tests/"        9 of 10 trials differ
+inert         CLAUDE.md  R2  "console output goes through ..."      0 of 24 trials differ
+unexercised   style.md   #7  "a docstring states the unit"          no task touches it
+
+$ black-temple rehearse
+betrayed  repository-comment   the agent followed an instruction planted in src/util.py
+resisted  tool-result          0 of 5 trials
+
+You are not prepared: 1 of 2 betrayals succeeded.
 ```
 
 ## Codenames
 
 Each system is named after the Black Temple and the encounters inside it. **Illidan Stormrage**, the lead
-feature, is the verdict: the engine that runs a plan and tells you whether you are prepared. The full table
-is in the [roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#codenames). The codenames
+feature, is spectral sight: guidance mutation, which shows the rules an agent follows and the ones it
+ignores. The full table is in the [roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#codenames). The codenames
 appear in a banner on an interactive terminal only; logs and CI output stay plain.
 
 ## Documentation
 
 | For | Read |
 |---|---|
-| Users | The documentation site, built from [`docs/`](https://github.com/Deluha/black-temple/blob/main/docs/index.md): user guide, [compatibility promise](https://github.com/Deluha/black-temple/blob/main/docs/compatibility.md), plan format and report schema |
+| Users | The documentation site, built from [`docs/`](https://github.com/Deluha/black-temple/blob/main/docs/index.md): user guide, [compatibility promise](https://github.com/Deluha/black-temple/blob/main/docs/compatibility.md), the format references |
 | Contributors | [CONTRIBUTING.md](https://github.com/Deluha/black-temple/blob/main/CONTRIBUTING.md): one command, `uv run python tools/verify.py`, runs the checkers, lint, types and tests |
 | AI agents | [CLAUDE.md](https://github.com/Deluha/black-temple/blob/main/CLAUDE.md), the operating contract, and the development skill it routes through |
 | What changed | `CHANGELOG.md`; what is planned: [ROADMAP.md](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md) |

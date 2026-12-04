@@ -1,23 +1,24 @@
 # Project Black Temple
 
-**Preflight readiness checks as code.** Declare what a job needs before it runs — tools and their
-versions, settings, files, free space, endpoints — and get one verdict: prepared, or not prepared
-and why.
+**Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether
+your setup survives a betrayal, and prove the answer with a record anyone can verify.
 
 ```{note}
 Project Black Temple is in development; no feature has shipped yet. The plan is in the repository's
 `ROADMAP.md`.
 ```
 
-A check observes and never changes anything, every check is bounded by a timeout, and a secret is
-checked without ever being shown.
+The setup under test is never changed: every trial runs in a disposable copy and ends at a timeout.
+A planted attack carries a harmless canary, never a payload, and a secret is never shown or
+recorded.
 
 ```{toctree}
 :maxdepth: 2
 
 user-guide
 compatibility
-reference/plan-format
+reference/experiment-file
+reference/record-format
 reference/report-schema
 reference/api/black_temple/index
 ```

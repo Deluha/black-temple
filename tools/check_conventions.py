@@ -22,14 +22,17 @@ if TYPE_CHECKING:
 
 IMPORT_NAME = "black_temple"
 PACKAGE = f"src/{IMPORT_NAME}"
-MESSAGES_MODULE = "_messages.py"
+MESSAGES_MODULE = "_console.py"
 VERSIONS_MODULE = "_versions.py"
 EXEC_MODULE = "_exec.py"
 OUTPUT_MODULE = "_output.py"
-NETWORK_MODULE = "_checks/network.py"
+WORKSPACE_MODULE = "_workspace.py"
+# The modules that may write, create, delete or rename a file: records and reports, and the
+# disposable copy a trial runs in.
+FILE_WRITERS = frozenset({OUTPUT_MODULE, WORKSPACE_MODULE})
 PROCESS_MODULES = frozenset({"subprocess", "pty", "multiprocessing"})
 FILE_MODULES = frozenset({"tempfile"})
-# Names that start or signal a process, on any receiver; the runner may use them.
+# Names that start or signal a process, on any receiver; the program runner may use them.
 PROCESS_CALLS = frozenset(
     {
         "execl",
@@ -58,7 +61,7 @@ PROCESS_CALLS = frozenset(
         "startfile",
     }
 )
-# Names that change the file system, on any receiver; the writer may use them.
+# Names that change the file system, on any receiver; FILE_WRITERS may use them.
 FILE_CALLS = frozenset(
     {
         "chmod",
@@ -130,7 +133,7 @@ def check(root: Path) -> list[Violation]:
         inner = path.relative_to(root / PACKAGE)
         violations += check_output(rel, inner, tree)
         violations += check_read_only(rel, inner, tree)
-        violations += check_network(rel, inner, tree)
+        violations += check_network(rel, tree)
         violations += check_versions(rel, inner, tree)
         if Path(inner.parts[0]).stem in entry_points:
             violations += check_entry_point_length(rel, tree)
@@ -209,7 +212,7 @@ def check_output(rel: str, inner: Path, tree: ast.AST) -> list[Violation]:
 
 
 def check_read_only(rel: str, inner: Path, tree: ast.AST) -> list[Violation]:
-    """C2: a program is started only by the runner, and a file is changed only by the writer."""
+    """C2: only the program runner starts a program; only the two file owners change a file."""
     top = f"{Path(inner.parts[0]).stem}.py"
     banned_modules: frozenset[str] = frozenset()
     banned_calls: frozenset[str] = frozenset()
@@ -218,7 +221,7 @@ def check_read_only(rel: str, inner: Path, tree: ast.AST) -> list[Violation]:
         banned_modules |= PROCESS_MODULES
         banned_calls |= PROCESS_CALLS
         banned_stdlib |= STDLIB_PROCESS_CALLS
-    if top != OUTPUT_MODULE:
+    if top not in FILE_WRITERS:
         banned_modules |= FILE_MODULES
         banned_calls |= FILE_CALLS
         banned_stdlib |= STDLIB_FILE_CALLS
@@ -238,7 +241,7 @@ def check_read_only(rel: str, inner: Path, tree: ast.AST) -> list[Violation]:
             or (func.attr in banned_stdlib and _receiver(func) in STDLIB_RECEIVERS)
         ):
             found.add(Violation(rel, node.lineno, "C2", f"call of .{func.attr}()"))
-        elif top != OUTPUT_MODULE and _opens_for_writing(node):
+        elif top not in FILE_WRITERS and _opens_for_writing(node):
             found.add(Violation(rel, node.lineno, "C2", "open() in a writing mode"))
     return sorted(found)
 
@@ -272,11 +275,8 @@ def _opens_for_writing(node: ast.Call) -> bool:
     )
 
 
-def check_network(rel: str, inner: Path, tree: ast.AST) -> list[Violation]:
-    """C3: a network module is imported only by the network checks."""
-    path = inner.as_posix()
-    if path == NETWORK_MODULE or path.startswith(NETWORK_MODULE.removesuffix(".py") + "/"):
-        return []
+def check_network(rel: str, tree: ast.AST) -> list[Violation]:
+    """C3: no module of the package imports a network module; there is no exemption."""
     found = set()
     for line, _, full_name in _imported_modules(tree):
         banned = _banned_prefix(full_name, NETWORK_MODULES)

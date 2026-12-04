@@ -31,13 +31,16 @@ the docs build and workflow lint.
 ## Making a change
 
 1. For anything beyond a small fix, open an issue first. Some changes need the owner's decision
-   before code is written: the plan format, the report schema, the verdict rule and exit
-   codes, public API and command signatures, runtime dependencies, and CI. The full list and the
+   before code is written: the three formats (experiment file, record, report schema), the
+   outcomes, the decision and verdict rules and exit codes, public API and command signatures,
+   runtime dependencies, anything that lets a trial change the setup under test, exceed the budget
+   or plant a payload, and CI. The full list and the
    reasons are in the
    [conventions](.claude/skills/black-temple-development/references/conventions.md#ask-first).
 2. Follow the [conventions](.claude/skills/black-temple-development/references/conventions.md#hard-rules)
    and the [style guide](.claude/skills/black-temple-development/references/style.md). Tests live
-   under `tests/` ([tests/README.md](tests/README.md)) and never touch the network.
+   under `tests/` ([tests/README.md](tests/README.md)), never touch the network and never start an
+   agent.
 3. Update the documentation of what you changed, and add an entry under "Unreleased" in
    `CHANGELOG.md`. A change in a documented area without its doc fails the docs-sync check; write
    `[skip-docs]` on its own line in the commit body when there is genuinely nothing to document.

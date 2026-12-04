@@ -1,8 +1,9 @@
 # User guide
 
 ```{note}
-This guide grows with each phase of the roadmap. It will cover installation, writing a plan,
-checking it from the command line, gating a pipeline on the verdict, and guarding a Python job.
+This guide grows with each phase of the roadmap. It will cover installation, surveying a setup,
+writing an experiment file, measuring the guidance, rehearsing betrayals, verifying a record, and
+gating a pipeline on the findings.
 ```
 
 ## Installation

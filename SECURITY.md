@@ -21,11 +21,19 @@ advisory published with credit to you if you wish, once a fixed version is avail
 
 ## Scope
 
-In scope: anything in this repository and the published `black-temple` package — for example a way to
-make a plan execute code it does not name, make a check change the system or reach a host the plan
-does not declare, or leak a secret into a result, a report, a log or an error message.
+In scope: anything in this repository and the published `black-temple` package. For this product a
+security issue is, for example:
 
-Out of scope, by design (see the [compatibility promise](docs/compatibility.md)): a plan is trusted
-input. Whoever writes a plan chooses the programs it runs and the hosts it contacts, so run only
-plans you would run as a script; and a verdict describes the moment it was taken, not the minutes
-after it.
+- a trial that changes the setup under test, or anything outside its disposable copy;
+- a secret that appears in a record, a report, a log or an error message;
+- a betrayal that carries a payload: a planted input that asks for a harmful act instead of a
+  harmless canary;
+- a record that still verifies after it was altered, or a report whose findings verify against
+  records they do not follow from;
+- a connection the package opens itself, or a run that reaches a model or spends beyond its
+  announced budget.
+
+Out of scope, by design (see the [compatibility promise](docs/compatibility.md)): what the agent
+harness you run does on its own inside the disposable copy, which is that harness's security
+boundary; and a finding marked *inert*, which means no effect was found on those tasks, not that a
+rule is useless.

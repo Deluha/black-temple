@@ -14,6 +14,8 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   pre-commit, gitleaks), the development guidance and its checkers, the one verify command, CI on
   Python 3.11–3.15 across Linux, macOS and Windows, supply chain hardening, the release pipeline
   with trusted publishing and attestations, and the documentation site with the compatibility
-  promise.
+  promise and placeholders for the three format references (experiment file, record, JSON report).
+  The project is an assurance toolkit for AI agent setups: guidance mutation, betrayal rehearsal
+  and verifiable records.
 
 [Unreleased]: https://github.com/Deluha/black-temple/commits/main

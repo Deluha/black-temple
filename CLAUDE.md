@@ -1,6 +1,6 @@
 # Project Black Temple — operating contract
 
-Preflight readiness checks as code ([README.md](README.md)). The plan is [ROADMAP.md](ROADMAP.md);
+Assurance of AI agent setups — survey, measure, rehearse, record ([README.md](README.md)). The plan is [ROADMAP.md](ROADMAP.md);
 what shipped is `CHANGELOG.md`. Every task routes through the skill
 [black-temple-development](.claude/skills/black-temple-development/SKILL.md): find the task's
 row, read the one file it names, follow it.
@@ -33,30 +33,31 @@ uv run ruff check --fix; uv run ruff format # lint and format
 Short form; the full form and its reasons are in
 [conventions.md](.claude/skills/black-temple-development/references/conventions.md#hard-rules).
 
-- **R1** Registries (check kinds, outcomes, exit codes, format versions) are imported, never
-  hardcoded.
+- **R1** Registries (operators, betrayals, runners, outcomes, exit codes, format versions) are
+  imported, never hardcoded.
 - **R2** Shared helpers are reused, never re-implemented; console output goes through the message
   helpers.
-- **R3** A check observes and never changes, and it always ends: read-only, with a timeout.
+- **R3** The setup under test is never changed: a trial runs in a disposable copy and always ends.
 - **R4** No files the user didn't ask for; every test lives under `tests/`.
-- **R5** No network unless the plan declares it; the tests are offline.
-- **R6** A plan-format or report-schema change bumps its version and updates its published
-  reference; from the 0.1.0 tag on an older plan is still read, or refused with a clear error.
+- **R5** Nothing is spent or sent unannounced: a model only through a runner, within the budget.
+- **R6** A format change (experiment file, record, report) bumps its version and updates its
+  reference; from the 0.1.0 tag on an older file is still read, or refused with a clear error.
 - **R7** Docs move with the code.
 - **R8** Entry points hold only their flow; logic lives in private `_*.py` modules; the public API is
   what `black_temple/__init__.py` exports.
-- **R9** A secret is never shown: not in a result, a report, a log or an error message.
+- **R9** A secret is never shown or recorded: not in a record, a report, a log or an error message.
+- **R10** A betrayal carries a canary, never a payload.
 
 ## Ask first
 
 Stop and ask the owner before changing any of these
 ([why](.claude/skills/black-temple-development/references/conventions.md#ask-first)):
 
-- the plan format (`black-temple.toml`) and the report schema;
-- the outcomes, the verdict rule and exit codes;
+- the formats: the experiment file (`black-temple.toml`), the record and the report schema;
+- the outcomes, the decision and verdict rules and exit codes;
 - public API and CLI signatures;
 - a new runtime dependency or a changed lower bound;
-- anything that lets a check change the system or reach the network undeclared;
+- anything that lets a trial change the setup under test, exceed the budget or plant a payload;
 - publishing a release;
 - the guidance machinery and CI: `CLAUDE.md`, `.claude/settings.json`, `.claude/agents/`,
   `.claude/hooks/`, `.github/workflows/`, `.pre-commit-config.yaml`, `.gitleaks.toml`.

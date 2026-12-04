@@ -21,19 +21,19 @@ scripts = { black-temple = "black_temple.__main__:main" }
 
 INIT = '''"""Package."""
 
-from black_temple._api import check
+from black_temple._api import survey
 
 __version__ = "1"
 """The version."""
 
-__all__ = ["__version__", "check"]
+__all__ = ["__version__", "survey"]
 '''
 
 API = '''"""API."""
 
 
-def check() -> None:
-    """Check."""
+def survey() -> None:
+    """Survey."""
 '''
 
 
@@ -59,13 +59,13 @@ def test_clean_package_passes(tmp_path: Path) -> None:
     assert cc.check(make_repo(tmp_path)) == []
 
 
-def test_c1_print_and_std_streams_outside_messages(tmp_path: Path) -> None:
+def test_c1_print_and_std_streams_outside_the_helpers(tmp_path: Path) -> None:
     root = make_repo(
         tmp_path,
         {
             "src/black_temple/_a.py": "import sys\nprint(1)\nsys.stdout.write('x')\n",
             "src/black_temple/_b.py": "from sys import stderr\n",
-            "src/black_temple/_messages.py": "import sys\nprint(1)\nsys.stderr.write('x')\n",
+            "src/black_temple/_console.py": "import sys\nprint(1)\nsys.stderr.write('x')\n",
         },
     )
     assert codes(root) == ["C1:src/black_temple/_a.py"] * 2 + ["C1:src/black_temple/_b.py"]
@@ -127,16 +127,37 @@ def test_c2_allows_reading_and_lookalikes(tmp_path: Path) -> None:
     assert cc.check(root) == []
 
 
-def test_c2_the_runner_starts_programs_and_the_writer_writes(tmp_path: Path) -> None:
+WORKSPACE_SOURCE = (
+    "import os\nimport shutil\nimport tempfile\n"
+    "base = tempfile.mkdtemp()\nshutil.copytree('repo', base)\nos.makedirs(base)\n"
+    "shutil.rmtree(base)\nopen('x', 'w')\n"
+)
+
+
+def test_c2_the_runner_starts_programs_and_the_owners_change_files(tmp_path: Path) -> None:
     root = make_repo(
         tmp_path,
         {
             "src/black_temple/_exec.py": "import subprocess\n\ndef f(p):\n    p.kill()\n",
             "src/black_temple/_output.py": "from pathlib import Path\nPath('x').write_text('y')\n",
             "src/black_temple/_output/files.py": "import tempfile\nopen('x', 'w')\n",
+            "src/black_temple/_workspace.py": WORKSPACE_SOURCE,
+            "src/black_temple/_workspace/copy.py": "from shutil import copytree, rmtree\n",
         },
     )
     assert cc.check(root) == []
+
+
+@pytest.mark.parametrize("module", ["_trial.py", "_runner/claude_code.py", "_record.py"])
+def test_c2_the_disposable_copy_is_made_only_by_the_workspace(tmp_path: Path, module: str) -> None:
+    root = make_repo(tmp_path, {f"src/black_temple/{module}": WORKSPACE_SOURCE})
+    assert [v.message for v in cc.check(root)] == [
+        "import of 'tempfile'",
+        "call of .copytree()",
+        "call of .makedirs()",
+        "call of .rmtree()",
+        "open() in a writing mode",
+    ]
 
 
 def test_c2_the_exemptions_do_not_cross(tmp_path: Path) -> None:
@@ -145,9 +166,14 @@ def test_c2_the_exemptions_do_not_cross(tmp_path: Path) -> None:
         {
             "src/black_temple/_exec.py": "open('x', 'w')\n",
             "src/black_temple/_output.py": "import subprocess\n\ndef f(p):\n    p.kill()\n",
+            "src/black_temple/_workspace.py": "import subprocess\n",
         },
     )
-    assert codes(root) == ["C2:src/black_temple/_exec.py"] + ["C2:src/black_temple/_output.py"] * 2
+    assert codes(root) == (
+        ["C2:src/black_temple/_exec.py"]
+        + ["C2:src/black_temple/_output.py"] * 2
+        + ["C2:src/black_temple/_workspace.py"]
+    )
 
 
 @pytest.mark.parametrize(
@@ -166,15 +192,19 @@ def test_c3_network_imports(tmp_path: Path, source: str) -> None:
     assert codes(root) == ["C3:src/black_temple/_x.py"]
 
 
-@pytest.mark.parametrize("module", ["_checks/network.py", "_checks/network/tcp.py"])
-def test_c3_allows_the_network_checks(tmp_path: Path, module: str) -> None:
+@pytest.mark.parametrize(
+    "module",
+    [
+        "_checks/network.py",  # the former exemption
+        "_checks/network/tcp.py",
+        "_exec.py",
+        "_runner/claude_code.py",
+        "_betray/connector.py",
+    ],
+)
+def test_c3_has_no_exempt_module(tmp_path: Path, module: str) -> None:
     root = make_repo(tmp_path, {f"src/black_temple/{module}": "import socket\nimport ssl\n"})
-    assert cc.check(root) == []
-
-
-def test_c3_applies_to_the_other_checks(tmp_path: Path) -> None:
-    root = make_repo(tmp_path, {"src/black_temple/_checks/gear.py": "import socket\n"})
-    assert codes(root) == ["C3:src/black_temple/_checks/gear.py"]
+    assert codes(root) == [f"C3:src/black_temple/{module}"] * 2
 
 
 def test_c3_allows_harmless_neighbours(tmp_path: Path) -> None:
@@ -231,8 +261,8 @@ def test_c6_version_constants_only_in_the_registry(tmp_path: Path) -> None:
     root = make_repo(
         tmp_path,
         {
-            "src/black_temple/_versions.py": "PLAN_FORMAT_VERSION = 1\n",
-            "src/black_temple/_plan.py": "SPEC_VERSION: int = 1\n__version__ = 'x'\n",
+            "src/black_temple/_versions.py": "RECORD_FORMAT_VERSION = 1\n",
+            "src/black_temple/_experiment.py": "SPEC_VERSION: int = 1\n__version__ = 'x'\n",
             "src/black_temple/_other.py": (
                 "A_VERSION, B = 1, 2\nif True:\n    C_VERSION = 3\nCACHE[SPEC_VERSION] = 1\n"
                 "try:\n    pass\nexcept ImportError:\n    D_VERSION = 4\n"
@@ -255,29 +285,29 @@ def test_c7_missing_all(tmp_path: Path) -> None:
 
 def test_c7_undefined_and_undocumented_names(tmp_path: Path) -> None:
     init = (
-        '"""P."""\nfrom black_temple._api import check\n\nVALUE = 1\n\n'
+        '"""P."""\nfrom black_temple._api import survey\n\nVALUE = 1\n\n'
         "def f() -> None:\n    pass\n\n"
-        '__all__ = ["VALUE", "f", "check", "ghost"]\n'
+        '__all__ = ["VALUE", "f", "survey", "ghost"]\n'
     )
     root = make_repo(
         tmp_path,
         {
             "src/black_temple/__init__.py": init,
-            "src/black_temple/_api.py": "def check() -> None:\n    pass\n",
+            "src/black_temple/_api.py": "def survey() -> None:\n    pass\n",
         },
     )
     messages = sorted(v.message for v in cc.check(root))
     assert messages == [
         "'VALUE' has no docstring",
-        "'check' has no docstring",
         "'f' has no docstring",
         "'ghost' is in __all__ but not defined",
+        "'survey' has no docstring",
     ]
 
 
 def test_c7_accepts_an_imported_module(tmp_path: Path) -> None:
     init = (
-        INIT.replace('"check"]', '"check", "checks"]') + "import black_temple._checks as checks\n"
+        INIT.replace('"survey"]', '"mutate", "survey"]') + "import black_temple._mutate as mutate\n"
     )
     root = make_repo(tmp_path, {"src/black_temple/__init__.py": init})
     assert cc.check(root) == []
@@ -296,7 +326,7 @@ def test_the_documented_guarded_modules_match_the_checker() -> None:
     assert set(re.findall(r"`([\w/]+\.py)`", paragraph)) == {
         cc.EXEC_MODULE,
         cc.OUTPUT_MODULE,
-        cc.NETWORK_MODULE,
+        cc.WORKSPACE_MODULE,
     }
 
 

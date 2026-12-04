@@ -28,7 +28,8 @@
 
 ## Format changes
 
-- Plan-format version bumped: y / n
+- Experiment-format version bumped: y / n
+- Record-format version bumped: y / n
 - Report-schema version bumped: y / n
 
 ## Ask-first items touched

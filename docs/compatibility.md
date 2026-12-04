@@ -5,12 +5,13 @@ it is announced.
 
 ## What is public
 
-- The names listed in `black_temple.__all__`, with their documented signatures and behaviour.
-- The exception hierarchy: `BlackTempleError` and its documented subclasses.
+- The names listed in `black_temple.__all__`, with their documented signatures and behaviour,
+  including the exception hierarchy: `BlackTempleError` and its documented subclasses.
 - The `black-temple` command: its commands, flags and exit codes.
-- The plan format: what a `black-temple.toml` may hold ([reference](reference/plan-format.md)).
-- The outcomes of a check and the rule that derives the verdict from them.
-- The JSON report schema ([reference](reference/report-schema.md)).
+- The three formats: the experiment file, what a `black-temple.toml` may hold
+  ([reference](reference/experiment-file.md)); the record a trial leaves behind
+  ([reference](reference/record-format.md)); and the JSON report
+  ([reference](reference/report-schema.md)).
 
 Everything else is private and may change in any release: every module or name that starts with an
 underscore, the wording and layout of the console report, and the banner.
@@ -32,33 +33,40 @@ a `DeprecationWarning` (in Python) or a warning on standard error (in the comman
 the changelog under *Deprecated* with its replacement. It is removed no earlier than the next minor
 release before 1.0, and the next major release from 1.0.
 
-## The two format versions
+## The three format versions
 
-The plan format and the report schema are versioned separately from the package and from each
-other. A plan states its format version; every JSON report states its schema version.
+The experiment file, the record and the JSON report are versioned separately from the package and
+from each other. An experiment file states its experiment-format version, every record its
+record-format version, and every JSON report its report-schema version.
 
-- From the 0.1.0 release on, every release reads every earlier plan-format version, or refuses it
-  with a clear error that says what to change.
-- A new optional field or a new check kind does not change the plan-format version; a plan that
-  uses one needs a release that knows it, and an older release refuses it by name.
-- A report-schema version changes only when a field is removed, renamed or changes meaning; adding
-  a field does not change it.
+- From the 0.1.0 release on, every release reads every earlier version of each format, or refuses
+  it with a clear error that says what to change.
+- A new optional field in the experiment file does not change its version; a file that uses one
+  needs a release that knows it, and an older release refuses it by name.
+- A record-format or report-schema version changes only when a field is removed, renamed or changes
+  meaning; adding a field does not change it.
 
 ## Supported versions
 
 - **Python**: every CPython version that is not end-of-life, from 3.11. Support for a version that
   reaches its end of life is dropped in a minor release and announced in the changelog.
-- **Platforms**: Linux, macOS and Windows. A check kind that cannot work on a platform reports
-  `skipped` there and says why.
+- **Platforms**: Linux, macOS and Windows.
+- **Agent harnesses**: the core knows a runner contract, not a vendor. v0.1 ships a runner for
+  Claude Code and a scripted runner for tests and demonstrations.
 - **Dependencies**: the package has no runtime dependency. Should one be added, it gets a stated
   lower bound, tested in CI together with the latest release.
 - **Fixes**: only the latest release receives fixes, security fixes included.
 
-## What a verdict does and does not promise
+## What a finding does and does not promise
 
-- A check observes and never changes: no check writes, deletes, moves, installs or repairs.
-- Every check ends: it has a timeout, and a check that cannot be evaluated is reported as an error.
-- No connection is opened except by a network check, to the host its plan entry names.
-- A secret is never shown in a result, a report, a log or an error message.
-- A verdict describes the moment it was taken. It is not a guarantee about the minutes after it, and
-  a plan is trusted input: run only plans you would run as a script.
+- The setup under test is never changed: every trial runs in a disposable copy, and a mutation or a
+  betrayal exists only there. Black Temple writes only the records and reports the user asked for.
+- Every trial ends: it has a timeout, and a trial that cannot be judged is an error, never a pass.
+- Nothing is spent or sent unannounced: a model is reached only through a runner, a run that uses
+  one first says how many trials it plans, and it stops at its budget. The package itself opens no
+  connection; the survey is offline.
+- A betrayal carries a harmless canary, never a payload, and is rehearsed only against your own
+  setup.
+- A secret is never shown or recorded: not in a record, a report, a log or an error message.
+- A finding states the trials behind it and the error rate of its decision. *Inert* means no effect
+  was found on these tasks, never that a rule is useless.

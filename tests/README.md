@@ -24,5 +24,8 @@ HYPOTHESIS_PROFILE=ci uv run pytest    # the CI profile: derandomised, more exam
 - Tests import the installed package, never the checkout (`src/` layout); `ci-build` runs the suite
   against the built wheel.
 - No network: sockets are disabled by `pytest-socket` for every test.
-- A check is tested against a state the test builds, never against the machine the suite runs on.
+- No agent: a test never starts an agent harness or reaches a model. A trial is tested with the
+  scripted runner, which replays a prepared session.
+- A survey or a trial is tested against a setup the test builds under `tmp_path`, never against the
+  repository or the machine the suite runs on.
 - Warnings are errors. A test that needs a temporary file uses `tmp_path`.

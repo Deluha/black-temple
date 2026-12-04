@@ -1,7 +1,7 @@
-"""Project Black Temple: preflight readiness checks as code.
+"""Project Black Temple: assurance for AI agent setups.
 
-Declare what a job needs before it runs (tools, versions, settings, files, endpoints), and get
-one verdict: prepared, or not prepared and why.
+Measure which instructions an agent follows, rehearse betrayals against the setup, and keep a
+verifiable record of every trial behind a finding.
 """
 
 from importlib.metadata import version as _version
