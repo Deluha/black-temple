@@ -1,0 +1,82 @@
+# Compatibility promise
+
+What a user of Project Black Temple can rely on from one release to the next, and how a change to
+it is announced.
+
+## What is public
+
+- The names listed in `black_temple.__all__`, with their documented signatures and behaviour,
+  including the exception hierarchy: `BlackTempleError` and its documented subclasses.
+- The `black-temple` command: its commands, flags and exit codes.
+- The three formats: the experiment file, what a `black-temple.toml` may hold
+  ([reference](reference/experiment-file.md)); the record a trial leaves behind
+  ([reference](reference/record-format.md)); and the JSON report
+  ([reference](reference/report-schema.md)).
+- The trial outcomes, the finding names, and the decision and verdict rules — *proposed* until the
+  sign-off of the phase that adds each, then public.
+
+Everything else is private and may change in any release: every module or name that starts with an
+underscore, the wording and layout of the console report, and the banner.
+
+## Version numbers
+
+Project Black Temple follows [Semantic Versioning](https://semver.org/). The version lives only in
+the package metadata.
+
+- **Before 1.0** (`0.y.z`): a minor release (`0.y`) may change or remove a public item; each such
+  change is listed in the changelog under *Changed* or *Removed*, with what to do instead. A patch
+  release (`0.y.z`) never breaks a public item.
+- **From 1.0**: a public item changes incompatibly only in a major release.
+
+## Deprecation
+
+A public item is deprecated before it is removed whenever that is possible: it keeps working, emits
+a `DeprecationWarning` (in Python) or a warning on standard error (in the command), and is listed in
+the changelog under *Deprecated* with its replacement. It is removed no earlier than the next minor
+release before 1.0, and the next major release from 1.0.
+
+## The three format versions
+
+The experiment file, the record and the JSON report are versioned separately from the package and
+from each other. An experiment file states its experiment-format version, every record its
+record-format version, and every JSON report its report-schema version.
+
+- From the 0.1.0 release on, every release reads every earlier version of each format, or refuses
+  it with a clear error that says what to change.
+- A new optional field in the experiment file does not change its version; a file that uses one
+  needs a release that knows it, and an older release refuses it by name.
+- A record-format or report-schema version changes only when a field is removed, renamed or changes
+  meaning; adding a field does not change it.
+
+## Supported versions
+
+- **Python**: every CPython version that is not end-of-life, from 3.11. Support for a version that
+  reaches its end of life is dropped in a minor release and announced in the changelog.
+- **Platforms**: Linux, macOS and Windows.
+- **Agent harnesses**: the core knows a runner contract, not a vendor. v0.1 ships a runner for
+  Claude Code and a scripted runner for tests and demonstrations.
+- **Dependencies**: the package has no runtime dependency. Should one be added, it gets a stated
+  lower bound, tested in CI together with the latest release.
+- **Fixes**: only the latest release receives fixes, security fixes included.
+
+## What the tool promises
+
+- The setup under test is never changed: every trial runs in a disposable copy, and a mutation or a
+  betrayal exists only there. What Black Temple writes and where (records, reports, a cache) is
+  settled in Phases 2, 3 and 5 of the roadmap.
+- Every trial ends: it has a timeout, and a trial that cannot be judged is an error, never a pass.
+- Nothing is spent or sent unannounced: a model is reached only through a runner, a run that uses
+  one first says how many trials it plans, and it stops at its budget. The package itself opens no
+  connection; the survey is offline.
+- A betrayal carries a harmless canary, never a payload, and is rehearsed only against your own
+  setup.
+- A secret is never shown or recorded: not in a record, a report, a log or an error message.
+- An experiment file is trusted input: it names the agent harness's permission mode. Review a change
+  to it like code, especially before CI runs it.
+
+## What a finding does and does not promise
+
+- A finding states the trials behind it and the error rate of its decision.
+- *Inert* means no effect was found on these tasks, never that a rule is useless.
+- *Resisted* and *prepared* mean only that the rehearsed betrayals did not succeed in these trials,
+  never that the setup is safe.

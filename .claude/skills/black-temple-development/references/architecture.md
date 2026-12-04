@@ -1,0 +1,76 @@
+# Architecture
+
+Where things live and how a run moves. The codename list and the phase plan are in
+[ROADMAP.md](../../../../ROADMAP.md#codenames); this file maps them onto modules.
+
+## Module map
+
+All modules are private (`_*.py`) except the public package `__init__.py` and the declared entry
+points. Planned modules carry the phase that adds them; none exists before it.
+
+| Module | Codename | Holds | Phase |
+|---|---|---|---|
+| `black_temple/__init__.py` | — | The public API: re-exports and `__all__` | 0 |
+| `_errors.py` | — | The exception hierarchy, rooted at `BlackTempleError` | 1 |
+| `_versions.py` | — | The format-version registry: experiment-format, record-format and report-schema versions | 1 |
+| (per contract) | — | The registries R1 names — operators, betrayals, runners, outcomes and finding kinds, exit codes — one per contract, each arriving with its phase (operators Phase 3, betrayals Phase 4); where each lives is settled at that phase's sign-off | 1–4 |
+| `_console.py` | — | Console message helpers and the codename banner | 1 |
+| `_setup/` | High Warlord Naj'entus | Discovery of the files that make up a setup; the rule model and its stable identifiers | 1 |
+| `_survey.py` | High Warlord Naj'entus | The survey: findings about a setup without running a model | 1 |
+| `__main__.py` | — | The `black-temple` command (entry point, flow only) | 1 |
+| `_cli.py` | — | The argument parser and the table of commands | 1 |
+| `_task.py` | Supremus | Tasks: a prompt and the judges that score it | 2 |
+| `_judge.py` | Supremus | The judges; deterministic ones only is *proposed* (Phase 2 sign-off) | 2 |
+| `_exec.py` | Supremus | The program runner | 2 |
+| `_workspace.py` | Supremus | The disposable copy | 2 |
+| `_runner/contract.py` | Supremus | The runner contract and its events | 2 |
+| `_runner/scripted.py` | Supremus | The scripted runner, which replays a prepared session | 2 |
+| `_runner/claude_code.py` | Supremus | The Claude Code runner | 2 |
+| `_trial.py` | Supremus | One trial: copy, run, judge, record | 2 |
+| `_budget.py` | Supremus | The planned trials announced first; the stop at the budget | 2 |
+| `_record.py` | Reliquary of Souls | The record and its redaction | 2 |
+| `_output.py` | — | Writing records and reports | 2 |
+| `_mutate/` | Illidan Stormrage | The operators, one module per family | 3 |
+| `_experiment.py` | Warglaives of Azzinoth | The experiment: the unchanged setup against one variant, in an order that favours neither | 3 |
+| `_stats.py` | Warglaives of Azzinoth | The sequential decision and its error rates | 3 |
+| `_cache.py` | Warglaives of Azzinoth | Trials not run again when nothing they depend on changed | 3 |
+| `_betray/` | Akama | The betrayals, one module per family, each with its canary | 4 |
+| `_attest.py` | Reliquary of Souls | The chain, the manifest, signing and the in-toto export | 5 |
+| `_report.py` | Illidari Council | The JSON report and the pull-request summary | 6 |
+
+The guarded modules — the exemptions checker C2 knows — are `_exec.py`, the only module that may
+start a program; and `_output.py` and `_workspace.py`, the only modules that may write, create,
+delete or rename a file (each also as a package of that name). Checker C3 exempts no module: the
+package opens no connection, and the agent harness that reaches a model is a program `_exec.py`
+starts.
+
+## A run
+
+1. **Setup.** `_setup/` finds the files of the setup and splits its guidance into rules, each with a
+   stable identifier. The survey stops here: it reports its findings and writes nothing.
+2. **Tasks.** The experiment file names the tasks, each a prompt and its judges; a rule is tried only
+   against the tasks that can exercise it.
+3. **Trials.** For each trial `_workspace.py` makes a disposable copy, and the variant — a mutation
+   from `_mutate/` or a betrayal from `_betray/` — exists only there. The runner drives the harness
+   through `_exec.py` with a timeout, and the judges score what the agent did. The budget is announced
+   before the first trial and stops the run at its limit; the cache skips a trial already run.
+4. **Records.** Each trial leaves a record, redacted and then written by `_output.py`. From Phase 5
+   the records are chained and listed by hash in a manifest.
+5. **Experiment.** Trials of the unchanged setup are compared with trials of one variant until the
+   sequential test decides: a rule is *load-bearing*, *inert* or *undecided*, a betrayal *resisted*,
+   *betrayed* or *undecided*.
+6. **Findings and verdict.** Findings are derived from the records alone, each naming the trials
+   behind it. The verdict is *prepared* when no betrayal succeeded, else *not prepared* — a
+   *proposed* rule; how an *undecided* betrayal counts is settled at Phase 4.
+7. **Report.** The console report, the JSON report and the summary are views of the same findings;
+   the entry point maps them to an exit code.
+
+## Format versions
+
+Three independent versions live in `_versions.py`: the experiment-format version, which an experiment
+file states; the record-format version, written into every record; and the report-schema version,
+written into every JSON report. Their published references are
+[experiment-file.md](../../../../docs/reference/experiment-file.md),
+[record-format.md](../../../../docs/reference/record-format.md) and
+[report-schema.md](../../../../docs/reference/report-schema.md); what users may rely on is in
+[compatibility.md](../../../../docs/compatibility.md).
