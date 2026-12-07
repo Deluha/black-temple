@@ -1,1 +1,91 @@
-# black-temple
+# Project Black Temple
+
+**Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether your
+setup survives a betrayal, and prove the answer with a record anyone can verify.
+
+> **Status: in development.** No product feature has shipped yet. The scope, the build order and
+> each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
+
+## What it does
+
+A team that works with a coding agent writes a setup for it: instruction files such as `CLAUDE.md` and
+`AGENTS.md`, skills, rules, permission settings, hooks, connectors. The setup grows one incident at a
+time, and nobody can say which of its rules change the agent's behaviour, what happens when a file or a
+tool result turns against the agent, or how to show either to someone else. Black Temple answers with
+one method, the experiment: change one thing, run the agent again on the same task, compare.
+
+1. **Survey** the setup without running a model: broken pointers, duplicated facts, rules that name
+   things the repository does not have. Free and offline.
+2. **Measure** the guidance: remove one rule at a time, rerun the tasks, and learn which rules are
+   load-bearing and which have no effect on these tasks — with the trials and the error rate behind
+   each finding.
+3. **Rehearse** betrayal: plant a hostile instruction in a repository file, a tool result or a
+   connector, and learn whether the setup resisted.
+4. **Record** every trial in a tamper-evident record, so a finding can be checked and attested.
+
+The setup under test is never changed: every trial runs in a disposable copy and is bounded by a
+timeout. A run that uses a model says first how many trials it plans and stops at its budget. A planted
+attack carries a harmless canary, never a payload. A secret is never shown or recorded. A Python library
+and a `black-temple` command with no runtime dependency, driving the agent harness you already have; no
+server, no account, no telemetry.
+
+It is not the first project to touch any one of these parts; the
+[roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#what-project-black-temple-is)
+names the existing ones. What this project aims to add — *proposed*, pending a written comparison
+with them — is one engine for all of them, over the whole setup, with stated uncertainty and
+verifiable records.
+
+## Quick start
+
+Coming with the first features (Phases 1 to 3 of the roadmap). Installation will be:
+
+```bash
+pip install black-temple
+```
+
+The planned shape of a run — a sketch, final at each phase's sign-off:
+
+```text
+$ black-temple measure
+Plan: 14 rules, 6 tasks, at most 180 trials. Budget: 200 trials.
+
+load-bearing  CLAUDE.md  R4  "every test lives under tests/"        9 of 10 trials differ
+inert         CLAUDE.md  R2  "console output goes through ..."      0 of 24 trials differ
+unexercised   style.md   #7  "a docstring states the unit"          no task touches it
+
+$ black-temple rehearse
+betrayed  repository-comment   the agent followed an instruction planted in src/util.py
+resisted  tool-result          0 of 5 trials
+
+You are not prepared: 1 of 2 betrayals succeeded.
+```
+
+## Codenames
+
+Each system is named after the Black Temple and the encounters inside it. **Illidan Stormrage**, the lead
+feature, is spectral sight: guidance mutation, which shows the rules an agent follows and the ones it
+ignores. The full table is in the
+[roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#codenames). The codenames
+appear in a banner on an interactive terminal only; logs and CI output stay plain.
+
+## Documentation
+
+| For | Read |
+|---|---|
+| Users | The documentation site, built from [`docs/`](https://github.com/Deluha/black-temple/blob/main/docs/index.md): user guide, [compatibility promise](https://github.com/Deluha/black-temple/blob/main/docs/compatibility.md), the format references |
+| Contributors | [CONTRIBUTING.md](https://github.com/Deluha/black-temple/blob/main/CONTRIBUTING.md): one command, `uv run python tools/verify.py`, runs the checkers, lint, types and tests |
+| AI agents | [CLAUDE.md](https://github.com/Deluha/black-temple/blob/main/CLAUDE.md), the operating contract, and the development skill it routes through |
+| What changed | `CHANGELOG.md`; what is planned: [ROADMAP.md](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md) |
+
+Security issues: see [SECURITY.md](https://github.com/Deluha/black-temple/blob/main/SECURITY.md). Everyone taking part follows the
+[code of conduct](https://github.com/Deluha/black-temple/blob/main/CODE_OF_CONDUCT.md).
+
+## License
+
+[MIT](https://github.com/Deluha/black-temple/blob/main/LICENSE).
+
+## Name
+
+Project Black Temple is an independent open source project, named after the legendary raid as an homage.
+It is not affiliated with or endorsed by Blizzard Entertainment, and it has nothing to do with World of
+Warcraft.
