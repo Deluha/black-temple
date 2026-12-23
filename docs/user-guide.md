@@ -120,7 +120,10 @@ ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
 ### Known limits
 
 - Markdown reference links (`[text][name]`) are not followed, and the targets of images are not checked.
-- Links and imports inside code, a comment or a block of HTML are not read.
+- Links and imports inside code, a comment or a block of HTML are not read, nor is a link whose text runs
+  over more than two lines.
+- A link is not checked when its target starts with `/` or `~`, leads out of the repository, or holds a
+  sign of a placeholder or pattern: `<`, `{`, `$` or `*`.
 - An anchor is checked only in a Markdown file, and only by its letters and digits, because code hosts
   differ on the rest: `#set-up` finds the heading "Setup".
 - A missing import is reported only when it ends in `.md` or starts with `./` or `../`; any other `@name`
@@ -139,7 +142,10 @@ ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
   reported as missing when an earlier part of the command may test for it, create it or change the
   directory, when an unknown option stands before it, when its path is computed or holds a space, `=` or
   `%`, or when it lies in a directory that is usually installed or generated, such as `node_modules`,
-  `vendor`, `build` or `dist`. Most scripts passed over this way are not listed either.
+  `vendor`, `build` or `dist`. A script without a suffix such as `.sh` or `.py` is judged only when the
+  command starts it directly and it lies under `.claude/`. Not reported either are a script with another
+  as its fallback after `||`, and all scripts under `"disableAllHooks": true`. Most scripts passed over
+  are not listed either.
 - `make` is judged only when the command names exactly one target: `make sure that it runs` is prose.
   Makefiles whose targets cannot be read off (includes, pattern rules, variables) are not judged.
 

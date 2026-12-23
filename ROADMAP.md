@@ -412,7 +412,10 @@ Found since (2026-12-23), *proposed* for this phase's sign-off:
 - **Rule identifiers.** They become final once a record holds one, so settle the survey's known oddities
   first: a comment alone in a list item counts as a rule, and so does a tag alone on its line; a wrapped
   line that starts with a number, in a rule with a nested numbered list, loses the number in the hash; so
-  does a table row's first cell that is only a dash.
+  does a table row's first cell that is only a dash; and a line of prose with a `|` above a line such as
+  `-- |` counts as the head of a table, whatever the number of cells.
+- **Colour.** `NO_COLOR` and `TERM=dumb` are not honoured, and from Python 3.15 on `survey --no-color --help`
+  is still coloured. Settle the rule before a second command prints a report.
 
 ### Phase 3 — Illidan Stormrage: spectral sight
 

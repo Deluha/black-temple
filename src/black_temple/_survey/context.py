@@ -57,22 +57,26 @@ class Disk:
             return False
         file = self._root / path
         try:
-            # A link in the setup may lead out of it, and what is there is not the setup's to tell.
-            if file.resolve().is_relative_to(self._root):
-                file.stat()
-        except (FileNotFoundError, NotADirectoryError):
-            return not self._is_in_empty_directory(path)
+            # A link in the setup may lead out of it, and what is there is not the setup's to tell:
+            # relative_to raises a ValueError.
+            real = file.resolve().relative_to(self._root)
         except (OSError, RuntimeError, ValueError):  # not allowed, too long, a loop, a NUL
+            return False
+        try:
+            file.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return not self._is_in_empty_directory(real)
+        except (OSError, ValueError):
             return False
         return False
 
-    def _is_in_empty_directory(self, path: str) -> bool:
-        """Return whether the deepest directory that exists on the way to ``path`` is empty.
+    def _is_in_empty_directory(self, real: Path) -> bool:
+        """Return whether the deepest directory that exists on the way to ``real`` is empty.
 
         Git does not store empty directories, so that is a submodule nobody has checked out. The
         root does not count.
         """
-        folders = path.split("/")[:-1]
+        folders = real.parts[:-1]
         try:
             # Bisected, because a path may have thousands of parts.
             depth = bisect_left(

@@ -24,7 +24,7 @@ _MAKE_OPTIONS = frozenset(
     ("-C", "-f", "-I", "-j", "-l", "-o", "-W", "--directory", "--file", "--makefile")
 )
 _MAKEFILES = ("Makefile", "makefile", "GNUmakefile")
-_INCLUDES = ("include ", "-include ", "sinclude ")
+_INCLUDES = frozenset(("include", "-include", "sinclude"))
 
 
 def unknown_commands(context: Context) -> Iterator[Finding]:
@@ -108,8 +108,9 @@ def _targets(text: str) -> set[str] | None:
     for line in text.replace("\\\n", " ").split("\n"):
         if line.startswith(("\t", "#")):
             continue
+        first = next(iter(line.split(maxsplit=1)), "")
         # A function call may write any rule.
-        if line.lstrip().startswith((*_INCLUDES, "$(", "${")):
+        if first in _INCLUDES or first.startswith(("$(", "${")):
             return None
         names, colon, rest = line.partition(":")
         if not colon or "=" in names or rest.startswith(("=", ":=")):

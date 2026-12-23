@@ -70,12 +70,20 @@ def test_every_place_of_a_repeated_command_has_its_own_line() -> None:
         ('"${CLAUDE_PROJECT_DIR}/x/a.sh" --flag', ["x/a.sh"]),
         ('python3 -u "$CLAUDE_PROJECT_DIR"/x/a.py b/c.py', ["x/a.py"]),
         ("./x/a.sh", ["x/a.sh"]),
-        ("x/tool", ["x/tool"]),
+        *((path, [path]) for path in ("x/a.bash", "x/a.ps1", "x/a.zsh", "x/a.rb")),
+        ("bin/a.sh", ["bin/a.sh"]),
+        # Without a suffix: the command word, under .claude/.
+        (".claude/hooks/a", [".claude/hooks/a"]),
+        ("./.claude/hooks/a --flag", [".claude/hooks/a"]),
+        ("$CLAUDE_PROJECT_DIR/.claude/hooks/a", [".claude/hooks/a"]),
+        ("A=1; B=2 timeout 5 .claude/hooks/a", [".claude/hooks/a"]),
         ("uv run python x/a.py", ["x/a.py"]),
         ("uv run x/a.py", ["x/a.py"]),
         ("uv run --frozen --no-sync python x/a.py", ["x/a.py"]),
         ("uv run --script x/a.py", ["x/a.py"]),
         ("poetry run python -Bu x/a.py", ["x/a.py"]),
+        ("python3 -I -Es -S -OO x/a.py", ["x/a.py"]),
+        ("pwsh x/a.ps1", ["x/a.ps1"]),
         ("npx tsx x/a.ts", ["x/a.ts"]),
         ("bun run x/a.ts", ["x/a.ts"]),
         ("bun x/a.ts", ["x/a.ts"]),
@@ -124,9 +132,14 @@ def test_a_started_script_is_found(command: str, paths: list[str]) -> None:
         "x/{a,b}.sh",
         "`which a`/x/a.sh",
         "$(dirname y)/a.sh",
-        *("node_modules/.bin/a", ".venv/bin/a", "vendor/bin/a", ".tox/py/bin/a", ".nox/a/b"),
-        *("env/bin/a", ".env/bin/a", "build/a.sh", "x/dist/a.js", "target/debug/a"),
-        "__pypackages__/a.py",
+        *("node_modules/.bin/a.js", ".venv/bin/a.py", "venv/a.py", "vendor/bin/a.sh"),
+        *(".tox/py/bin/a.py", ".nox/a/b.py", "env/bin/a.py", ".env/bin/a.py", "build/a.sh"),
+        *("x/dist/a.js", "target/debug/a.sh", "__pypackages__/a.py", "out/a.js", "_build/a.sh"),
+        *(".build/a.sh", "bazel-bin/x/a.sh", "ios/Pods/x/a.sh", ".pixi/envs/a.py"),
+        # Without a suffix: perhaps built or installed, or an argument.
+        *("x/tool", "./bin/golangci-lint run", "$CLAUDE_PROJECT_DIR/x/tool", "y/.claude/tool"),
+        *("Pods/SwiftFormat/swiftformat .", ".build/release/hook", ".claude/../x/tool"),
+        *("bash .claude/hooks/a", "echo .claude/hooks/a", "cd y; .claude/hooks/a"),
         # Run somewhere else, or not at all.
         "docker compose exec -T api python x/a.py",
         "docker run --rm img bash /b.sh x/a.sh",
@@ -139,7 +152,7 @@ def test_a_started_script_is_found(command: str, paths: list[str]) -> None:
         *("uv run --directory y python x/a.py", "poetry -C y run python x/a.py"),
         *("env -C y python x/a.py", "bash -o pipefail x/a.sh", "timeout -k 5 9 x/a.sh"),
         *("pnpm --dir y exec node x/a.js", "npm --prefix y exec -- node x/a.js"),
-        *("npx x/a.js", "bun test x/a.ts", "uv run", "bash", "uv run x/tool"),
+        *("npx x/a.js", "bun test x/a.ts", "uv run", "bash", "uv run .claude/a"),
         # A directory that is not known.
         *("cd y && x/a.sh", "pushd y; x/a.sh", "(cd y && x/a.sh)", "{ cd y; x/a.sh; }"),
         *("command cd y && x/a.sh", "builtin cd y && x/a.sh", "if cd y; then x/a.sh; fi"),
@@ -148,15 +161,18 @@ def test_a_started_script_is_found(command: str, paths: list[str]) -> None:
         # Quoted operators, and constructs that are not followed.
         *('grep -c "|" x/a.md', "grep -v ';' x/a.txt", "find y -exec x/a.sh {} \\;"),
         *('files=(x/a.py x/b.py); ruff check "${files[@]}"', "bash <(curl -L x.org/x/a.sh)"),
-        *("echo $((x/a))", "echo !(x/a)", "X=`cat x/b.sh y` true"),
+        *("echo $((x/a.sh))", "echo !(x/a.sh)", "X=`cat x/b.sh y` true"),
+        *("echo $(cat) x/a.sh", "echo a \\\n x/a.sh"),
         "X=${Y:-a x/b.sh c} true",
         # Perhaps the value of a setting, which must not be shown.
         *("API-KEY=se/cret ./x/a.sh", "KEYS=(se/cret)", "KEY= se/cret", "KEY=a se/cret x"),
         *("KEYS+=se/cret", "KEY=a; se/cret", "'x/a.sh --key se/cret'"),
+        *("export API_KEY=abc;hunter/2abcd", "API-KEY=se/cret.sh"),
         "bash 'x/a.sh",
         "cat <<E\nx/a.sh\nE",
         "true # x/a.sh",
         "case y in y) x/a.sh;; esac",
+        "case $f in a) true;; src/x.sh) true;; esac",
         "",
         "\x00",
     ],
@@ -206,7 +222,7 @@ def test_a_sourced_script_may_change_the_directory() -> None:
         "cat | bash x/a.sh",
         "jq -r .x | python x/a.sh",
         "mkdir -p logs && bash x/a.sh",
-        "bash x/a.sh || true",
+        *("bash x/a.sh || true", "x/a.sh || exit 0", "x/a.sh 2>/dev/null || echo b >&2"),
         "bash x/a.sh && [ -f x/a.sh ]",
         "set -e; umask 022; export A=b; echo a; printf b; grep c d; true; : ; x/a.sh",
         "X=$(cat) && x/a.sh",
@@ -219,12 +235,59 @@ def test_a_script_after_harmless_commands_is_not_guarded(command: str) -> None:
 
 
 def test_a_started_script_does_not_guard_the_next() -> None:
-    assert [script.guarded for script in started("x/a.sh && y/a.sh; x/b")] == [False] * 3
+    assert [script.guarded for script in started("x/a.sh && y/a.sh; x/b.sh")] == [False] * 3
+
+
+@pytest.mark.parametrize(
+    ("command", "guarded"),
+    [
+        ("bash x/a.sh 2>/dev/null || bash x/b.sh", [True, False]),
+        ("x/a.sh||x/b.sh ||\n exec x/c.sh", [True, True, False]),
+        ("x/a.sh && echo a | cat || x/b.sh", [True, False]),
+        ("x/a.sh |& cat || x/b.sh", [True, False]),
+        ("x/a.sh $(cat) || x/b.sh", [True, False]),
+        ("x/a.sh || { x/b.sh; }", [True, False]),
+        ("(x/a.sh) || (x/b.sh)", [True, False]),
+        ("x/a.sh || .claude/b", [True, False]),
+        ("x/a.sh || bash $HOME/b.sh", [True]),
+        ("x/a.sh || x/a.sh || x/b.sh", [True, True, False]),
+        # No fallback of x/a.sh.
+        ("x/a.sh || x/a.sh", [False, True]),
+        ("x/a.sh; true || x/b.sh", [False, False]),
+        ("x/a.sh\ntrue || x/b.sh", [False, False]),
+        ("x/a.sh || true && x/b.sh", [False, False]),
+        ("x/a.sh || echo b || x/b.sh", [False, False]),
+        ("x/a.sh || echo b; x/b.sh", [False, False]),
+    ],
+)
+def test_a_script_with_another_as_its_fallback_is_guarded(
+    command: str, guarded: list[bool]
+) -> None:
+    assert [script.guarded for script in started(command)] == guarded
+
+
+@pytest.mark.parametrize(
+    ("switch", "guarded"),
+    [
+        ({"disableAllHooks": True}, True),
+        *(({"disableAllHooks": value}, False) for value in (False, None, 1, "true", [True])),
+        ({"env": {"disableAllHooks": True}}, False),
+    ],
+)
+def test_every_script_is_guarded_when_all_hooks_are_off(
+    switch: dict[str, object], guarded: bool
+) -> None:
+    hooks = {"Stop": [{"hooks": [{"command": "x/a.sh"}]}]}
+    text = json.dumps({**switch, "hooks": hooks, "statusLine": {"command": "x/b.sh"}})
+    assert started_scripts(text) == [
+        StartedScript("hooks.Stop", "x/a.sh", 1, guarded=guarded),
+        StartedScript("statusLine", "x/b.sh", 1, guarded=guarded),
+    ]
 
 
 def test_arguments_are_taken_without_a_shell() -> None:
     assert scripts("bash", args=["x/a.sh", 3]) == ["x/a.sh"]
-    assert scripts("x/tool", args=["x/a.sh"]) == ["x/tool"]
+    assert scripts(".claude/tool", args=["x/a.sh"]) == [".claude/tool"]
     # Not found, but it may be a whole command line with a secret in it.
     assert scripts("x/a.sh && x/b.sh", args=[]) == []
 
@@ -278,7 +341,7 @@ def test_the_message_for_invalid_json_names_the_line() -> None:
     "unit",
     [
         *("a", "a ", "a;", "'", "\\", "$(", "-f x/a.sh;", "x/a.sh;", "A=1 "),
-        *("'|", "|", "echo x/a.sh;", "bash -e ", "> x/a.sh ", "A=${"),
+        *("'|", "|", "echo x/a.sh;", "bash -e ", "> x/a.sh ", "A=${", "x/a.sh||"),
     ],
 )
 def test_a_hostile_command_is_read_quickly(unit: str) -> None:

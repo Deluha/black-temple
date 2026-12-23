@@ -11,7 +11,7 @@ Every test lives here (hard rule R4). The rules for writing them are in
 | `tests/test_properties.py` | Properties of the whole survey, over generated setups |
 | `tests/test_docs.py` | The tables of the user guide that repeat a registry of the package |
 | `tests/tools/` | The checkers, the verify command, the release-notes tool and the Claude Code hooks |
-| `tests/conftest.py` | Shared configuration: the Hypothesis profiles, and the fixtures of the hook tests |
+| `tests/conftest.py` | Shared configuration: the Hypothesis profiles, the fixtures of the hook tests, and those that build a setup (`root`, `write`, `link`) |
 
 ## Running
 

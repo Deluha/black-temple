@@ -217,13 +217,31 @@ def test_a_missing_hook_is_found(root: Path, write: Write) -> None:
 
 @pytest.mark.parametrize(
     "command",
-    ["python x/a.py", "[ -f x/gone.sh ] && sh x/gone.sh", "sh ../gone.sh", "sh $DIR/gone.sh"],
+    [
+        *("python x/a.py", "[ -f x/gone.sh ] && sh x/gone.sh", "sh ../gone.sh", "sh $DIR/gone.sh"),
+        *("sh x/gone.sh || python x/a.py", "./bin/tool run"),
+    ],
 )
 def test_a_hook_that_is_not_certainly_missing_is_left_alone(
     root: Path, write: Write, command: str
 ) -> None:
     write({".claude/settings.json": settings(command), "x/a.py": ""})
     assert found(root, _findings.MISSING_HOOK) == []
+
+
+@pytest.mark.parametrize(
+    ("place", "target"),
+    [(".claude/hooks", "../shared/hooks"), (".claude/hooks/a.sh", "../../shared/a.sh")],
+)
+def test_a_link_into_an_empty_directory_may_lead_into_a_submodule(
+    root: Path, write: Write, link: Link, place: str, target: str
+) -> None:
+    write({".claude/settings.json": settings("bash .claude/hooks/a.sh")})
+    (root / "shared").mkdir()
+    link(place, target)
+    assert found(root, _findings.MISSING_HOOK) == []
+    write({"shared/README.md": ""})
+    assert len(found(root, _findings.MISSING_HOOK)) == 1
 
 
 @pytest.mark.parametrize("name", ["gone.py", "docs/gone.md", "b/c.md", "x/../gone.lock"])
@@ -265,6 +283,7 @@ def test_an_unknown_command_is_found(
 ) -> None:
     write({"CLAUDE.md": text, "package.json": '{"scripts": {"a": ""}}', "sub/package.json": "[]"})
     write({"Makefile": "A := gone:\nB = gone: x\n# gone: x\na: gone\n\techo gone: x\n"})
+    write({"sub/Makefile": "include-all: x\n\tinclude x.mk\n"})
     assert found(root, _findings.UNKNOWN_COMMAND) == [
         ("CLAUDE.md", line, f"{message}; {COMMAND_ADVICE}")
     ]
@@ -274,7 +293,18 @@ def test_an_unknown_command_is_found(
     "command",
     [
         *("npm run a", "npm run b:c", "npm run", "npm run <name>", "npm run -s x", "npm test"),
-        *("make a", "make b", "make c", "make -j 4 x", "make -C docs x", "make", "make $X"),
+        *(
+            "make a",
+            "make b",
+            "make c",
+            "make d",
+            "make e",
+            "make f",
+            "make -j 4 x",
+            "make -C docs x",
+            "make",
+            "make $X",
+        ),
         *("make sure that it runs", "make a gone"),
         *("make <target>", "python x/a.py", "python a.py", "python -m gone", "python <x>.py"),
         *("python /x/gone.py", "python ~/gone.py", "python ../gone.py", "echo make gone"),
@@ -283,13 +313,18 @@ def test_an_unknown_command_is_found(
 def test_a_command_that_may_be_right_is_left_alone(root: Path, write: Write, command: str) -> None:
     write({"package.json": '{"scripts": {"a": ""}}', "w/package.json": '{"scripts": {"b:c": ""}}'})
     write({"Makefile": "a: x\n", "w/rules.mk": "b \\\n c &:\n", "x/a.py": ""})
+    write({"w/GNUmakefile": "d e&: x\n", "x/makefile": "f:\n"})
     write({"CLAUDE.md": f"`{command}`\n\nmake gone\n\n```\n{command}\n```"})
     assert found(root, _findings.UNKNOWN_COMMAND) == []
 
 
 @pytest.mark.parametrize(
     "makefile",
-    ["include x.mk", "-include x.mk", "%.o: %.c", "$(NAMES): x", ".DEFAULT:", "$(eval $(X))"],
+    [
+        *("include x.mk", "-include x.mk", "sinclude x.mk", "  include x.mk", "include \\\n x.mk"),
+        *("include\tx.mk", "-include\tx.mk", "sinclude\tx.mk", "%.o: %.c", "$(NAMES): x"),
+        *(".DEFAULT:", "$(eval $(X))", "  ${eval $(X)}"),
+    ],
 )
 def test_a_makefile_that_may_hold_more_targets_is_not_judged(
     root: Path, write: Write, makefile: str

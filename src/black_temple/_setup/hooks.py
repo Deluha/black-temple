@@ -26,6 +26,8 @@ SETTINGS = ".claude/settings.json"
 _MAX_COMMAND = 128 * 1024
 _OPERATORS = "();<>|&\n"
 _REDIRECTIONS = frozenset("<>")
+# Like "&&", these leave it to a later "||" to deal with a failure.
+_PASS_FAILURE_ON = frozenset(("|", "|&", "(", ")"))
 # What shlex splits wrongly: arrays, process substitution, arithmetic, glob groups, backticks, and
 # quoted operators, which it returns like real ones. Also a new value for the project's directory.
 _UNCLEAR = re.compile(r"""[=<>(?*+@!]\(|`|\\[();<>|&]|(["'])[();<>|&\n]+\1|CLAUDE_PROJECT_DIR=""")
@@ -62,7 +64,8 @@ _NOT_LITERAL = frozenset("$`*?[]{}%= \t\r\n")
 _INSTALLED = frozenset(
     (
         *("node_modules", "vendor", ".venv", "venv", ".env", "env", ".tox", ".nox"),
-        *("__pypackages__", "build", "dist", "target"),
+        *("__pypackages__", "build", "dist", "target", "out", "_build", ".build", "bazel-bin"),
+        *("Pods", ".pixi"),
     )
 )
 # A string of a JSON text, and the colon that makes it a key. An unclosed one matches as well, else
@@ -77,9 +80,11 @@ class StartedScript(NamedTuple):
     path: str
     line: int
     guarded: bool
-    """Whether it may be missing, as an earlier part of the command may test for it or create it.
+    """Whether it may be missing without anything being wrong.
 
-    That is any part that names the script, and any command but the few known to do neither.
+    An earlier part of the command may test for it or create it: any part that names the script, and
+    any command but the few known to do neither. Or another script takes its place after ``||``, or
+    the settings turn all hooks off.
     """
 
 
@@ -91,10 +96,22 @@ class _Text(NamedTuple):
 
 
 class _Command(NamedTuple):
-    """A simple command: its words, and the files its redirections name."""
+    """A simple command: its words, the files its redirections name, and the operator before it."""
 
     words: list[str]
     files: list[str]
+    operator: str
+
+
+class _Start(NamedTuple):
+    """What a simple command starts."""
+
+    words: list[str]
+    """Its words without prefixes."""
+    script: str
+    """The word that is its script, empty when none certainly is."""
+    replaced: bool
+    """Whether another script runs when this command fails."""
 
 
 def started_scripts(text: str) -> list[StartedScript]:
@@ -103,9 +120,12 @@ def started_scripts(text: str) -> list[StartedScript]:
     Raises:
         SetupError: The text is not JSON. The message holds no content, which may be a secret.
     """
+    settings = _parse(text)
+    # This turns the status line off as well. Personal settings may turn both on again.
+    disabled = _table(settings).get("disableAllHooks") is True
     return [
-        StartedScript(key, path, line, guarded)
-        for key, hook in _hooks(_parse(text))
+        StartedScript(key, path, line, disabled or guarded)
+        for key, hook in _hooks(settings)
         for path, line, guarded in _scripts(hook)
     ]
 
@@ -157,18 +177,17 @@ def _texts(values: list[object]) -> list[_Text]:
 def _scripts(hook: dict[str, object]) -> Iterator[tuple[str, int, bool]]:
     """Yield path, line and guard of each script a hook starts."""
     texts = _texts([hook.get("command"), *_items(hook.get("args"))])
-    guarded = assigned = False
+    guarded = False
     relative = True
     named: set[str] = set()
-    for words, files in _commands(hook, [text for _, text in texts]):
-        rest = list(dropwhile(_PREFIX.fullmatch, words))
-        assigned = assigned or any("=" in word for word in words[: len(words) - len(rest)])
-        script = _script_word(rest, assigned=assigned)
-        path = _path(script, relative=relative)
+    commands = _commands(hook, [text for _, text in texts])
+    for (words, files, _), start in zip(commands, _starts(commands), strict=True):
+        path = _path(start.script, relative=relative)
         if path is not None:
-            line = next((line for line, text in texts if text == script), texts[0].line)
-            yield path, line, guarded or not named.isdisjoint((path, posixpath.basename(path)))
-        name = rest[0] if rest else ""
+            line = next((line for line, text in texts if text == start.script), texts[0].line)
+            known = not named.isdisjoint((path, posixpath.basename(path)))
+            yield path, line, guarded or start.replaced or known
+        name = start.words[0] if start.words else ""
         relative = relative and name not in _MOVES
         # A sourced script can do anything to this shell, such as change its directory.
         harmless = name in _HARMLESS or (path is not None and name not in {".", "source"})
@@ -178,12 +197,32 @@ def _scripts(hook: dict[str, object]) -> Iterator[tuple[str, int, bool]]:
         named.update(_path(w, relative=True) or posixpath.basename(w) for w in words + files)
 
 
+def _starts(commands: list[_Command]) -> list[_Start]:
+    """Return what each command starts, read from the end, where the fallbacks stand."""
+    starts = []
+    # The script that runs when the command at hand fails, the next script, and what is before it.
+    fallback = following = operator = ""
+    for command in reversed(commands):
+        words = list(dropwhile(_PREFIX.fullmatch, command.words))
+        script = _script_word(words)
+        if "||" in operator:
+            # A second try of the same script is no fallback, but it may have one.
+            fallback = fallback if following == script else following
+        elif "&&" not in operator and operator not in _PASS_FAILURE_ON:
+            fallback = ""
+        starts.append(_Start(words, script, bool(fallback)))
+        # An empty command stands before a bracket or a line break: the script comes after it.
+        following = script if words else following
+        operator = command.operator
+    return starts[::-1]
+
+
 def _commands(hook: dict[str, object], texts: list[str]) -> list[_Command]:
     """Return the simple commands of a hook, whose command and arguments are ``texts``."""
     if not isinstance(hook.get("command"), str) or len(texts[0]) > _MAX_COMMAND:
         return []
     if isinstance(hook.get("args"), list):  # started without a shell: every element is one word
-        return [_Command(texts, [])]
+        return [_Command(texts, [], "")]
     if any(shell.text == "powershell" for shell in _texts([hook.get("shell")])):
         return []  # other quoting rules
     return _simple_commands(texts[0])
@@ -207,14 +246,14 @@ def _simple_commands(command: str) -> list[_Command]:
         return []
     if any("<<" in word or word.startswith("#") or word == "case" for word in tokens):
         return []
-    commands = [_Command([], [])]
+    commands = [_Command([], [], "")]
     redirected = False
     for token in tokens:
         if token and set(token) <= set(_OPERATORS):
             redirected = not _REDIRECTIONS.isdisjoint(token)
             if not redirected:
                 # What follows "$(...)" is an argument: the empty word takes the command's place.
-                commands.append(_Command([""] if token.endswith(")") else [], []))
+                commands.append(_Command([""] if token.endswith(")") else [], [], token))
         elif redirected:
             commands[-1].files.append(token)
             redirected = False
@@ -223,11 +262,11 @@ def _simple_commands(command: str) -> list[_Command]:
     return commands
 
 
-def _script_word(words: list[str], *, assigned: bool) -> str:
+def _script_word(words: list[str]) -> str:
     """Return the word that is the script a simple command starts, empty when none certainly is.
 
-    Without a script's suffix only the command word counts, and not when settings were ``assigned``
-    before it: after a stray space it may be the value of one, and so a secret.
+    Without a script's suffix only the command word counts, and only under ``.claude/``.
+    Elsewhere it may be a built or installed program or, after a stray space or ``;``, a secret.
     """
     rest = words
     npx = words[:1] == ["npx"]  # by itself it takes "x/a.js" for a package
@@ -242,8 +281,10 @@ def _script_word(words: list[str], *, assigned: bool) -> str:
     elif npx:
         return ""
     script = rest[0] if rest else ""
-    certain = script.endswith(_SCRIPT_SUFFIXES) or (rest is words and not assigned)
-    return script if certain else ""
+    if script.endswith(_SCRIPT_SUFFIXES):
+        return script
+    path = _path(script, relative=True) if rest is words else None
+    return script if path is not None and path.startswith(".claude/") else ""
 
 
 def _path(word: str, *, relative: bool) -> str | None:
