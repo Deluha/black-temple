@@ -43,12 +43,12 @@ limit they set. *Checked:* C3, `--disable-socket` in the pytest configuration, a
 budget.
 
 **R6 — Format changes are versioned.** Three formats carry separate versions in `_versions.py`: the
-experiment file (`black-temple.toml`), the record and the JSON report. Changing one bumps its version
-and updates its published reference first; from the 0.1.0 tag on, a file in an earlier format is
-still read, or refused with a clear error, with a compatibility test. Follow
-[changing-a-format.md](workflows/changing-a-format.md). *Why:* an experiment file committed today must
-still run tomorrow, a record handed to someone else must still verify, and a tool that parses a
-report must know what it is reading.
+experiment file (`black-temple.toml`), the record and the JSON report. Changing one updates its
+published reference first and, unless the change only adds an optional field, bumps its version;
+from the 0.1.0 tag on, a file in an earlier format is still read, or refused with a clear error,
+with a compatibility test. Follow [changing-a-format.md](workflows/changing-a-format.md). *Why:* an
+experiment file committed today must still run tomorrow, a record handed to someone else must still
+verify, and a tool that parses a report must know what it is reading.
 
 **R7 — Docs move with the code.** A change in a documented area changes its doc in the same pull
 request. *Checked:* `check_docs_sync.py`; `[skip-docs]` on its own line in a commit body is the

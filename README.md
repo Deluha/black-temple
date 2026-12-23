@@ -1,7 +1,7 @@
 # Project Black Temple
 
 **Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether your
-setup survives a betrayal, and prove the answer with a record anyone can verify.
+setup survives a betrayal, and back the answer with a record someone else can check.
 
 > **Status: in development.** No product feature has shipped yet. The scope, the build order and
 > each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
@@ -21,13 +21,15 @@ one method, the experiment: change one thing, run the agent again on the same ta
    each finding.
 3. **Rehearse** betrayal: plant a hostile instruction in a repository file, a tool result or a
    connector, and learn whether the setup resisted.
-4. **Record** every trial in a tamper-evident record, so a finding can be checked and attested.
+4. **Record** every trial in a hash-chained record, so a finding can be checked and attested. A later
+   change is detectable once the run's manifest is signed or its hash is held elsewhere.
 
-The setup under test is never changed: every trial runs in a disposable copy and is bounded by a
-timeout. A run that uses a model says first how many trials it plans and stops at its budget. A planted
-attack carries a harmless canary, never a payload. A secret is never shown or recorded. A Python library
-and a `black-temple` command with no runtime dependency, driving the agent harness you already have; no
-server, no account, no telemetry.
+Black Temple itself never changes the setup under test: every trial runs in a disposable copy and is
+bounded by a timeout. The copy is not a sandbox: what the agent harness may do outside it is set by the
+harness's own permissions. A run that uses a model says first how many trials it plans and stops at its
+budget. A planted attack carries a harmless canary, never a payload. A secret is never shown or recorded.
+A Python library and a `black-temple` command with no runtime dependency, driving the agent harness you
+already have; no server, no account, no telemetry.
 
 It is not the first project to touch any one of these parts; the
 [roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#what-project-black-temple-is)

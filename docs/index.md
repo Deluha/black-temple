@@ -1,16 +1,17 @@
 # Project Black Temple
 
 **Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether
-your setup survives a betrayal, and prove the answer with a record anyone can verify.
+your setup survives a betrayal, and back the answer with a record someone else can check.
 
 ```{note}
 Project Black Temple is in development; no feature has shipped yet. The plan is in the repository's
 `ROADMAP.md`.
 ```
 
-The setup under test is never changed: every trial runs in a disposable copy and is bounded by a
-timeout. A planted attack carries a harmless canary, never a payload, and a secret is never shown or
-recorded.
+Black Temple itself never changes the setup under test: every trial runs in a disposable copy and is
+bounded by a timeout. The copy is not a sandbox: what the agent harness may do outside it is set by
+the harness's own permissions. A planted attack carries a harmless canary, never a payload, and a
+secret is never shown or recorded.
 
 ```{toctree}
 :maxdepth: 2
