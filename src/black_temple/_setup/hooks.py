@@ -10,7 +10,7 @@ import json
 import posixpath
 import re
 import shlex
-from itertools import dropwhile
+from itertools import dropwhile, takewhile
 from typing import TYPE_CHECKING, NamedTuple
 
 from black_temple._errors import SetupError
@@ -26,8 +26,7 @@ SETTINGS = ".claude/settings.json"
 _MAX_COMMAND = 128 * 1024
 _OPERATORS = "();<>|&\n"
 # Where a redirection starts in such a run, which may hold the operator before it as well: "||>".
-# In "&&>" both "&" are the operator's.
-_REDIRECTION = re.compile(r"(?:(?<!&)&)?>|<")
+_REDIRECTION = re.compile(r"&?>|<")
 # What shlex splits wrongly: arrays, process substitution, arithmetic, glob groups, backticks, and
 # quoted operators, which it returns like real ones. Also a new value for the project's directory.
 _UNCLEAR = re.compile(r"""[=<>(?*+@!]\(|`|\\[();<>|&]|(["'])[();<>|&\n]+\1|CLAUDE_PROJECT_DIR=""")
@@ -57,8 +56,17 @@ _MOVES = frozenset(("cd", "pushd", "eval"))
 _HARMLESS = frozenset(
     ("", "set", "export", "echo", "printf", "cat", "jq", "grep", "mkdir", "true", ":", "umask")
 )
-# After a "||" these take no script's place: they do no work, end the command or close a construct.
-_NO_FALLBACK = _HARMLESS | {"exit", "false", "fi", "done", "}"}
+# These take no script's place: they report, set up the shell, end the command or close a construct.
+# Unlike them, "cat" or "jq" may print what the script would have. The empty name is as above.
+_NO_FALLBACK = frozenset(
+    (
+        *("", "true", ":", "echo", "printf", "set", "export", "umask", "exit", "false"),
+        *("fi", "done", "}"),
+    )
+)
+# The prefixes that act on a result: from the first on, a fallback needs no "||" before it.
+# An "elif" always follows an "if".
+_TESTS = frozenset(("if", "while", "until", "!"))
 _PROJECT = re.compile(r"\$(?:CLAUDE_PROJECT_DIR|\{CLAUDE_PROJECT_DIR\})/+(.+)", re.DOTALL)
 # Expanded by a shell, or a sign of a setting or a whole command line, which may hold a secret.
 _NOT_LITERAL = frozenset("$`*?[]{}%= \t\r\n")
@@ -85,9 +93,8 @@ class StartedScript(NamedTuple):
     """Whether it may be missing without anything being wrong.
 
     An earlier part of the command may test for it or create it: any part that names the script, and
-    any command but the few known to do neither. Or a command after a later ``||`` may take its
-    place: any but a second try of the script and the few known to replace nothing. Or the settings
-    turn all hooks off.
+    any command but the few known to do neither. Or a later command may take its place, as
+    ``_Start.replaced`` says. Or the settings turn all hooks off.
     """
 
 
@@ -114,7 +121,12 @@ class _Start(NamedTuple):
     script: str
     """The word that is its script, empty when none certainly is."""
     replaced: bool
-    """Whether a command after a later ``||`` may take the script's place when it fails."""
+    """Whether a later command may take the script's place when it fails.
+
+    It stands after a later ``||``, or anywhere later if one of ``_TESTS`` stands before the script.
+    Any command may, but a second try of the script and the few known to replace nothing; these may
+    as well when they hold a ``$(...)``, which can run anything.
+    """
 
 
 def started_scripts(text: str) -> list[StartedScript]:
@@ -203,17 +215,30 @@ def _scripts(hook: dict[str, object]) -> Iterator[tuple[str, int, bool]]:
 def _starts(commands: list[_Command]) -> list[_Start]:
     """Return what each command starts, read from the end, where the fallbacks stand."""
     starts = []
+    # Where a construct ends is not worked out: in doubt, all that follows a test belongs to it.
+    first_test = next(
+        (
+            index
+            for index, command in enumerate(commands)
+            if any(word in _TESTS for word in takewhile(_PREFIX.fullmatch, command.words))
+        ),
+        len(commands),
+    )
     # What may be a fallback, None if its path is unknown: with a "||" between it and the command at
     # hand, and still without one.
     fallbacks: set[str | None] = set()
     later: set[str | None] = set()
-    for command in reversed(commands):
+    for index, command in reversed(list(enumerate(commands))):
         words = list(dropwhile(_PREFIX.fullmatch, command.words))
         script = _script_word(words)
         # A second try of the same script is no fallback, as far as its path shows that it is one.
         path = _path(script, relative=True)
-        starts.append(_Start(words, script, not fallbacks <= {path}))
-        if script or (words and words[0] not in _NO_FALLBACK):
+        replaced = not fallbacks <= {path} or (index >= first_test and not later <= {path})
+        starts.append(_Start(words, script, replaced))
+        # All words, as an assignment counts as a prefix: 'V="$(tool)"'.
+        if any("$(" in word for word in command.words + command.files):
+            later.add(None)
+        elif words and words[0] not in _NO_FALLBACK:
             later.add(path)
         # Which part a "||" belongs to is not worked out: in doubt, the script has a fallback.
         if "||" in command.operator:
