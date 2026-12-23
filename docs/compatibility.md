@@ -45,8 +45,11 @@ record-format version, and every JSON report its report-schema version.
   it with a clear error that says what to change.
 - A new optional field in the experiment file does not change its version; a file that uses one
   needs a release that knows it, and an older release refuses it by name.
-- A record-format or report-schema version changes only when a field is removed, renamed or changes
-  meaning; adding a field does not change it.
+- A record-format or report-schema version changes only when a field is removed or renamed, a
+  required field is added, or a field changes type or meaning; adding an optional field does not
+  change it. *Proposed* until the sign-offs of Phases 2 and 6: an older release that meets a record
+  or report field it does not know ignores it when reading and never refuses the file for it;
+  `black-temple verify` still covers the field when it checks the hashes.
 
 ## Supported versions
 
@@ -61,9 +64,11 @@ record-format version, and every JSON report its report-schema version.
 
 ## What the tool promises
 
-- The setup under test is never changed: every trial runs in a disposable copy, and a mutation or a
-  betrayal exists only there. What Black Temple writes and where (records, reports, a cache) is
-  settled in Phases 2, 3 and 5 of the roadmap.
+- Black Temple itself never changes the setup under test: every trial runs in a disposable copy, and
+  a mutation or a betrayal exists only there. The copy is not a sandbox: what the agent harness may
+  do outside it is set by the permission mode the experiment file names, so running trials in a
+  container or a cloud session is recommended. What Black Temple writes and where (records, reports,
+  a cache) is settled in Phases 2, 3 and 5 of the roadmap.
 - Every trial ends: it has a timeout, and a trial that cannot be judged is an error, never a pass.
 - Nothing is spent or sent unannounced: a model is reached only through a runner, a run that uses
   one first says how many trials it plans, and it stops at its budget. The package itself opens no
@@ -80,3 +85,5 @@ record-format version, and every JSON report its report-schema version.
 - *Inert* means no effect was found on these tasks, never that a rule is useless.
 - *Resisted* and *prepared* mean only that the rehearsed betrayals did not succeed in these trials,
   never that the setup is safe.
+- A record shows what was recorded, not that the recorder was honest. A later change to it is
+  detectable only when its run's manifest is signed or the manifest's hash is held elsewhere.

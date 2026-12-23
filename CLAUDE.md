@@ -40,8 +40,8 @@ Short form; the full form and its reasons are in
 - **R3** The setup under test is never changed: a trial runs in a disposable copy and always ends.
 - **R4** No files the user didn't ask for; every test lives under `tests/`.
 - **R5** Nothing is spent or sent unannounced: a model only through a runner, within the budget.
-- **R6** A format change (experiment file, record, report) bumps its version and updates its
-  reference; from the 0.1.0 tag on an older file is still read, or refused with a clear error.
+- **R6** A format change updates its reference first and, unless it only adds an optional field,
+  bumps its version; from the 0.1.0 tag on an older file is still read or refused with a clear error.
 - **R7** Docs move with the code.
 - **R8** Entry points hold only their flow; logic lives in private `_*.py` modules; the public API is
   what `black_temple/__init__.py` exports.

@@ -12,8 +12,8 @@ reference. Any change to one of them is an ask-first item (R6).
 1. **Ask first**, in the [decision format](../recipes.md#decision-format): what changes, why, with a
    sample before and after, and which existing files stop loading or verifying.
 2. Update the reference *before* the code.
-3. Adding an optional field keeps the version. Removing or renaming a field, or changing its type or
-   meaning, bumps that format's version in `_versions.py` (R1, R6).
+3. Adding an optional field keeps the version. Adding a required field, removing or renaming a
+   field, or changing its type or meaning, bumps that format's version in `_versions.py` (R1, R6).
 4. Experiment file: validation stays strict; an unknown key is an error that names its place in the
    file, never ignored.
 5. Record and report: sorted keys, LF line endings, no user or machine name, and never a secret (R9);

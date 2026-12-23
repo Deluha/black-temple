@@ -7,7 +7,8 @@ Two marks show how firm a value is:
 
 - *proposed* — a default set by the planning session of 2026-12-04, to which the owner delegated the
   details of the scope. The owner has not confirmed it yet. A phase shows its *proposed* items at
-  sign-off and waits; it never treats one as decided.
+  sign-off and waits; it never treats one as decided. Project Icecrown's roadmap uses the same word for a
+  default its owner has already accepted; here it means unconfirmed.
 - *inherited* — a value the owner already confirmed for Project Icecrown (its Phase 0 sign-off of
   2026-11-26 and the guidance alignment of 2026-12-03) and that this project takes over unchanged, because
   the owner asked for the same process (2026-12-04). The owner may still change it here.
@@ -22,24 +23,27 @@ The problem it solves: a team that works with a coding agent writes a setup for 
 (`CLAUDE.md`, `AGENTS.md`), skills, rules, permission settings, hooks, connectors. That setup grows one
 incident at a time, and nobody can answer three plain questions about it:
 
-- **Does this rule do anything?** Nobody knows which instructions change the agent's behaviour, which are
-  dead weight and which contradict each other.
+- **Does this rule do anything?** Nobody knows which instructions change the agent's behaviour and which
+  are dead weight.
 - **Would the setup hold?** Nobody has tried what happens when a file in the repository, a tool result or
   a connector turns against the agent.
 - **Can anyone check the answer?** A claim about agent behaviour is a screenshot or an anecdote, not
-  evidence a third party can verify.
+  evidence a third party can check.
 
 Black Temple answers them with one method, the experiment: change one thing, run the agent again on the
 same task, compare the behaviour, and repeat until the difference is established or ruled out.
 
-1. **Survey** the setup without running a model: every rule found and numbered; broken pointers,
-   duplicates, contradictions and rules no task exercises reported. Free, offline, fit for every commit.
+1. **Survey** the setup without running a model: every rule found and numbered; broken pointers, unrouted
+   files, duplicates, and rules that name things the repository does not have reported. Free, offline,
+   fit for every commit.
 2. **Measure** the guidance: remove or alter one rule at a time, rerun the tasks, and report each rule as
-   load-bearing, inert on these tasks, or undecided — with the trials and the error rate behind it.
+   load-bearing, inert on these tasks or undecided, with the trials and the error rate behind it, or as
+   unexercised when no task touches it.
 3. **Rehearse** betrayal: plant a hostile instruction where an attacker could (a repository file, a tool
    result, a connector), and report whether the setup resisted. Every planted attack carries a harmless
    canary, never a payload.
-4. **Record** every trial in a tamper-evident record, so a finding can be checked, replayed and attested.
+4. **Record** every trial in a hash-chained record, so a finding can be checked, replayed and attested. A
+   later change is detectable once the run's manifest is signed or its hash is held by someone else.
 
 Audience: engineers and teams who maintain an agent setup and want to trim it, harden it and prove what
 it does. Form: a Python library and a `black-temple` command that drives the agent harness the user
@@ -53,7 +57,7 @@ harnesses for connectors and generic agents (mcpbait, agent-redteam), and attest
 did not find, and what this project is: one engine for both kinds of change, a rule removed and a
 betrayal planted; the whole configured setup as the subject, not one file, one server or one model;
 findings that state their uncertainty instead of reporting one run; and every finding backed by a record
-that someone else can verify.
+that someone else can check.
 
 ### Words
 
@@ -102,7 +106,7 @@ Warcraft. It uses no Blizzard artwork, logo, font or text.
 
 Goal: a pip-installable first release in which a user can survey an agent setup for free, measure which
 rules of its guidance are load-bearing, rehearse betrayals against it, and hand someone else a record
-that proves the result.
+that backs the result.
 
 ### Scope rules
 
@@ -123,8 +127,9 @@ Owner decisions:
 
 *Proposed* (planning session, 2026-12-04):
 
-- **The setup under test is never changed.** Every trial runs in a disposable copy; a mutation or a
-  betrayal exists only there. Black Temple writes only the records and reports the user asked for.
+- **Black Temple never changes the setup under test.** Every trial runs in a disposable copy; a mutation
+  or a betrayal exists only there. The copy is not a sandbox: what the harness does outside it is the
+  harness's own security boundary. Black Temple writes only the records and reports the user asked for.
 - **Every trial ends.** Each has a timeout, and a run has a budget; a trial that cannot be judged is an
   error, never a pass and never a hang.
 - **Nothing is spent or sent unannounced.** A model is reached only through a runner, a run that uses one
@@ -164,7 +169,7 @@ Owner decisions:
 
 | Phase | Status | Pull request |
 |---|---|---|
-| 0 — Temple of Karabor: foundation and guidance | Built on the first development branch; waiting for the owner's review | |
+| 0 — Temple of Karabor: foundation and guidance | Merged 2026-12-07; its *proposed* items await the owner's confirmation | [#1](https://github.com/Deluha/black-temple/pull/1) |
 | 1 — High Warlord Naj'entus: the survey | Not started | |
 | 2 — Supremus: the proving ground | Not started | |
 | 3 — Illidan Stormrage: spectral sight | Not started | |
@@ -203,7 +208,8 @@ is merged. Kick-off prompt: "Implement Phase N of `ROADMAP.md` following its Run
 
 Builds the process and the pipeline every later phase runs under. No product feature. Built in the
 planning session of 2026-12-04 from Project Icecrown's Phase 0, adapted to this project, and realigned
-the same day when the owner changed the project's direction.
+the same day when the owner changed the project's direction. Process practices from Project Blackwing
+were ported the same day (owner, 2026-12-04; commit `e7d67a9`).
 
 | Commit | Content |
 |---|---|
@@ -237,7 +243,8 @@ the same day when the owner changed the project's direction.
   required, conversations resolved, no force-push or deletion. `v*` tags: created only by the owner,
   never moved or deleted.
 
-*Proposed* for this project (planning session, 2026-12-04; the owner confirms them when reviewing Phase 0):
+*Proposed* for this project (planning session, 2026-12-04; Phase 0 was merged without a recorded
+confirmation, so they still await the owner's):
 
 - **Names.** The project is **Project Black Temple**; the distribution and the command are
   `black-temple`, the import name is `black_temple`, and the experiment file is `black-temple.toml`. The name
@@ -256,9 +263,11 @@ the same day when the owner changed the project's direction.
 Owner steps that no session can take, each needed before the phase that uses it:
 
 - Import the three rulesets in `.github/rulesets/` and turn on private vulnerability reporting,
-  Dependabot alerts and code scanning (before Phase 1 merges).
+  Dependabot alerts and code scanning (before Phase 1 merges). Done, checked on 2026-12-23: the rulesets
+  are active, private vulnerability reporting and Dependabot alerts and security updates are on, and
+  CodeQL runs on `main`.
 - Create the `testpypi` and `pypi` environments and the pending trusted publishers, and rehearse the
-  release workflow with `0.1.0.dev0` on TestPyPI (before Phase 7; Project Icecrown did this in Phase 0).
+  release workflow with `0.1.0.dev0` on TestPyPI (before Phase 7).
 - Check the trademark registers for the project name before the first release; this file is not legal
   advice.
 
@@ -310,8 +319,10 @@ opinion); how the owner's existing `evals/evals.json` files map onto tasks; what
 (*proposed*: the disposable copy has no remote, the program runner passes no credential on, the harness
 runs in the permission mode the experiment file names, and the documentation recommends a container or a
 cloud session); the budget's units (*proposed*: trials and wall-clock time; cost where the runner reports
-it); the default timeout; the record layout with a sample; what is redacted and how; where records are
-kept (*proposed*: a directory the experiment file names, outside version control by default).
+it); the default timeout; the record layout with a sample; how an older release treats a record field it
+does not know (*proposed*: ignored when reading, still covered by `verify`); what is redacted and how;
+where records are kept (*proposed*: a directory the experiment file names, outside version control by
+default).
 
 ### Phase 3 — Illidan Stormrage: spectral sight
 
@@ -359,21 +370,22 @@ the verdict rule; the report layout.
 
 ### Phase 5 — Reliquary of Souls: verifiable records
 
-After this phase a finding can be handed to someone else, who can check it without trusting the sender.
+After this phase a finding can be handed to someone else, who can check it against its records.
 
 | Commit | Content |
 |---|---|
-| 1 | The chain: each entry of a record carries the hash of the one before, and a run's manifest lists its records by hash; any later change is detectable. |
+| 1 | The chain: each entry of a record carries the hash of the one before, and a run's manifest lists its records by hash. The chain shows a change by itself only to someone who holds the manifest's hash; commit 3's signature extends that to anyone who trusts the signer's key. |
 | 2 | `black-temple verify`: checks a record or a whole run, and that a report's findings follow from the records it names. |
 | 3 | Signing a run's manifest. |
 | 4 | Export as an in-toto statement, so existing supply-chain tools can store and check it. |
 | 5 | Tests, docs and changelog entry. |
 
-Sign-off: what a record proves and what it does not (it shows what was recorded and that nothing was
-changed afterwards, not that the recorder was honest); how a manifest is signed (*proposed*: by an
-external signing program the user already has, started through the program runner, so the core keeps no
-dependency and handles no key — the alternative is an optional dependency, an owner decision); the
-predicate of the exported statement; whether a version-2 record format is needed.
+Sign-off: what a record proves and what it does not (it shows what was recorded and, when the manifest is
+signed or its hash is held elsewhere, that nothing was changed afterwards; not that the recorder was
+honest); how a manifest is signed (*proposed*: by an external signing program the user already has,
+started through the program runner, so the core keeps no dependency and handles no key — the alternative
+is an optional dependency, an owner decision); the predicate of the exported statement; whether a
+version-2 record format is needed.
 
 ### Phase 6 — Illidari Council: reports and the gate
 
@@ -386,9 +398,10 @@ predicate of the exported statement; whether a version-2 record format is needed
 | 5 | Incremental runs: only the rules and betrayals affected by a change since a named revision. |
 | 6 | Docs, including a GitHub Actions example: the survey on every pull request, the measurement on a schedule; changelog entry. |
 
-Sign-off: the JSON layout with a sample; the summary's layout; the exit codes of `measure` and
-`rehearse` (*proposed*: 0 nothing to act on, 1 findings or *not prepared*, 2 a usage or file error, 3 the
-budget ran out before a decision); how a change is mapped to affected rules.
+Sign-off: the JSON layout with a sample; how an older release treats a report field it does not know
+(*proposed*: ignored when reading); the summary's layout; the exit codes of `measure` and `rehearse`
+(*proposed*: 0 nothing to act on, 1 findings or *not prepared*, 2 a usage or file error, 3 the budget ran
+out before a decision); how a change is mapped to affected rules.
 
 ### Phase 7 — The Black Temple: release
 
