@@ -37,7 +37,9 @@ class Area:
 
 
 AREAS = (
+    # Two areas, so that each doc is required and named on its own.
     Area("package code", ("src/black_temple/",), "docs/"),
+    Area("package code", ("src/black_temple/",), "CHANGELOG.md"),
     Area("checkers", ("tools/",), f"{REFERENCES}/checkers.md"),
     Area(
         "CI and hooks",

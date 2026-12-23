@@ -20,17 +20,20 @@ QA_DOC = f"{ds.REFERENCES}/qa-and-ci.md"
 @pytest.mark.parametrize(
     ("files", "missing"),
     [
-        (["src/black_temple/_x.py"], ["package code"]),
-        (["src/black_temple/_x.py", "docs/index.md"], []),
-        (["tools/verify.py"], ["checkers"]),
+        (["src/black_temple/_x.py"], ["docs/", "CHANGELOG.md"]),
+        (["src/black_temple/_x.py", "docs/index.md"], ["CHANGELOG.md"]),
+        (["src/black_temple/_x.py", "CHANGELOG.md"], ["docs/"]),
+        (["src/black_temple/_x.py", "docs/index.md", "CHANGELOG.md"], []),
+        (["src/black_temple/_x.py", "docs/index.md", "docs/CHANGELOG.md"], ["CHANGELOG.md"]),
+        (["tools/verify.py"], [CHECKERS_DOC]),
         (["tools/verify.py", CHECKERS_DOC], []),
-        ([".github/workflows/ci.yml", ".claude/hooks/x.py"], ["CI and hooks"]),
+        ([".github/workflows/ci.yml", ".claude/hooks/x.py"], [QA_DOC]),
         ([".pre-commit-config.yaml", QA_DOC], []),
         (["README.md", "tests/test_x.py"], []),
     ],
 )
 def test_missing_docs(files: list[str], missing: list[str]) -> None:
-    assert [area.name for area in ds.missing_docs(files)] == missing
+    assert [area.doc for area in ds.missing_docs(files)] == missing
 
 
 def test_skip_marker_must_be_its_own_body_line() -> None:
@@ -45,9 +48,14 @@ def test_a_doc_anywhere_in_the_set_counts(capsys: pytest.CaptureFixture[str]) ->
     changes: list[tuple[str | None, list[str]]] = [
         ("Code\n", ["src/black_temple/_x.py"]),
         ("Docs\n", ["docs/x.md"]),
+        ("Changelog\n", ["CHANGELOG.md"]),
     ]
     assert ds.evaluate(changes) == 0
     assert "ok" in capsys.readouterr().out
+    assert ds.evaluate(changes[:2]) == 1
+    out = capsys.readouterr().out
+    assert "but CHANGELOG.md did not" in out
+    assert "but docs/ did not" not in out
 
 
 def test_the_marker_waives_only_its_own_commit(capsys: pytest.CaptureFixture[str]) -> None:
@@ -100,6 +108,8 @@ def test_range_mode(repo: Path) -> None:
     commit(repo, "src/black_temple/_x.py", "Add code")
     assert ds.main(["--root", str(repo), "--range", "main..work"]) == 1
     commit(repo, "docs/x.md", "Document it")
+    assert ds.main(["--root", str(repo), "--range", "main..work"]) == 1
+    commit(repo, "CHANGELOG.md", "Record it")
     assert ds.main(["--root", str(repo), "--range", "main...work"]) == 0
 
 

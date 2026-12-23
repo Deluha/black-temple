@@ -42,8 +42,9 @@ the docs build and workflow lint.
    under `tests/` ([tests/README.md](tests/README.md)), never touch the network and never start an
    agent.
 3. Update the documentation of what you changed, and add an entry under "Unreleased" in
-   `CHANGELOG.md`. A change in a documented area without its doc fails the docs-sync check; write
-   `[skip-docs]` on its own line in the commit body when there is genuinely nothing to document.
+   `CHANGELOG.md`. A change in a documented area without its docs, the changelog included for the
+   package, fails the docs-sync check; write `[skip-docs]` on its own line in the commit body when
+   there is genuinely nothing to document.
 4. Write the commit messages as the
    [style guide](.claude/skills/black-temple-development/references/style.md#commit-messages)
    describes.

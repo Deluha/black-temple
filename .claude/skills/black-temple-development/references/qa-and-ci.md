@@ -34,7 +34,7 @@ build, workflow lint, and the platform matrix.
 | Guidance integrity | `tools/check_guidance_integrity.py` | pre-commit | yes | `ci-pre-commit` |
 | Docs sync | `tools/check_docs_sync.py` | commit-msg | yes | `ci-docs-sync` |
 | Tests and coverage | pytest, coverage | — | yes | `ci-tests` |
-| Build and wheel tests | `uv build`, `twine check --strict` | — | — | `ci-build` |
+| Build and wheel tests | `uv build`, `twine check --strict`, pytest against the wheel; twine and the test tools from `uv.lock` | — | — | `ci-build` |
 | Docs build | Sphinx, warnings as errors | — | — | `ci-docs` |
 | Workflow lint | actionlint, zizmor (offline) | pre-commit | — | `ci-pre-commit` (zizmor also online) |
 
@@ -62,7 +62,8 @@ the docstrings of the names in `black_temple.__all__`. The local build command i
 - Warnings are errors; markers are strict; tests import in `importlib` mode.
 - Hypothesis: the `dev` profile locally, `ci` in CI (`HYPOTHESIS_PROFILE=ci`: derandomised, no
   example database, more examples).
-- Coverage: branch coverage of `black_temple`, at least 90 %, combined across the CI matrix.
+- Coverage: branch coverage of `black_temple`, at least 90 %, combined across the CI matrix. The
+  threshold covers `black_temple` only; the coverage of `tools/` is not measured.
 
 ## Support matrix
 
@@ -145,8 +146,10 @@ The `permissions` block of `.claude/settings.json`, which holds the exact entrie
 - Each workflow declares least-privilege token permissions at the top (`contents: read`, or
   `read-all` for Scorecard); a job that needs more asks for it itself. Checkouts never persist
   credentials.
-- Development tools (ruff, mypy, pre-commit, actionlint, zizmor) are pinned by `uv.lock`; the hooks
-  run them through `uv run --frozen`.
+- Development tools (ruff, mypy, pre-commit, actionlint, zizmor, the test tools and twine) are
+  pinned by `uv.lock`; the hooks and CI run them from it (`--frozen`). Only the lowest-bound and
+  pre-release jobs of `ci-tests` resolve anew, on purpose. twine has a dependency group of its own
+  (`dist`), outside the default groups: only `ci-build` and `release` need it.
 - Dependabot proposes weekly, grouped updates for actions and `uv.lock` (the lockfile only, never a
   lower bound), each release aged seven days first.
 - Dependency review blocks a pull request that adds a known vulnerability or a GPL-2.0, GPL-3.0

@@ -30,7 +30,7 @@ WORKSPACE_MODULE = "_workspace.py"
 # The modules that may write, create, delete or rename a file: records and reports, and the
 # disposable copy a trial runs in.
 FILE_WRITERS = frozenset({OUTPUT_MODULE, WORKSPACE_MODULE})
-PROCESS_MODULES = frozenset({"subprocess", "pty", "multiprocessing"})
+PROCESS_MODULES = frozenset({"subprocess", "pty", "multiprocessing", "webbrowser"})
 FILE_MODULES = frozenset({"tempfile"})
 # Names that start or signal a process, on any receiver; the program runner may use them.
 PROCESS_CALLS = frozenset(
@@ -64,15 +64,23 @@ PROCESS_CALLS = frozenset(
 # Names that change the file system, on any receiver; FILE_WRITERS may use them.
 FILE_CALLS = frozenset(
     {
+        "FileHandler",
+        "RotatingFileHandler",
+        "TimedRotatingFileHandler",
+        "WatchedFileHandler",
         "chmod",
         "chown",
         "copyfile",
         "copytree",
+        "extract",
+        "extractall",
         "hardlink_to",
         "lchmod",
         "lchown",
         "makedirs",
         "mkdir",
+        "mkfifo",
+        "mknod",
         "removedirs",
         "rename",
         "renames",
@@ -86,15 +94,17 @@ FILE_CALLS = frozenset(
         "write_text",
     }
 )
-# Names too common to match on any receiver: flagged only as os.<name> or shutil.<name>.
-STDLIB_RECEIVERS = frozenset({"os", "shutil"})
+# Names too common to match on any receiver: flagged only on one of these modules.
+STDLIB_RECEIVERS = frozenset({"os", "shutil", "sqlite3", "logging", "logging.handlers"})
 STDLIB_PROCESS_CALLS = frozenset({"system"})
 STDLIB_FILE_CALLS = frozenset(
-    {"copy", "copy2", "link", "move", "remove", "replace", "symlink", "truncate"}
+    {"connect", "copy", "copy2", "link", "move", "remove", "replace", "symlink", "truncate"}
 )
-MODE_SECOND = frozenset({"io", "codecs", "builtins", "os"})
+MODE_SECOND = frozenset({"io", "codecs", "builtins", "os", "gzip", "bz2", "lzma", "tarfile"})
 MODE = re.compile(r"[rwaxbtU+]+")
 WRITE_MODE_CHARACTERS = frozenset("wax+")
+# tarfile appends the compression to the mode; "r:xz" reads, although "xz" holds an "x".
+COMPRESSION_SEPARATOR = re.compile(r"[:|]")
 NETWORK_MODULES = frozenset(
     {
         "socket",
@@ -242,7 +252,9 @@ def check_read_only(rel: str, inner: Path, tree: ast.AST) -> list[Violation]:
         ):
             found.add(Violation(rel, node.lineno, "C2", f"call of .{func.attr}()"))
         elif top not in FILE_WRITERS and _opens_for_writing(node):
-            found.add(Violation(rel, node.lineno, "C2", "open() in a writing mode"))
+            found.add(
+                Violation(rel, node.lineno, "C2", f"{_called_name(func)}() in a writing mode")
+            )
     return sorted(found)
 
 
@@ -250,17 +262,24 @@ def _receiver(func: ast.Attribute) -> str | None:
     return func.value.id if isinstance(func.value, ast.Name) else None
 
 
+def _called_name(func: ast.expr) -> str | None:
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return func.id if isinstance(func, ast.Name) else None
+
+
 def _opens_for_writing(node: ast.Call) -> bool:
     """Return whether ``node`` opens a file with a literal mode that writes.
 
-    ``open(path, mode)``, ``io.open(path, mode)`` and ``os.fdopen(fd, mode)`` take the mode second;
-    ``path.open(mode)`` takes it first, where a string counts only if it reads as a mode.
+    ``open(path, mode)``, ``io.open(path, mode)``, ``os.fdopen(fd, mode)``, ``ZipFile(path, mode)``
+    and the ``open`` of the compression modules take the mode second; ``path.open(mode)`` takes it
+    first, where a string counts only if it reads as a mode.
     """
     func = node.func
     first_is_mode = False
-    if isinstance(func, ast.Name) and func.id == "open":
+    if isinstance(func, ast.Name) and func.id in {"open", "ZipFile"}:
         positional = node.args[1:2]
-    elif isinstance(func, ast.Attribute) and func.attr in {"open", "fdopen"}:
+    elif isinstance(func, ast.Attribute) and func.attr in {"open", "fdopen", "ZipFile"}:
         first_is_mode = func.attr == "open" and _receiver(func) not in MODE_SECOND
         positional = node.args[:1] if first_is_mode else node.args[1:2]
     else:
@@ -269,7 +288,7 @@ def _opens_for_writing(node: ast.Call) -> bool:
     return any(
         isinstance(mode, ast.Constant)
         and isinstance(mode.value, str)
-        and bool(WRITE_MODE_CHARACTERS.intersection(mode.value))
+        and bool(WRITE_MODE_CHARACTERS.intersection(COMPRESSION_SEPARATOR.split(mode.value)[0]))
         and (mode in keywords or not first_is_mode or MODE.fullmatch(mode.value) is not None)
         for mode in positional + keywords
     )

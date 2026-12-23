@@ -59,6 +59,9 @@ docs = [
     "sphinx-autoapi>=3.9; python_full_version >= '3.13'",
     "furo>=2025.12.19; python_full_version >= '3.13'",
 ]
+dist = [
+    "twine>=7.0",
+]
 dev = [
     { include-group = "test" },
     { include-group = "lint" },
