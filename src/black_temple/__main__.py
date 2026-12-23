@@ -1,0 +1,44 @@
+"""The ``black-temple`` command; ``python -m black_temple`` is the same."""
+
+from __future__ import annotations
+
+import sys
+from typing import TYPE_CHECKING
+
+from black_temple._cli import crash_report, parser
+from black_temple._console import Console
+from black_temple._errors import BlackTempleError
+from black_temple._exit_codes import ExitCode
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line.
+
+    Args:
+        argv: The arguments after the program's name; by default those of the process.
+
+    Returns:
+        The exit code of the command that ran, also when it failed or crashed.
+
+    Raises:
+        SystemExit: No command ran: ``--help`` or ``--version`` was asked for, or the arguments are
+            wrong. ``argparse`` has printed the text and set the exit code.
+    """
+    arguments = parser().parse_args(argv)
+    console = Console(colour=not arguments.no_color)
+    try:
+        code: ExitCode = arguments.run(arguments, console)
+    except BlackTempleError as err:
+        console.error(str(err))
+        return ExitCode.ERROR
+    except Exception as err:  # noqa: BLE001  # a traceback would show the message, and so content
+        console.error(crash_report(err))
+        return ExitCode.ERROR
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

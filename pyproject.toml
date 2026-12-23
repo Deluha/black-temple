@@ -36,6 +36,9 @@ Source = "https://github.com/Deluha/black-temple"
 Issues = "https://github.com/Deluha/black-temple/issues"
 Changelog = "https://github.com/Deluha/black-temple/blob/main/CHANGELOG.md"
 
+[project.scripts]
+black-temple = "black_temple.__main__:main"
+
 [dependency-groups]
 test = [
     "pytest>=9.0",
