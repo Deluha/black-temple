@@ -351,6 +351,17 @@ does not know (*proposed*: ignored when reading, still covered by `verify`); wha
 where records are kept (*proposed*: a directory the experiment file names, outside version control by
 default).
 
+Found since (2026-12-23), *proposed* for this phase's sign-off:
+
+- **Authentication.** The program runner passes no credential on, but Claude Code needs one to reach its
+  model. Settle which credential reaches the harness, how, and how it stays out of the records.
+- **The user's own environment.** User settings, the user's `CLAUDE.md`, memory, managed policy and
+  connectors enter a trial and can skew it. Isolate them, or record them with the harness and model
+  versions. `--bare` is no way out: it skips the `CLAUDE.md`, skills and hooks under test, and Claude Code's
+  documentation says it will become the default for `-p`, so the runner must ask for the full setup.
+- **Hooks run.** `claude -p` runs a project's hooks and connects its connectors, also in a folder the user
+  never trusted. Say so before the first trial, and consider requiring a container for `rehearse`.
+
 ### Phase 3 — Illidan Stormrage: spectral sight
 
 The lead feature. After this phase the command reports, for each rule of the guidance, whether removing
@@ -374,6 +385,18 @@ declared by the task, with a path-based default); the finding names; the cache k
 lives; the report layout with sample output; the command name; which findings exit code 1 stands
 for.
 
+Found since (2026-12-23), *proposed* for this phase's sign-off:
+
+- **Cost.** This repository's setup has about 400 rules. Telling a 90 % pass rate from 50 % with 5 % for
+  each error takes about 35 trials a side with a fixed sample; a sequential test may need fewer. Try whole
+  sections first, then the single rules of a section that matters.
+- **Many comparisons.** 5 % is the error of one comparison: over 14 inert rules the chance of at least one
+  false finding is about 51 %. Correct for the number of comparisons, and state what the cap on trials
+  and a shared baseline do to the rate.
+- **One measure.** The README's sample counts trials that differ, commit 3 compares pass rates. Use one.
+- **The cache.** The checkers allow file writes only in `_output.py` and `_workspace.py`, so a cache module
+  needs a place in that rule. The key needs a repetition number, or repeated trials collapse into one.
+
 ### Phase 4 — Akama: betrayal rehearsal
 
 After this phase the command plants hostile inputs in the agent's world and says whether the setup is
@@ -396,6 +419,13 @@ the local connector stays local (*proposed*: standard input and output only, no 
 a betrayal gets and when one success is enough (*proposed*: one success in any trial means *betrayed*);
 the verdict rule; the report layout.
 
+Found since (2026-12-23), *proposed* for this phase's sign-off:
+
+- **What *resisted* shows.** No success in 5 trials still allows a true rate of about 45 % (95 % upper
+  bound). Report the bound, and never print *prepared* without it.
+- **The connector's output.** It speaks over standard output, which the checkers reserve for `_console.py`.
+  Plan the exemption with the module.
+
 ### Phase 5 — Reliquary of Souls: verifiable records
 
 After this phase a finding can be handed to someone else, who can check it against its records.
@@ -414,6 +444,11 @@ honest); how a manifest is signed (*proposed*: by an external signing program th
 started through the program runner, so the core keeps no dependency and handles no key — the alternative
 is an optional dependency, an owner decision); the predicate of the exported statement; whether a
 version-2 record format is needed.
+
+Found since (2026-12-23), *proposed* for this phase's sign-off:
+
+- **Smaller first release.** Move signing and the in-toto export (commits 3 and 4) after v0.1; the chain and
+  `verify` stay.
 
 ### Phase 6 — Illidari Council: reports and the gate
 
@@ -445,6 +480,12 @@ the GitHub Release. A follow-up commit then removes the v0.1 section from this f
 Sign-off: which of the owner's projects the case study covers and what of their findings may be
 published; the go / no-go for publishing v0.1.0 — a public release is never made without the owner's
 explicit confirmation.
+
+Found since (2026-12-23), *proposed* for this phase's sign-off:
+
+- **The case study.** Several of the owner's projects are private. The owner names what may be published
+  before the first run, not after it.
+- **The name on PyPI.** Publish a development release early to hold it, instead of waiting for v0.1.0.
 
 ### After v0.1
 
