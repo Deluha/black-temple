@@ -50,8 +50,8 @@ note  unmatched-name  1
   CLAUDE.md:8  `n.md` matches no file; correct it if it should
 
 note  not-loaded  1
-  AGENTS.md:1  Claude Code reads the CLAUDE.md that applies here instead; import this file there \
-with @AGENTS.md or remove it
+  AGENTS.md:1  Claude Code reads the CLAUDE.md that applies here instead; import this file there, \
+with @ and the path from there, or remove it
 
 8 errors to fix.
 """
@@ -128,7 +128,7 @@ def test_a_terminal_gets_the_banner_and_colour(
     assert plain.startswith("High Warlord Naj'entus: the survey\n")
     assert "\x1b" not in plain
     main(["survey", "--quiet", str(root)])
-    assert "Naj'entus" not in capsys.readouterr().out
+    assert capsys.readouterr().out.startswith("error  dead-link  1\n  CLAUDE.md:1  ")
 
 
 @pytest.mark.parametrize("path", ["absent", "CLAUDE.md", "empty"])

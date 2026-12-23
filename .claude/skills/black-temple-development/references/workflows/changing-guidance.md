@@ -1,8 +1,8 @@
 # Changing guidance
 
 Guidance is `CLAUDE.md`, everything under `.claude/` and `evals/`. All of it is ask-first; what a
-phase's sign-off already covers is in [conventions.md](../conventions.md#ask-first). What the guidance checker enforces is in
-[checkers.md](../checkers.md#check_guidance_integritypy).
+phase's sign-off already covers is in [conventions.md](../conventions.md#ask-first). What the guidance checker
+enforces is in [checkers.md](../checkers.md#check_guidance_integritypy).
 
 ## Preconditions
 

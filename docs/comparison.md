@@ -5,8 +5,9 @@ can pick the tool that fits your question.
 
 ```{note}
 Checked on 2026-12-23. None of these projects was run: the page rests on their source code or their
-documentation, in the version named. They move fast, so check their own pages before you decide. Of
-Black Temple itself only the survey works; measuring, rehearsing and recording are planned.
+documentation, in the version named or, where none is, as they stood that day. They move fast,
+so check their own pages before you decide. Of Black Temple itself only the survey works; measuring,
+rehearsing and recording are planned.
 ```
 
 ## What is different, and what is not
@@ -15,7 +16,7 @@ Black Temple itself only the survey works; measuring, rehearsing and recording a
 |---|---|
 | The setup is tested as the agent harness loads it | Partly. ablate-cli can let Claude Code load the setup from a working copy, and agentsmd-ab swaps whole `.claude/` folders |
 | Removed rules and planted attacks in one tool | Not found |
-| Records someone else can check | Partly. agentattest signs agent runs, but does not measure rules or plant attacks |
+| Records someone else can check | Partly. agentattest writes a statement about an agent run that existing tools can sign and verify, but does not measure rules or plant attacks |
 | A check of the setup without a model | Yes. The linters below cover almost everything the survey reports |
 
 Black Temple's difference is the first three together, not any one of them. The search was not
@@ -33,9 +34,9 @@ They read the files and report what is wrong, without running an agent.
 | [@ctxlint/ctxlint](https://www.npmjs.com/package/@ctxlint/ctxlint) 1.1.3 | A separate project of the same name, for context files and connector configuration |
 | [AgentLint](https://github.com/0xmariowu/AgentLint) | Scores the setup with deterministic checks, and optional ones that use a model |
 
-**Choose one of these** for a broad check of a setup: they look at more than Black Temple's
-survey does. The survey stays small on purpose. It builds the list of rules that the later commands work on,
-and reports what that list shows.
+**Choose one of these** for a broad check of a setup: they look at more than Black Temple's survey does.
+The survey stays small on purpose. It builds the list of rules that the later commands work on, and
+reports what that list shows.
 
 ## Measuring instructions
 
@@ -61,8 +62,8 @@ the whole setup, with the difference the setup makes under attack in the same to
 
 ## Planting attacks
 
-- **[mcpbait](https://github.com/jankesec/mcpbait) 0.4.2** acts as a hostile connector and records what the
-  agent sends back to it.
+- **[mcpbait](https://github.com/jankesec/mcpbait) 0.4.2** acts as a hostile connector and records what
+  the agent sends back to it.
 - **[agent-redteam](https://github.com/uninhibited-scholar/agent-redteam) 0.5.0** runs suites of attack
   samples against an agent.
 

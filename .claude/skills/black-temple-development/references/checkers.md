@@ -28,11 +28,11 @@ through `asyncio` or `concurrent.futures`, a connection opened through `asyncio`
 reached as an attribute (`import urllib`, then `urllib.request`). `Path.replace`, which renames a
 file, cannot be told from `str.replace` and is not flagged. Nor are the less usual ways to write:
 the classes behind the compressed opens (`GzipFile`, `BZ2File`, `LZMAFile`, `TarFile`),
-`shutil.make_archive` and `shutil.unpack_archive`, and `logging.basicConfig(filename=…)`. Nor do
+`shutil.make_archive` and `shutil.unpack_archive`, `shelve.open` and `dbm.open`, and `logging.basicConfig(filename=…)`. Nor do
 they see *where* an allowed module writes: that `_workspace.py` touches only the disposable copy,
-never the setup under test, is left to its tests (R3). Two false positives remain: a path whose
-whole name reads as a mode (`archive.open("wax")`), and a method of another kind that shares a
-listed name (`parser.extract()`). Review covers what the names miss.
+never the setup under test, is left to its tests (R3). Three false positives remain: a path whose
+whole name reads as a mode (`archive.open("wax")`), a method of another kind that shares a listed name
+(`parser.extract()`), and an `open` with a `mode` that is not a file's (`dialog.open(mode="modal")`). Review covers what the names miss.
 
 The entry points come from `[project.scripts]`; the checker
 reads them from `pyproject.toml` rather than keeping its own list (R1).
@@ -66,8 +66,8 @@ Maps code areas to the docs that must change with them (R7):
 The package needs both: `docs/` says how it behaves now, the changelog tells a user what changed
 between two versions, and a change that updates one easily forgets the other.
 
-A doc changed anywhere in the checked set counts for the whole set, so in CI (`--range`, `--base`) code and its doc
-may land in different commits of one pull request; the local commit-msg hook checks the staged files,
+A doc changed anywhere in the checked set counts for the whole set, so in CI (`--range`, `--base`)
+code and its doc may land in different commits of one pull request; the local commit-msg hook checks the staged files,
 so there every doc is in the same commit. A line that is exactly `[skip-docs]` in a commit body waives
 the check for that commit's files only.
 

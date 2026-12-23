@@ -14,7 +14,7 @@ time, and nobody can say which of its rules change the agent's behaviour, what h
 tool result turns against the agent, or how to show either to someone else. Black Temple answers with
 one method, the experiment: change one thing, run the agent again on the same task, compare.
 
-1. **Survey** the setup without running a model: broken pointers, duplicated facts, rules that name
+1. **Survey** the setup without running a model: broken pointers, repeated rules, rules that name
    things the repository does not have. Free and offline.
 2. **Measure** the guidance: remove one rule at a time, rerun the tasks, and learn which rules are
    load-bearing and which have no effect on these tasks — with the trials and the error rate behind
@@ -32,8 +32,8 @@ A Python library and a `black-temple` command with no runtime dependency, drivin
 already have; no server, no account, no telemetry.
 
 It is not the first project to touch any one of these parts; the
-[roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#what-project-black-temple-is)
-names the existing ones. What this project aims to add is three things together: your real setup as
+[comparison](https://github.com/Deluha/black-temple/blob/main/docs/comparison.md) names the existing
+ones. What this project aims to add is three things together: your real setup as
 the agent harness loads it, removed rules and planted attacks in one tool, and records someone else
 can check.
 

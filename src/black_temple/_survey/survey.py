@@ -85,6 +85,6 @@ def not_loaded(context: Context) -> Iterator[Finding]:
         if not file.loaded:
             message = (
                 "Claude Code reads the CLAUDE.md that applies here instead;"
-                " import this file there with @AGENTS.md or remove it"
+                " import this file there, with @ and the path from there, or remove it"
             )
             yield finding(NOT_LOADED, file.path, 1, message)

@@ -306,7 +306,7 @@ def test_an_agents_md_that_is_not_loaded_is_found(root: Path, write: Write) -> N
     write({"CLAUDE.md": ""})
     message = (
         "Claude Code reads the CLAUDE.md that applies here instead;"
-        " import this file there with @AGENTS.md or remove it"
+        " import this file there, with @ and the path from there, or remove it"
     )
     assert [(f.path, f.line, f.message) for f in survey(load_setup(root))] == [
         ("AGENTS.md", 1, message)

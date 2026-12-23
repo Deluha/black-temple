@@ -28,7 +28,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             wrong. ``argparse`` has printed the text and set the exit code.
     """
     arguments = parser().parse_args(argv)
-    console = Console(colour=not arguments.no_color)
+    console = Console(colour=not (arguments.no_color or arguments.quiet))
     try:
         code: ExitCode = arguments.run(arguments, console)
     except BlackTempleError as err:
