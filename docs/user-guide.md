@@ -1,17 +1,139 @@
 # User guide
 
 ```{note}
-This guide grows with each phase of the roadmap. It will cover installation, surveying a setup,
-writing an experiment file, measuring the guidance, rehearsing betrayals, verifying a record, and
-gating a pipeline on the findings.
+This guide grows with each phase of the roadmap. Surveying a setup works today; writing an experiment
+file, measuring the guidance, rehearsing betrayals, verifying a record and gating a pipeline on the
+findings follow.
 ```
 
 ## Installation
 
-Nothing is published yet. Once the first release is out, installation will be:
+Nothing is published yet. Until the first release is out, install from the repository, with Python 3.11
+or later:
 
 ```bash
-pip install black-temple
+pip install git+https://github.com/Deluha/black-temple
 ```
 
-The package will have no runtime dependency.
+The package has no runtime dependency.
+
+## Survey a setup
+
+The survey reads the files that tell an agent how to work in a repository and reports what is wrong with
+them. It is free and offline: it runs no model, starts no program, opens no connection and changes no file.
+
+```bash
+black-temple survey              # the current directory
+black-temple survey path/to/repo # another one
+```
+
+```text
+2 files, 6 rules: 2 errors, 3 notes.
+
+error  dead-link  1
+  .claude/rules/security.md:4  the link to ../../docs/release.md leads nowhere; fix the path or remove the link
+
+error  dead-anchor  1
+  CLAUDE.md:3  the link to docs/testing.md#running-tests names no heading there; fix the part after the #
+
+note  unmatched-name  1
+  CLAUDE.md:6  `config.toml` matches no file; correct it if it should
+
+note  unknown-command  1
+  CLAUDE.md:4  `npm run check` names no script of a package.json; correct the command or add what it names
+
+note  repeated-rule  1
+  .claude/rules/security.md:3  the same text in 1 other place, first CLAUDE.md:5; keep one and point to it
+
+2 errors to fix.
+```
+
+The summary counts the files that make up the setup and the rules found in them. Each kind of finding
+then lists its first five places.
+
+| Flag | Effect |
+|---|---|
+| `--all` | List every finding, not only the first five of each kind |
+| `-q`, `--quiet` | Print errors only, and nothing at all when there is none |
+| `--no-color` | Print without colour; output that does not go to a terminal is always plain |
+
+### What it finds
+
+An *error* is something the files alone prove wrong. A *note* may be intended: read it, then decide.
+
+| Kind | Severity | Meaning | What to do |
+|---|---|---|---|
+| `dead-link` | error | A link's file, or an `@` import, does not exist | Fix the path or remove the link |
+| `dead-anchor` | error | The linked file exists, the heading does not | Point the link at a heading the file has |
+| `missing-hook` | error | The settings start a script the repository does not have | Add the script or remove the hook |
+| `unmatched-name` | note | A file name written as code matches no file | Correct the name if it means a file of this repository |
+| `unknown-command` | note | `npm run x`, `make x` or `python x.py` names something the repository does not have | Correct the command, or ignore it if it runs elsewhere |
+| `unrouted-file` | note | No guidance file links to or names a skill's reference file, so an agent has no way to learn of it | Name it where it is needed, or delete it |
+| `repeated-rule` | note | The same rule, of at least six words, stands in two places | Keep one and link to it |
+| `not-loaded` | note | Claude Code does not read this `AGENTS.md`, because a `CLAUDE.md` takes its place | Import it from the `CLAUDE.md` with `@AGENTS.md` |
+
+A contradiction between two rules is not reported: finding one needs a model.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | No errors; there may be notes |
+| 1 | At least one error |
+| 2 | The survey did not run: wrong usage, a file that cannot be read, no setup in the directory, or an internal error |
+
+A directory without any setup file gives 2 rather than 0, so that a mistyped path does not pass a pipeline.
+
+### Which files are read
+
+The survey knows Claude Code's layout and `AGENTS.md`:
+
+- **Split into rules:** `CLAUDE.md` and `AGENTS.md`, at any level and also inside `.claude/`, with the files
+  they import with `@path`; and the Markdown files under `.claude/rules/`, `.claude/skills/<name>/`,
+  `.claude/agents/`, `.claude/commands/` and `.claude/output-styles/`.
+- **Only listed:** `.claude/settings.json`, the hook scripts it starts, and `.mcp.json`. What the settings and
+  the connector file hold is never printed, only the path and the key.
+- **Left out:** `CLAUDE.local.md`, `.claude/settings.local.json`, agent memory, and plugins installed
+  outside the repository; `.git`, `node_modules`, virtual environments, symbolic links to directories or
+  out of the repository, and nested repositories.
+
+An `AGENTS.md` is read when there is no `CLAUDE.md` in its own directory or at the root, or when a
+`CLAUDE.md` imports it or is a symbolic link to it. Claude Code reads `AGENTS.md` from version 2.1.277 on.
+
+### What counts as a rule
+
+A rule is a list item with everything nested in it, a row of a table's body, or a paragraph outside a list.
+A code block belongs to the rule before it. Headings, table headers, front matter and HTML comments are not
+rules. A paragraph that only introduces a list counts as one, a known weakness.
+
+Every rule has an identifier made of its file and a hash of its text, such as `CLAUDE.md#af818af190`. It
+stays the same when the heading above it is renamed, when another rule changes, or when the text is only
+re-wrapped or re-emphasised; editing the text makes a new rule. A second identical rule in one file ends in
+`-2`, a third in `-3`. Before records exist (Phase 2 of the roadmap) the identifier may still change
+between versions.
+
+### Known limits
+
+- Markdown reference links (`[text][name]`) are not followed.
+- `CLAUDE.local.md` is left out, although Claude Code also lets it take the place of an `AGENTS.md`.
+- A hook command is read, never run: a script whose path is computed, tested for in the same command, or
+  relative after a `cd` is not reported as missing.
+- `make` is judged only when the command names exactly one target: `make sure that it runs` is prose.
+  Makefiles whose targets cannot be read off (includes, pattern rules, variables) are not judged.
+
+## Use it from Python
+
+```python
+from black_temple import SetupError, load_setup, survey
+
+try:
+    setup = load_setup("path/to/repo")
+except SetupError as err:
+    raise SystemExit(str(err)) from err
+for finding in survey(setup):
+    print(f"{finding.path}:{finding.line} {finding.kind}: {finding.message}")
+```
+
+A `Finding` has the fields `kind`, `severity`, `path`, `line` and `message`. `load_setup` raises
+`SetupError`, a child of `BlackTempleError`, when the directory or one of its setup files cannot be read or
+when it holds no setup. The full list is in the [API reference](reference/api/black_temple/index).

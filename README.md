@@ -3,8 +3,8 @@
 **Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether your
 setup survives a betrayal, and back the answer with a record someone else can check.
 
-> **Status: in development.** No product feature has shipped yet. The scope, the build order and
-> each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
+> **Status: in development.** The survey works; measuring, rehearsing and recording are planned. The
+> scope, the build order and each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
 
 ## What it does
 
@@ -39,13 +39,25 @@ can check.
 
 ## Quick start
 
-Coming with the first features (Phases 1 to 3 of the roadmap). Installation will be:
+Nothing is published on PyPI yet; install from the repository, with Python 3.11 or later:
 
 ```bash
-pip install black-temple
+pip install git+https://github.com/Deluha/black-temple
+black-temple survey path/to/repo
 ```
 
-The planned shape of a run — a sketch, final at each phase's sign-off:
+```text
+2 files, 6 rules: 2 errors, 3 notes.
+
+error  dead-link  1
+  .claude/rules/security.md:4  the link to ../../docs/release.md leads nowhere; fix the path or remove the link
+...
+```
+
+What it finds and what the exit codes mean is in the
+[user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).
+
+The planned shape of the next two commands — a sketch, final at each phase's sign-off:
 
 ```text
 $ black-temple measure

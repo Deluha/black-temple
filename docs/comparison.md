@@ -6,7 +6,7 @@ can pick the tool that fits your question.
 ```{note}
 Checked on 2026-12-23. None of these projects was run: the page rests on their source code or their
 documentation, in the version named. They move fast, so check their own pages before you decide. Of
-Black Temple itself only the survey is being built; measuring, rehearsing and recording are planned.
+Black Temple itself only the survey works; measuring, rehearsing and recording are planned.
 ```
 
 ## What is different, and what is not

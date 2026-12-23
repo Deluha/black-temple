@@ -409,6 +409,10 @@ Found since (2026-12-23), *proposed* for this phase's sign-off:
   documentation says it will become the default for `-p`, so the runner must ask for the full setup.
 - **Hooks run.** `claude -p` runs a project's hooks and connects its connectors, also in a folder the user
   never trusted. Say so before the first trial, and consider requiring a container for `rehearse`.
+- **Rule identifiers.** They become final once a record holds one, so settle the survey's known oddities
+  first: a comment alone in a list item counts as a rule; a wrapped line that starts with a number, in a
+  rule with a nested numbered list, loses the number in the hash; so does a table row's first cell that is
+  only a dash.
 
 ### Phase 3 — Illidan Stormrage: spectral sight
 
@@ -543,3 +547,8 @@ harness versions), Gurtogg Bloodboil (mutation of settings), Teron Gorefiend (fu
 Ashtongue Deathsworn (third-party operators, betrayals and runners) and Essence of Desire (proposed
 rewrites); and, without a codename yet, judges that ask a model. The owner picks the v0.2 scope when
 v0.1 is tagged.
+
+Found while building the survey (2026-12-23), *proposed*: follow Markdown reference links
+(`[text][name]`); let a `CLAUDE.local.md` take the place of an `AGENTS.md`, as Claude Code does; and find
+out whether resolving a symbolic link to a network path contacts that host on Windows, which would break
+the promise that the survey is offline.
