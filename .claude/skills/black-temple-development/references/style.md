@@ -33,8 +33,7 @@ through [the verify command](qa-and-ci.md#verify).
 ## CLI flags
 
 - Long flags in kebab case (`--no-color`); a short flag only for the most common ones (`-q`).
-- Shared flags (`--quiet`, `--format`, `--output`) mean the same on every command. Command and flag
-  names are *proposed* until the Phase 1 sign-off.
+- Shared flags (`--quiet`, `--format`, `--output`) mean the same on every command.
 - No flag ever carries a secret; a credential stays in the agent harness's own configuration.
 - Exit codes are a documented, tested table; a new code is an ask-first item.
 

@@ -17,6 +17,7 @@ secret is never shown or recorded.
 :maxdepth: 2
 
 user-guide
+comparison
 compatibility
 reference/experiment-file
 reference/record-format

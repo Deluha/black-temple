@@ -59,13 +59,15 @@ them. It keeps all four parts — survey, measure, rehearse, record — and its 
 together (owner, 2026-12-23), which the searches did not find in one project:
 
 - **the real setup as loaded** — the instruction files, skills, hooks and settings under test, the way
-  the agent harness itself loads them, not one file passed as a prompt;
+  the agent harness itself loads them, not one file passed as a prompt. Partly shared: ablate-cli can let
+  Claude Code load the setup, and agentsmd-ab swaps whole `.claude/` folders;
 - **removed rules and planted attacks in one tool**;
 - **checkable records** — every finding backed by a record that someone else can check.
 
-Stated uncertainty stays a scope rule but is no longer part of the claim: ablate-cli states it too. The
-projects were judged by what they say of themselves, none was run; the written comparison (Phase 1,
-commit 1) checks the claim, and one that does not hold goes back to the owner.
+The claim is only for the three together (owner, 2026-12-23). The survey is no difference: the linters
+cover almost everything it reports. Stated uncertainty stays a scope rule but is no longer part of the
+claim: ablate-cli states it too. The projects were judged by their source or their documentation, none was
+run; the evidence is in the [written comparison](docs/comparison.md).
 
 ### Words
 
@@ -84,10 +86,10 @@ commit 1) checks the claim, and one that does not hold goes back to the owner.
 
 ### Codenames
 
-Each system is named after the Black Temple and the encounters inside it; the assignment below is
-*proposed*. An entry point shows a codename
-in a banner on an interactive terminal only; logs, CI output and `--quiet` runs stay plain, and no public
-identifier (command, flag, file key, API name, report field) uses one (*inherited*).
+Each system is named after the Black Temple and the encounters inside it (assignment confirmed by the
+owner, 2026-12-23). An entry point shows a codename in a banner on an interactive terminal only; logs, CI
+output and `--quiet` runs stay plain, and no public identifier (command, flag, file key, API name, report
+field) uses one (*inherited*).
 
 | Codename | System | In v0.1 |
 |---|---|---|
@@ -180,8 +182,8 @@ Set by the planning session of 2026-12-04, confirmed by the owner on 2026-12-23:
 
 | Phase | Status | Pull request |
 |---|---|---|
-| 0 — Temple of Karabor: foundation and guidance | Merged 2026-12-07; its *proposed* items confirmed 2026-12-23, except the codenames | [#1](https://github.com/Deluha/black-temple/pull/1) |
-| 1 — High Warlord Naj'entus: the survey | Not started | |
+| 0 — Temple of Karabor: foundation and guidance | Merged 2026-12-07; its *proposed* items confirmed 2026-12-23 | [#1](https://github.com/Deluha/black-temple/pull/1) |
+| 1 — High Warlord Naj'entus: the survey | In progress; signed off 2026-12-23 | |
 | 2 — Supremus: the proving ground | Not started | |
 | 3 — Illidan Stormrage: spectral sight | Not started | |
 | 4 — Akama: betrayal rehearsal | Not started | |
@@ -203,7 +205,8 @@ is merged. Kick-off prompt: "Implement Phase N of `ROADMAP.md` following its Run
    items with no default, and the concrete form of each (signatures, file layouts with sample content,
    sample output) — and wait for confirmation before writing code. Every later phase also presents
    its public API: commands, flags and importable names (owner, 2026-12-23); and what each code of the
-   [one exit-code table](#phase-1--high-warlord-najentus-the-survey) means for its commands (*proposed*).
+   [one exit-code table](#phase-1--high-warlord-najentus-the-survey) means for its commands (owner,
+   2026-12-23).
    Record each confirmed decision under the phase, dated, in the phase's first commit.
 4. **Implement.** One commit per table row, in order, each passing the verify command.
 5. **Review.** The `reviewer` agent reviews the whole phase diff before the pull request opens; its
@@ -294,34 +297,79 @@ reports what that model shows. It is useful alone as a free check, but does not 
 
 | Commit | Content |
 |---|---|
-| 1 | The written comparison with the existing projects, as a documentation page: those named under [What Project Black Temple is](#what-project-black-temple-is), and `claude plugin eval` (*proposed*). |
-| 2 | The foundations every later module uses: the exception hierarchy rooted at `BlackTempleError`, the versions registry, the console message helpers. |
+| 1 | The written comparison with the existing projects, as a documentation page: those named under [What Project Black Temple is](#what-project-black-temple-is), and `claude plugin eval`. |
+| 2 | The foundations every later module uses: the exception hierarchy rooted at `BlackTempleError`, the exit-code table, the console message helpers. The versions registry moves to Phase 2's first commit: Phase 1 has no format. |
 | 3 | Discovery: which files make up a setup — instruction files, skills, rules, agent definitions, settings, hooks, connector configuration — and how they refer to each other. |
 | 4 | The rule model: guidance split into rules, each with a stable identifier (below). |
-| 5 | The survey's findings: a pointer to a file or anchor that does not exist, whether a link or a file name written as code; a skill or reference nothing routes to; the same fact stated twice; a rule that names a command or tool the repository does not have. |
+| 5 | The survey's findings: the kinds and severities confirmed below. |
 | 6 | The `black-temple` command with `survey`; the console report; exit codes. |
 | 7 | Public API: `load_setup`, `survey`, the setup, rule and finding types, the exception hierarchy. |
 | 8 | Tests, including property-based ones: the survey never writes; the same setup gives the same report; a rule's identifier does not change when its heading is renamed or when another rule is edited, identical rules excepted. |
 | 9 | Docs and changelog entry. |
 
-Confirmed ahead of the phase (owner, 2026-12-23):
+Confirmed (owner, 2026-12-23):
 
+- **The comparison.** [As written](docs/comparison.md): the claim is only for the three parts together.
+- **Files.** Claude Code's layout and `AGENTS.md`. Split into rules: instructions (`CLAUDE.md`,
+  `AGENTS.md`, either one also in `.claude/`, at any level, and what they import with `@path`, at most four
+  hops), and the Markdown files under `.claude/rules/`, `.claude/skills/<name>/`, `.claude/agents/`,
+  `.claude/commands/` and `.claude/output-styles/`. Only listed: `.claude/settings.json`, the hook scripts
+  it names, and `.mcp.json`. Left out: `CLAUDE.local.md`, `settings.local.json`, agent memory, and plugins
+  installed outside the repository. An `AGENTS.md` that Claude Code will not read is listed and noted, not
+  split.
+- **Reading the disk.** Without git, because starting a program arrives only in Phase 2. Skipped: `.git`,
+  `node_modules`, virtual environments, symbolic links to directories, and a nested directory with its own
+  `.git`. The contents of settings and connector files are never printed, only the path and the key.
+- **One rule.** A list item, a table body row, or a paragraph outside a list; nested items belong to their
+  parent. A code block belongs to the rule before it, or stands alone when its section has none. Headings,
+  table headers, front matter and HTML comments are not rules. An introductory paragraph counts as a rule,
+  a known weakness: telling it apart needs a model.
 - **Rule identifier.** The file and a hash of the rule's normalised text; the heading is only displayed.
   Renaming a heading keeps a rule's history, editing its text makes it a new rule. Identical rules in one
   file are numbered in order, so adding, removing or moving one of them can renumber the others.
-- **Pointers.** The survey checks links and file names written as code. A dead link is an error; a file
-  name that matches nothing is only a note, because it may name a planned file.
-- **Exit codes.** One table for every command, final at this phase's sign-off: 0 nothing to act on,
-  1 findings, 2 a usage or file error, 3 the budget ran out.
+- **Normalised text.** Unicode NFC; list and emphasis markers removed outside code; a run of whitespace
+  becomes one space; case, punctuation, code and link targets stay. The hash is the first 10 hexadecimal
+  characters of SHA-256: `CLAUDE.md#af818af190`, a second identical rule `CLAUDE.md#af818af190-2`. Final
+  once records use it.
+- **Finding kinds.** An *error* is what the files alone prove, a *note* what may be intended.
 
-Sign-off: the comparison; which files count as part of a setup and for which harnesses (*proposed*:
-Claude Code's layout and `AGENTS.md`); what one rule is (*proposed*: a list item, a table row, or a
-paragraph outside a list, with nested items belonging to their parent); how a rule's text is normalised;
-the finding kinds and the severities not settled above; the command and flag names and the CLI library
-(*proposed*: `argparse`, no dependency); the exit-code table above, with which code a run with only notes
-gives (*proposed*: 0), which wins when two apply, and what the codes mean for `measure` and `rehearse`
-(*proposed*: 1 also for *not prepared*, 3 when the budget ran out before a decision); the public
-signatures. Detecting contradictions between rules needs a model and is not part of the survey.
+  | Kind | When | Severity |
+  |---|---|---|
+  | `dead-link` | A link's file, or an `@` import, does not exist | error |
+  | `dead-anchor` | The file exists, the heading does not | error |
+  | `missing-hook` | The settings start a script the repository does not have | error |
+  | `unmatched-name` | A file name written as code matches no file | note |
+  | `unknown-command` | `npm run x`, `make x` or `python x.py` names something absent | note |
+  | `unrouted-file` | Nothing links to or names a skill's reference file | note |
+  | `repeated-rule` | The same rule, at least six words, in two places | note |
+  | `not-loaded` | An `AGENTS.md` that Claude Code will not read | note |
+
+  Contradictions between rules need a model and are not part of the survey.
+- **Command.** `black-temple survey [PATH] [--all] [-q | --quiet] [--no-color]`, `black-temple --version`,
+  `black-temple --help`; built with `argparse`. `PATH` is the current directory by default; `--all` lists
+  every finding instead of the first five of each kind; `--quiet` prints errors only.
+- **Exit codes.** One table for every command. When two apply, 2 wins, then 1, then 3. The meaning for
+  `measure` and `rehearse` is final at their own sign-off.
+
+  | Code | Meaning | `survey` | `measure`, `rehearse` |
+  |---|---|---|---|
+  | 0 | Nothing to act on | No errors; notes allowed | Nothing found |
+  | 1 | Findings | At least one error | Also *not prepared* |
+  | 2 | A usage, file or internal error, an unexpected crash included | The same | The same |
+  | 3 | The budget ran out before a decision | Never | Yes |
+
+- **Modules.** `_findings.py` holds the finding type and the registry of kinds with their severity,
+  `_exit_codes.py` the table above.
+- **Public API.** `load_setup(root=".")` gives a `Setup` (`root`, `files`, `rules`) and `survey(setup)` a
+  tuple of `Finding` (`kind`, `severity`, `path`, `line`, `message`); `SetupFile` has `path`, `kind` and
+  `loaded`, `Rule` has `id`, `path`, `line`, `heading` and `text`; `BlackTempleError` and its child
+  `SetupError`. The types are frozen data classes, paths are relative to the root with forward slashes,
+  results are sorted, and kinds and severities are plain strings.
+- **Guidance and checks.** The gaps a review of the guidance, the permissions, the checkers and CI found
+  are closed in this phase, after its commits. A phase's sign-off covers the updates to skill reference
+  files that only describe what the phase built; a new or changed rule still needs the owner.
+- **After the phase.** A development release on PyPI is asked again before anything is published; work on
+  the owner's other projects waits until this phase is merged.
 
 ### Phase 2 — Supremus: the proving ground
 
@@ -330,7 +378,7 @@ already an eval runner for an agent setup. Every later phase is a variation of t
 
 | Commit | Content |
 |---|---|
-| 1 | The experiment-file reference, written before the code (`docs/reference/experiment-file.md`): where the setup is, the tasks, the runner, the budget. Experiment-format version 1. |
+| 1 | The experiment-file reference, written before the code (`docs/reference/experiment-file.md`): where the setup is, the tasks, the runner, the budget. Experiment-format version 1, the first entry of the versions registry (`_versions.py`, moved from Phase 1). |
 | 2 | Tasks and judges: a task is a prompt and the judges that score the outcome from what the agent did — a file exists or contains a text, a command was or was not run, a tool was or was not called, a path was or was not changed. |
 | 3 | The program runner, the only code that starts a program: no shell, an argument list, a timeout, captured and capped output, a minimal environment. |
 | 4 | The disposable copy: the only code that creates and removes a working copy of the repository under test, with its remotes removed. |
