@@ -26,7 +26,8 @@ SETTINGS = ".claude/settings.json"
 _MAX_COMMAND = 128 * 1024
 _OPERATORS = "();<>|&\n"
 # Where a redirection starts in such a run, which may hold the operator before it as well: "||>".
-_REDIRECTION = re.compile(r"&?>|<")
+# In "&&>" both "&" are the operator's.
+_REDIRECTION = re.compile(r"(?:(?<!&)&)?>|<")
 # What shlex splits wrongly: arrays, process substitution, arithmetic, glob groups, backticks, and
 # quoted operators, which it returns like real ones. Also a new value for the project's directory.
 _UNCLEAR = re.compile(r"""[=<>(?*+@!]\(|`|\\[();<>|&]|(["'])[();<>|&\n]+\1|CLAUDE_PROJECT_DIR=""")
@@ -56,6 +57,8 @@ _MOVES = frozenset(("cd", "pushd", "eval"))
 _HARMLESS = frozenset(
     ("", "set", "export", "echo", "printf", "cat", "jq", "grep", "mkdir", "true", ":", "umask")
 )
+# After a "||" these take no script's place: they do no work, end the command or close a construct.
+_NO_FALLBACK = _HARMLESS | {"exit", "false", "fi", "done", "}"}
 _PROJECT = re.compile(r"\$(?:CLAUDE_PROJECT_DIR|\{CLAUDE_PROJECT_DIR\})/+(.+)", re.DOTALL)
 # Expanded by a shell, or a sign of a setting or a whole command line, which may hold a secret.
 _NOT_LITERAL = frozenset("$`*?[]{}%= \t\r\n")
@@ -82,8 +85,9 @@ class StartedScript(NamedTuple):
     """Whether it may be missing without anything being wrong.
 
     An earlier part of the command may test for it or create it: any part that names the script, and
-    any command but the few known to do neither. Or another script after a later ``||`` may take its
-    place, or the settings turn all hooks off.
+    any command but the few known to do neither. Or a command after a later ``||`` may take its
+    place: any but a second try of the script and the few known to replace nothing. Or the settings
+    turn all hooks off.
     """
 
 
@@ -110,7 +114,7 @@ class _Start(NamedTuple):
     script: str
     """The word that is its script, empty when none certainly is."""
     replaced: bool
-    """Whether another script, after a later ``||``, may run when this one fails."""
+    """Whether a command after a later ``||`` may take the script's place when it fails."""
 
 
 def started_scripts(text: str) -> list[StartedScript]:
@@ -199,16 +203,17 @@ def _scripts(hook: dict[str, object]) -> Iterator[tuple[str, int, bool]]:
 def _starts(commands: list[_Command]) -> list[_Start]:
     """Return what each command starts, read from the end, where the fallbacks stand."""
     starts = []
-    # The scripts with a "||" between them and the command at hand, and those still without one.
+    # What may be a fallback, None if its path is unknown: with a "||" between it and the command at
+    # hand, and still without one.
     fallbacks: set[str | None] = set()
     later: set[str | None] = set()
     for command in reversed(commands):
         words = list(dropwhile(_PREFIX.fullmatch, command.words))
         script = _script_word(words)
-        # However it is spelt, a second try of the same script is no fallback.
+        # A second try of the same script is no fallback, as far as its path shows that it is one.
         path = _path(script, relative=True)
         starts.append(_Start(words, script, not fallbacks <= {path}))
-        if script:
+        if script or (words and words[0] not in _NO_FALLBACK):
             later.add(path)
         # Which part a "||" belongs to is not worked out: in doubt, the script has a fallback.
         if "||" in command.operator:

@@ -165,7 +165,7 @@ def test_a_started_script_is_found(command: str, paths: list[str]) -> None:
         *('files=(x/a.py x/b.py); ruff check "${files[@]}"', "bash <(curl -L x.org/x/a.sh)"),
         *("echo $((x/a.sh))", "echo !(x/a.sh)", "X=`cat x/b.sh y` true"),
         *("echo $(cat) x/a.sh", "echo $(cat)>y x/a.sh", "echo $(cat)&>y x/a.sh"),
-        *("echo a \\\n x/a.sh"),
+        "echo a \\\n x/a.sh",
         "X=${Y:-a x/b.sh c} true",
         # Perhaps the value of a setting, which must not be shown.
         *("API-KEY=se/cret ./x/a.sh", "KEYS=(se/cret)", "KEY= se/cret", "KEY=a se/cret x"),
@@ -229,6 +229,10 @@ def test_a_sourced_script_may_change_the_directory() -> None:
         "jq -r .x | python x/a.sh",
         "mkdir -p logs && bash x/a.sh",
         *("bash x/a.sh || true", "x/a.sh || exit 0", "x/a.sh 2>/dev/null || echo b >&2"),
+        # After the "||" stands nothing that could take the script's place.
+        *("x/a.sh || false", "x/a.sh || { echo b >&2; exit 1; }", "x/a.sh || A=1"),
+        "if x/a.sh || true; then echo b; fi",
+        "while x/a.sh || false; do echo b; done",
         "bash x/a.sh && [ -f x/a.sh ]",
         "set -e; umask 022; export A=b; echo a; printf b; grep c d; true; : ; x/a.sh",
         "X=$(cat) && x/a.sh",
@@ -242,7 +246,8 @@ def test_a_script_after_harmless_commands_is_not_guarded(command: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "command", ["x/a.sh && y/a.sh", "x/a.sh;>log y/a.sh", "x/a.sh\n>&2 y/a.sh"]
+    "command",
+    ["x/a.sh && y/a.sh", "x/a.sh;>log y/a.sh", "x/a.sh\n>&2 y/a.sh", "x/a.sh&&>log y/a.sh"],
 )
 def test_a_started_script_does_not_guard_the_next(command: str) -> None:
     assert [script.guarded for script in started(f"{command}; x/b.sh")] == [False] * 3
@@ -271,7 +276,21 @@ def test_a_started_script_does_not_guard_the_next(command: str) -> None:
         ("x/a.sh || { echo b >&2; x/b.sh; }", [True, False]),
         ("x/a.sh || if [ -f x/b.sh ]; then x/b.sh; fi", [True, True]),
         ("x/a.sh || { cd y && bash $CLAUDE_PROJECT_DIR/x/b.sh; }", [True, True]),
-        # No other script after a later "||". The second try is guarded because the first names it.
+        # A fallback need not be a script that is recognised.
+        ("x/a.sh || bash -l x/b.sh", [True]),
+        ("x/a.sh || bash -c x/b.sh", [True]),
+        ("x/a.sh || bash -c 'x/b.sh --quiet'", [True]),
+        ("x/a.sh || env -i x/b.sh", [True]),
+        ("x/a.sh || nice x/b.sh", [True]),
+        ("x/a.sh || timeout -k 1 5 x/b.sh", [True]),
+        ("x/a.sh || python3 -X utf8 x/p.py", [True]),
+        ("x/a.sh || ./bin/tool", [True]),
+        ("x/a.sh || npm run lint", [True]),
+        ("x/a.sh || true; npm test", [True]),
+        # The same path from another directory is another script.
+        ("$CLAUDE_PROJECT_DIR/x/a.sh || (cd y && x/a.sh)", [True]),
+        ("$CLAUDE_PROJECT_DIR/x/a.sh || { cd y; ./x/a.sh; }", [True]),
+        # No other command after a later "||". The second try is guarded because the first names it.
         ("x/a.sh || x/a.sh", [False, True]),
         ("./x/a.sh || x/a.sh", [False, True]),
         ("x/a.sh || $CLAUDE_PROJECT_DIR/x/a.sh", [False, True]),
@@ -280,9 +299,7 @@ def test_a_started_script_does_not_guard_the_next(command: str) -> None:
         ("true || x/a.sh; x/b.sh", [False, False]),
     ],
 )
-def test_a_script_with_another_as_its_fallback_is_guarded(
-    command: str, guarded: list[bool]
-) -> None:
+def test_a_script_with_a_possible_fallback_is_guarded(command: str, guarded: list[bool]) -> None:
     assert [script.guarded for script in started(command)] == guarded
 
 
@@ -362,6 +379,7 @@ def test_the_message_for_invalid_json_names_the_line() -> None:
     [
         *("a", "a ", "a;", "'", "\\", "$(", "-f x/a.sh;", "x/a.sh;", "A=1 "),
         *("'|", "|", "echo x/a.sh;", "bash -e ", "> x/a.sh ", "A=${", "x/a.sh||"),
+        *("cd y||", "true;x||"),
     ],
 )
 def test_a_hostile_command_is_read_quickly(unit: str) -> None:
