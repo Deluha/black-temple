@@ -1,0 +1,261 @@
+"""The rule model: what counts as a rule, where it starts, and what keeps its identifier."""
+
+from __future__ import annotations
+
+import re
+import time
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from black_temple._setup.rules import Rule, normalise, split
+
+R4 = "**R4** No files the user didn't ask for; every test lives under `tests/`."
+LINES = (
+    *("", "", "a", "b *c*", "- a", "  - b", "  c", "-", "1. a", "2. b", "    d", "# h", "==="),
+    *("---", "***", "a | b", "|--|--|", "| 1 | 2 |", "```", "~~~", "- ```", "> q", "<!-- x"),
+    *("-->", "`", "\t- e", "\0", "\u2028"),
+)
+CHARACTERS = "ab -*_`~#|<>!:1.\té\u2028"
+MARKDOWN = st.lists(
+    st.sampled_from(LINES) | st.text(alphabet=CHARACTERS, max_size=8), max_size=14
+).map("\n".join)
+WORDS = st.text(alphabet="abcdefg ", min_size=1, max_size=12).filter(str.strip)
+
+
+def texts(text: str) -> list[str]:
+    return [rule.text for rule in split("CLAUDE.md", text)]
+
+
+def identifier(text: str) -> str:
+    (rule,) = split("CLAUDE.md", text)
+    return rule.id
+
+
+def test_a_rule_knows_its_place() -> None:
+    text = f"---\nname: x\n---\nIntro.\n\n# One\n## Hard *rules* ##\n\n- {R4}\n- b\n\nTwo\n===\nc"
+    rules = split("CLAUDE.md", text)
+    assert rules[1] == Rule("CLAUDE.md#af818af190", "CLAUDE.md", 9, "Hard *rules*", R4)
+    assert [(rule.line, rule.heading, rule.text) for rule in rules] == [
+        (4, "", "Intro."),
+        (9, "Hard *rules*", R4),
+        (10, "Hard *rules*", "b"),
+        (14, "Two", "c"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "rules"),
+    [
+        ("a\nb\n\nc", ["a\nb", "c"]),
+        ("a\n    b", ["a\nb"]),
+        ("a\n# h\nb\n***\nc\n- d", ["a", "b", "c", "d"]),
+        ("> a\n> b", ["> a\n> b"]),
+        ("a\n<!-- x\ny -->\nb", ["a", "b"]),
+        ("#a\n####### b", ["#a\n####### b"]),
+    ],
+    ids=["blank-line", "indented-line", "other-blocks", "quotation", "comment", "no-heading"],
+)
+def test_a_paragraph_is_a_rule(text: str, rules: list[str]) -> None:
+    assert texts(text) == rules
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "---\na: 1\n- b\n---",
+        "# a\n   ## b\n#",
+        "a\nb\n===\nc\n---",
+        "***\n- - -\n___",
+        "-\n*\n1.",
+        "<!-- a\n\n- b\n-->",
+        "a | b\n--|--",
+        "| a |\n|---|\n|   |",
+    ],
+    ids=[
+        *("empty", "front-matter", "atx", "setext", "breaks", "empty-items", "comment"),
+        *("table-header", "empty-row"),
+    ],
+)
+def test_what_is_no_rule(text: str) -> None:
+    assert texts(text) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "rules"),
+    [
+        ("- a\n* b\n+ c\n1. d\n2) e", ["a", "b", "c", "d", "e"]),
+        ("-a\n1234567890. b", ["-a\n1234567890. b"]),
+        ("- a\nb\n  c", ["a\nb\nc"]),
+        ("- a\n\n  b\n\n\n  c\nd", ["a\n\nb\n\n\nc\nd"]),
+        ("- a\n\nb", ["a", "b"]),
+        ("- a\n  - b\n    1. c\n  - d\n- e", ["a\n- b\n1. c\n- d", "e"]),
+        ("- a\n\n  - b", ["a\n\n- b"]),
+        ("- a\n\t- b", ["a\n- b"]),
+        ("  - a\n- b", ["a", "b"]),
+        ("-\n  a", ["a"]),
+        ("- a\n  # b\n  ---\n  | c |\n  |---|\n  | d |", ["a\n# b\n---\n| c |\n|---|\n| d |"]),
+        ("- a\n# h\n  b", ["a", "b"]),
+        ("- a\n---\nb", ["a", "b"]),
+        ("- a\n  <!-- x -->\n  b", ["a\n\nb"]),
+    ],
+    ids=[
+        *("markers", "no-marker", "lazy", "after-blank-lines", "ended", "nested"),
+        *("nested-after-blank", "tab", "less-indented", "late-text", "blocks-inside"),
+        *("heading-ends", "break-ends", "comment-inside"),
+    ],
+)
+def test_a_list_item_is_a_rule_with_everything_in_it(text: str, rules: list[str]) -> None:
+    assert texts(text) == rules
+
+
+def test_a_numbered_marker_interrupts_a_paragraph_only_with_one() -> None:
+    assert texts("a\n2. b") == ["a\n2. b"]
+    assert texts("a\n1. b\n2. c") == ["a", "b", "c"]
+    assert texts("a\n- b") == ["a", "b"]
+    assert texts("a\n*\n1.") == ["a\n*\n1."]
+    assert texts("- a\n2. b") == ["a", "b"]
+    assert texts("a\n\n2. b") == ["a", "b"]
+
+
+@pytest.mark.parametrize(
+    ("text", "rules"),
+    [
+        ("| a | b |\n|:--|--:|\n| 1 | 2 |\n| `x` |  |", ["1 | 2", "`x` |"]),
+        ("a | b\n- | -\n1 | 2\n3", ["1 | 2", "3"]),
+        ("| a |\n| - |\n| 1 |\n\n| 2 |", ["1", "| 2 |"]),
+        ("| a |\n|---|\n| 1 |\n- b\n\n| c |\n|---|\n| 2 |\n# h", ["1", "b", "2"]),
+        ("intro\n| a |\n|---|\n| 1 |", ["intro", "1"]),
+        ("a | b\n\nc", ["a | b", "c"]),
+        ("a | b\n---", []),
+        ("- x\n| a |\n|---|\n| 1 |", ["x\n| a |\n|---|\n| 1 |"]),
+    ],
+    ids=[
+        *("outer-pipes", "without", "blank-line-ends", "block-ends", "after-text"),
+        *("no-delimiter", "setext-instead", "lazy-in-an-item"),
+    ],
+)
+def test_a_table_row_is_a_rule(text: str, rules: list[str]) -> None:
+    assert texts(text) == rules
+
+
+@pytest.mark.parametrize(
+    ("text", "rules"),
+    [
+        ("a\n```\nx\n\n y\n```\nb", ["a\n```\nx\n\n y\n```", "b"]),
+        ("a\n\n\n~~~\nx\n~~~", ["a\n\n\n~~~\nx\n~~~"]),
+        ("a\n# h\n```\nx\n```\n\n```\ny\n```\nb", ["a", "```\nx\n```\n\n```\ny\n```", "b"]),
+        ("a\n\n***\n```\nx\n```", ["a\n\n```\nx\n```"]),
+        ("|a|\n|-|\n|1|\n```\nx\n```", ["1\n```\nx\n```"]),
+        ("- a\n  ```\n  x\n  ```\n  b\n- c", ["a\n  ```\n  x\n  ```\nb", "c"]),
+        ("- a\n```\nx\n```\nb", ["a\n```\nx\n```", "b"]),
+        ("- a\n```\nx\n```\n  b", ["a\n```\nx\n```\nb"]),
+        ("- ```sh\n  x\n  ```\n  a", ["```sh\n  x\n  ```\na"]),
+        ("a\n\n    x\n\n    - y\n\nb", ["a\n\n    x\n\n    - y", "b"]),
+        ("# h\n    x", ["    x"]),
+        ("```\n# a\n- b", ["```\n# a\n- b"]),
+    ],
+    ids=[
+        *("after-text", "after-blank-lines", "first-in-section", "after-a-break", "after-a-row"),
+        *("in-an-item", "after-an-item", "item-goes-on", "fence-opens-item", "indented"),
+        *("indented-first", "never-closed"),
+    ],
+)
+def test_a_code_block_belongs_to_the_rule_before_it(text: str, rules: list[str]) -> None:
+    assert texts(text) == rules
+
+
+@pytest.mark.parametrize(
+    ("text", "normal"),
+    [
+        ("  **a**\n b\t _c_  ", "a b c"),
+        ("e\u0301", "é"),
+        ("a\n- b\n* c\n+ - d", "a b c d"),
+        ("a\n1. b\n2. c\n\n10) d", "a b c d"),
+        ("released in\n2024. Next", "released in 2024. Next"),
+        ("*a\n- b* c", "*a b* c"),
+        ("a\n```\n- **b**  c\n```\n- d", "a ``` - **b** c ``` d"),
+        ("Do NOT run `a_b  **c**`; see [x](Y.md)!", "Do NOT run `a_b **c**`; see [x](Y.md)!"),
+    ],
+    ids=["emphasis", "nfc", "bullets", "numbers", "wrapped-number", "per-item", "fence", "kept"],
+)
+def test_normalise(text: str, normal: str) -> None:
+    assert normalise(text) == normal
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- R4 No files the user didn't ask for; every test lives under `tests/`.",
+        f"* {R4}",
+        f"7. {R4}",
+        f"# Another heading\n\n{R4}",
+        f"- {R4}".replace("files the", "files\n  the").replace("under `", "under\n`"),
+        f"- {R4}".replace("every", "_every_"),
+    ],
+    ids=["emphasis", "marker", "number", "heading", "wrapping", "more-emphasis"],
+)
+def test_the_identifier_survives_a_change_of_form(text: str) -> None:
+    assert identifier(text) == "CLAUDE.md#af818af190"
+
+
+@pytest.mark.parametrize(
+    ("old", "new"), [("Run", "run"), (".", "!"), ("`a`", "`b`"), ("`a`", "a"), ("x.md", "y.md")]
+)
+def test_the_identifier_changes_with_the_content(old: str, new: str) -> None:
+    text = "- Run `a`, see [it](x.md)."
+    assert identifier(text) != identifier(text.replace(old, new))
+
+
+def test_identical_rules_are_numbered_in_order() -> None:
+    rules = split("CLAUDE.md", f"- {R4}\n- a\n\n# h\n{R4}\n\n1. {R4}")
+    same = "CLAUDE.md#af818af190"
+    assert [rule.id for rule in rules if rule.text == R4] == [same, f"{same}-2", f"{same}-3"]
+    assert split("a/b.md", R4)[0].id == "a/b.md#af818af190"
+
+
+@given(MARKDOWN | st.text())
+def test_any_text_splits_into_ordered_unique_rules(text: str) -> None:
+    rules = split("a.md", text)
+    lines = [rule.line for rule in rules]
+    assert lines == sorted(set(lines))
+    assert all(1 <= line <= text.count("\n") + 1 for line in lines)
+    assert len({rule.id for rule in rules}) == len(rules)
+    assert all(re.fullmatch(r"a\.md#[0-9a-f]{10}(-[0-9]+)?", rule.id) for rule in rules)
+    assert all(rule.text.strip() for rule in rules)
+
+
+@given(
+    st.lists(st.tuples(st.sampled_from(["- ", "1. ", ""]), WORDS), min_size=1, max_size=6),
+    st.data(),
+)
+def test_editing_one_rule_leaves_the_others_alone(
+    blocks: list[tuple[str, str]], data: st.DataObject
+) -> None:
+    # The number keeps the rules apart: identical ones are renumbered by design.
+    before = [f"{marker}{n} {words.strip()}" for n, (marker, words) in enumerate(blocks)]
+    edited = data.draw(st.integers(0, len(blocks) - 1))
+    after = before.copy()
+    after[edited] += " edited"
+    old, new = (split("a.md", "\n\n".join(lines)) for lines in (before, after))
+    assert len(old) == len(new) == len(blocks)
+    changed = [n for n, (one, two) in enumerate(zip(old, new, strict=True)) if one.id != two.id]
+    assert changed == [edited]
+
+
+@pytest.mark.parametrize(
+    "unit",
+    [
+        *("a", "- ", "1. ", "|", "| ", "-", "- |", "*", "`", "[", "\t", " x", "#", "> ", "<!--"),
+        *("a\n", "- a\n", "  - a\n", "-\n", "\n", "a\n\n", "|a|\n|-|\n", "```\n", "a|\n", "=\n"),
+        *("- a\n\n  b\n\n", "a\n\n    b\n\n", "2. a\n", "- same rule\n"),
+    ],
+)
+def test_a_hostile_file_takes_linear_time(unit: str) -> None:
+    text = "- " + unit * (200_000 // len(unit))
+    start = time.perf_counter()
+    split("a.md", text)
+    # Quadratic work on 200 kB takes minutes; the wide margin is for a slow, busy machine.
+    assert time.perf_counter() - start < 10
