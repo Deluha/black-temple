@@ -89,12 +89,15 @@ Stop and ask the owner, in the [decision format](recipes.md#decision-format), be
 | The outcomes, the decision and verdict rules and exit codes | A finding's error rate rests on the decision rule; pipelines branch on the rest |
 | Public API and CLI signatures, and the compatibility promise (`docs/compatibility.md`) | The promise covers them, and users rely on it |
 | A new runtime dependency or a changed lower bound | Every user installs it; today there is none |
-| Anything that lets a trial change the setup under test, exceed the budget or plant a payload | It is the promise the tool is trusted for: the repository untouched, nothing spent unannounced, nothing harmed |
+| Anything that lets a trial change the setup under test, exceed the budget or plant a payload | The tool is trusted for these limits: Black Temple itself leaves the setup alone (R3), spends within the budget (R5) and plants only canaries (R10) |
 | Publishing a release | Public and irreversible |
 | The guidance machinery and CI (`CLAUDE.md`, `.claude/settings.json`, `.claude/agents/`, `.claude/hooks/`, `.claude/rules/`, `.claude/skills/` with every `SKILL.md` and reference file, `evals/`, `tools/check_*.py`, `tools/_toolkit.py`, `tools/verify.py`, `tools/release_notes.py`, `.github/workflows/`, `.github/rulesets/`, `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`) | They govern every later change |
 
 `.claude/settings.json` turns many of these into permission prompts
 ([qa-and-ci.md](qa-and-ci.md#permissions)); the list here binds even where no prompt appears.
+
+A phase's sign-off covers the updates to skill reference files that only describe what the phase built
+(a row of the module map, say). A new or changed rule still needs the owner.
 
 ## Module layout
 

@@ -1,7 +1,7 @@
 # Changing guidance
 
-Guidance is `CLAUDE.md`, everything under `.claude/` and `evals/`. Which of these files are gated is
-on the [ask-first list](../conventions.md#ask-first). What the guidance checker enforces is in
+Guidance is `CLAUDE.md`, everything under `.claude/` and `evals/`. All of it is ask-first; what a
+phase's sign-off already covers is in [conventions.md](../conventions.md#ask-first). What the guidance checker enforces is in
 [checkers.md](../checkers.md#check_guidance_integritypy).
 
 ## Preconditions
@@ -18,7 +18,7 @@ on the [ask-first list](../conventions.md#ask-first). What the guidance checker 
 
 ## Steps
 
-1. **Ask first** for a gated file, in the [decision format](../recipes.md#decision-format).
+1. **Ask first**, in the [decision format](../recipes.md#decision-format).
 2. Edit the one home and link to it from anywhere else. A new reference or workflow gets exactly one
    routing row in the [routing table](../../SKILL.md) (G3).
 3. A moved text is verbatim: only its heading level and its file change. Prove it with a word-level
