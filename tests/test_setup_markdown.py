@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import time
-from typing import TYPE_CHECKING
+import unicodedata
+from typing import TYPE_CHECKING, Literal
 
 import pytest
 from hypothesis import given
@@ -204,7 +205,7 @@ def test_imports(text: str, imports: list[tuple[int, str]]) -> None:
         ("# Übersicht 概要 हिन्दी", {"ubersicht概要हनद", "ubersicht"}),
         ("# Café\n# Café", {"cafe", "cafe1"}),
         ("# 概要", {"概要"}),
-        ("```\n# a\n```\n<!-- # b -->\n---\n#c", set()),
+        ("```\n# a\n```\n<!-- # b -->\n---\n#c", {"c"}),
     ],
 )
 def test_anchors(text: str, anchors: set[str]) -> None:
@@ -284,6 +285,27 @@ def known(text: str) -> set[str]:
         ("# हिन्दी", "हिन्दी"),
         ("# हिन्दी", "हनद"),
         ("## CO\u2082 budget", "co2-budget"),
+        ("## 1. Setup", "setup"),
+        ("## 1. Setup", "1-setup"),
+        ("## 1.2 Install it", "install-it"),
+        ("## 2024 roadmap", "roadmap"),
+        ("## 1. Setup\n## 2. Setup", "setup-1"),
+        ("## 1. Setup\n## 2. Setup", "2-setup"),
+        ("## \u0661\u0662 \u0639\u0631\u0628\u064a", "\u0639\u0631\u0628\u064a"),
+        ("##Setup", "setup"),
+        ("a\n##Setup#", "setup"),
+        ("####### Seven", "seven"),
+        ("#!/bin/sh", "binsh"),
+        ("## \u039f\u0394\u039f\u03a3", "\u03bf\u03b4\u03bf\u03c2"),
+        ("## \u039f\u0394\u039f\u03a3", "\u03bf\u03b4\u03bf\u03c3"),
+        ("## \u0141\u00f3d\u017a", "lodz"),
+        ("## \u0141\u00f3d\u017a", "odz"),
+        ("## \u0141\u00f3d\u017a", "\u0142\u00f3d\u017a"),
+        ("## Stra\u00dfe", "strasze"),
+        ("## Stra\u00dfe", "stra\u00dfe"),
+        ("## \u00c6r\u00f8 \u0152uvre", "aero-oeuvre"),
+        ("## \u0110ak \u0126al I\u015f\u0131k \u0166\u01e5", "dak-hal-isik-tg"),
+        ("# Step_1\n# Step\n# Step", "step_2"),
     ],
 )
 def test_an_anchor_that_some_host_gives_is_known(text: str, anchor: str) -> None:
@@ -314,6 +336,9 @@ def test_an_anchor_that_some_host_gives_is_known(text: str, anchor: str) -> None
         *("[Edit](a.md) <b>x</b>", "[a [b]](c) <b>x</b>", "<b>A</b> &amp; b"),
         *("[Edit](a.md) <!-- x -->", "<b>A</b> <!-- x -->", "A &amp; b <!-- x -->"),
         *("$a$ and b", "$`a`$ and b", ":bug: Fix", ":+1: Fix", ":a_b-1: Fix"),
+        *("See <host:port>", "Run <image:tag>", "Use <std::vector>", "Mail <mailto:a@b.org>"),
+        "See <https://x.org/`a`>",
+        *("Title^[a note]", "Title^[a](b)", '[a](b "`c`") d', "<a b={c}>d</a>"),
     ],
 )
 def test_a_heading_that_hosts_read_differently_is_doubtful(title: str) -> None:
@@ -330,10 +355,56 @@ def test_a_heading_that_hosts_read_differently_is_doubtful(title: str) -> None:
         "# Clear\n\n## Use {name}\n\n## Clear",
         "---\n\n# Use {name}\n\n---\n\n# Clear",
         "---\nname: a\n---\n# Use {name}",
+        "---\nhttps://x.org\n# Use <skill_name>\n---\n# Clear",
+        "##Use {name}",
+        "#Use {name}",
+        "#1. Use {name}",
+        "# Step_1\n# Step_1",
+        "# **Step_1** \u2705\n# **Step_1** \u2705",
+        "# Step_1 概要\n# Step_1 概要",
+        "# Step\n# Step\n# Step_1",
     ],
 )
 def test_one_doubtful_heading_leaves_the_file_unjudged(text: str) -> None:
     assert markdown.anchors(text) is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        *("```{include} a.md", "``` {include} a.md", ":::{include} a.md", "~~~{INCLUDE} a.md"),
+        *("```{eval-rst}", "```{automodule} pkg", ".. include:: a.md", ".. autoclass:: pkg.Class"),
+        *('--8<-- "a.md"', "--8<--", '-8<- "a.md"', "{!a.md!}", "{! docs/a.md !lines=1-3 5}"),
+        *("::: pkg.mod", ":::pkg.mod.Class  ", "## ::: pkg.mod"),
+        *("{% include a.md %}", '{%- include "a.md" %}', '{%include-markdown "a.md"%}'),
+        *('{{< include "a.md" >}}', '{{% include "a.md" %}}', '{{< readfile file="a.md" >}}'),
+        *('{{ include("a.md") }}', "{{include_file('a.md')}}"),
+        *("::include{file=a.md}", "[!INCLUDE [a](a.md)]", "[!include[a](a.md)]"),
+        *("<!--@include: ./a.md-->", "<!-- @include: ./a.md -->"),
+        *("import A from './_a.md'", 'import A from "./_a.mdx";'),
+        "```\n{% include a.md %}\n```",
+    ],
+)
+def test_a_file_that_shows_another_one_is_unjudged(line: str) -> None:
+    assert markdown.anchors(f"# Setup\n\n{line}\n\ntext") is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        *("::: tip", ":::note", "::: warning Title", "::: tip See a.b", ":::note[a.b]", ":::"),
+        *(":::{note}", "```{note}", "```{.python}", "::: 1.2", "::: Node.js tips"),
+        *("Files include: a.md", "Use {include} or include::", "[!NOTE]", "[include](a.md)"),
+        *("{% if a %}", '{{ include "a" . }}', "{{ included }}", "{!a && !b}", "{!a}{!b}"),
+        *("<!-- include a.md -->", "important: 'a.md'", "import a from './a.js'", "8< --"),
+        *("::: pkg.\nmod", "```\n{include}\n```", "{%\ninclude a.md %}", "#[a](b) {c}"),
+        *("#92](https://x.org) {a}", "#{name}", "#![allow(a)] <b_c>", "#!/bin/{sh}"),
+    ],
+)
+def test_a_line_that_only_looks_special_leaves_the_file_judged(line: str) -> None:
+    found = known(f"# Setup\n\n{line}\n\ntext")
+    assert "setup" in found
+    assert "gone" not in found
 
 
 @pytest.mark.parametrize(
@@ -356,11 +427,40 @@ def test_one_doubtful_heading_leaves_the_file_unjudged(text: str) -> None:
         ("## 1 < 2 > 0", "1--2--0"),
         ("Use {name}\n\n# Clear", "clear"),
         ("---\nname: a\ndescription: Use <skill_name>\n---\n# Clear", "clear"),
+        ("---\nallowed-tools: a\n# Use <skill_name>\n---\n# Clear", "clear"),
+        ("---\n\nname: a\n# Use <skill_name>\n---\n# Clear", "clear"),
+        ("## See <HTTP://x.org> or <ftp://x.org>", "see-httpxorg-or-ftpxorg"),
+        ("## Ask <a@b.org>", "ask-aborg"),
+        ("Title {#my-id}  \n===", "title"),
+        ("<h2>A &amp; b {#my-id} </h2>", "a--b"),
+        ("## 1. Setup", "setup"),
+        ("##Setup", "setup"),
+        ("## \u0141\u00f3d\u017a", "lodz"),
+        ("## \u039f\u0394\u039f\u03a3", "\u03bf\u03b4\u03bf\u03c3"),
+        ("# Step 1\n# Step 1", "step-1_1"),
     ],
 )
 def test_a_clear_heading_has_only_its_own_anchors(text: str, anchor: str) -> None:
     assert markdown.anchor_key(anchor) in known(text)
     assert markdown.anchor_key(f"{anchor}-gone") not in known(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "anchor"),
+    [
+        ("```{figure} a.png\n:name: my-fig\n```", "my-fig"),
+        ("```{math}\n:label: euler\n```", "euler"),
+        ("```{math}\n:label: euler\n```", "equation-euler"),
+        ("```{figure} a.png\n---\nname: my-fig\n---\n```", "my-fig"),
+        ("```{math}\n---\nlabel: 'euler'  # why\n---\n```", "equation-euler"),
+        ("> :::{note}\n> :name: my-note\n> :::", "my-note"),
+        ("- ```{note}\n  :name: my-note\n  ```", "my-note"),
+    ],
+)
+def test_the_name_of_a_directive_is_an_anchor(text: str, anchor: str) -> None:
+    found = known(f"# Setup\n\n{text}")
+    assert markdown.anchor_key(anchor) in found
+    assert markdown.anchor_key(f"{anchor}-gone") not in found
 
 
 def test_repeated_headings_are_numbered_for_every_host() -> None:
@@ -386,10 +486,33 @@ def test_an_anchor_with_other_letters_or_digits_is_unknown(anchor: str) -> None:
         ("## Use `{.name}`", "use"),
         ("# Café rules", "caf-rules"),
         ("# Café", "cafe-1"),
+        ("## 1. Setup", "setup-1"),
+        ("## 1. Setup", "2-setup"),
+        ("## 1. Setup\n## 2. Setup", "setup-2"),
+        ("## Phase 2 setup", "setup"),
+        ("## 2024", "2025"),
+        ("##Setup", "setup-1"),
+        ("## Stra\u00dfe", "strasse"),
+        ("# Step 1\n# Step 1", "step-2"),
+        ("# Step_1", "step_2"),
     ],
 )
 def test_the_spellings_of_a_heading_hide_no_dead_anchor(text: str, anchor: str) -> None:
     assert markdown.anchor_key(anchor) not in known(text)
+
+
+def test_only_single_characters_are_normalised(monkeypatch: pytest.MonkeyPatch) -> None:
+    normalize = unicodedata.normalize
+    lengths = set()
+
+    def watched(form: Literal["NFD", "NFKD"], text: str) -> str:
+        lengths.add(len(text))
+        return normalize(form, text)
+
+    # A long run takes quadratic time in some Python releases only, so the timing tests may miss it.
+    monkeypatch.setattr("unicodedata.normalize", watched)
+    assert known("# Cafe\u0301\u0316 rules") == {"caferules"}
+    assert lengths == {1}
 
 
 @pytest.mark.parametrize(
@@ -467,6 +590,22 @@ def test_a_target_becomes_a_path_inside_the_root(
         *("> > > a\n\n", "> ```\n\n", "<!--\n", "\\<!--"),
         *("[[a]", "[a[b]", "[[a]](", "[a][", "<a_", "{.", "{:", "{a=", "\u0301", "\u0301\u0316"),
         *('[a](b "', "[a](b(c)", "[a](b ", "{#a} ", "$", ":a", "[a] ", '<a "', "<a '\"", "\\["),
+        *(
+            "_1",
+            "_1 ",
+            "1",
+            "^[",
+            "::: a",
+            ":::a.",
+            ".a",
+            "{!",
+            "{!a",
+            "{%",
+            "{% ",
+            "{{<",
+            "{{ include",
+        ),
+        *("```{auto", ".. auto", "[!include", "<!-- @", "import '", "\nimport ", "\n#[", "\n##a_1"),
     ],
 )
 def test_a_hostile_line_takes_linear_time(read: Callable[[str], object], unit: str) -> None:
@@ -474,6 +613,22 @@ def test_a_hostile_line_takes_linear_time(read: Callable[[str], object], unit: s
     start = time.perf_counter()
     read(text)
     # Quadratic work on 200 kB takes minutes; the wide margin is for a slow, busy machine.
+    assert time.perf_counter() - start < 10
+
+
+@pytest.mark.parametrize("unit", ["_", "1", "_1", "_1 "])
+def test_a_long_heading_that_comes_twice_takes_linear_time(unit: str) -> None:
+    title = f"# _1{unit * 60_000}a\n"
+    start = time.perf_counter()
+    markdown.anchors(title * 2)
+    assert time.perf_counter() - start < 10
+
+
+@pytest.mark.parametrize("unit", [" ", "> ", "a ", " #", ":name: "])
+def test_a_long_option_takes_linear_time(unit: str) -> None:
+    line = unit * 60_000
+    start = time.perf_counter()
+    markdown.anchors(f"{line}\n:name: {line}")
     assert time.perf_counter() - start < 10
 
 

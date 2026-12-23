@@ -56,14 +56,20 @@ _ESCAPED = re.compile(rf"\\([!-/:-@\[-`{{-~])|{_ENTITY.pattern}")
 _IMPORT = re.compile(r"(?<!\S)@((?:\\ |[^\s@])+)")
 _YAML_KEY = re.compile(r"\s*[\w-]+:\s")
 _ATX = re.compile(r"#{1,6}(?:[ \t]+(.*))?")
+# Starts prose, not a title: "#92](address)" of a wrapped line, "#[test]", "#{name}", "#!/bin/sh".
+_ACCIDENTAL = re.compile(r"#(?:[\[{!]|[0-9]+\b(?!\.))")
 _HTML_HEADING = re.compile(r"<h[1-6][^<>]*>([^<]*(?:<(?!/?h[1-6])[^<]*)*)</h[1-6]>", re.IGNORECASE)
 _HTML_ID = re.compile(r"\b(?:id|name)\s*=\s*[\"']?([^\"'\s<>]+)", re.IGNORECASE)
 _ATTRIBUTES = re.compile(r"\{[^#{}]*#([^\s{}]+)(?:\s[^{}]*)?\}")  # {#my-id}, {: .class #my-id }
 # At the end of a heading and without markup, so a host that shows it shows it as written.
 _TRAILING_ID = re.compile(r"\{[^#{}<&\[\0]*#[^\s{}<&\[\0][^{}<&\[\0]*\}\s*\Z")
 _MYST_TARGET = re.compile(r"^[ \t>]*\(([^()\n]+)\)=[ \t]*$", re.MULTILINE)
+# An option of a MyST directive, ":name: my-id" or in YAML. The same line in front matter or in an
+# example matches too: that only accepts one anchor more.
+_MYST_OPTION = re.compile(r"^[ \t>]*:?(?:name|label):[ \t]*(.+?)(?:[ \t]#.*)?$", re.MULTILINE)
 _COMMENT = re.compile(r"<!--(?:(?!-->|<!--).)*-->", re.DOTALL)
-_AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\0]*|[^\s<>@\0]+@[^\s<>\0]+)>")
+# Python-Markdown takes <host:port>, <std::vector> and <mailto:a@b.org> for tags or alters them.
+_AUTOLINK = re.compile(r"<((?:https?|ftp)://[^\s<>\0]*|[^\s<>@:\0]+@[^\s<>@:\0]+)>", re.IGNORECASE)
 # Without markup in an attribute: a host that shows the tag as text reads that too.
 _TAG = re.compile(
     r"""</?[A-Za-z][A-Za-z0-9-]*
@@ -72,12 +78,40 @@ _TAG = re.compile(
 )
 # Only the plain form, [text](address "title"), and not behind a "]", where it may be a reference.
 _LINK = re.compile(
-    r'(?<![!\]])\[(?!\^)([^\[\]]*)\]\((?:[^\s()<>\0]|\([^\s()<>\0]*\))*(?:\s+"[^"\0]*")?\)'
+    r'(?<![!\]^])\[(?!\^)([^\[\]]*)\]\((?:[^\s()<>\0]|\([^\s()<>\0]*\))*(?:\s+"[^"\0]*")?\)'
 )
 _ESCAPED_MARKUP = re.compile(r"\\[\[\]()<>!&`\\]")
 # In this order: attributes and templates, images, footnotes, other links, references, nested
 # brackets, what is no plain tag (<skill_name>), mathematics, emoji codes.
-_DOUBTFUL = re.compile(r"[{}]|!\[|\[\^|\]\(|\]\s?\[|\[[^\[\]]*\[|<[A-Za-z/!?%]|\$[^$]*\$|:[\w+-]+:")
+_DOUBTFUL = re.compile(
+    r"[{}]|!\[|\[\^|\^\[|\]\(|\]\s?\[|\[[^\[\]]*\[|<[A-Za-z/!?%]|\$[^$]*\$|:[\w+-]+:"
+)
+# What puts the headings of another file, or of a Python module, into the page. A name without a dot
+# behind ":::" is left out: "::: tip" opens a box in VitePress and Docusaurus.
+_INCLUDE = re.compile(
+    r"""[`~:]{3}[ ]?\{(?:include|eval-rst|auto\w++)\}  # MyST
+    | \.\.[ ](?:include|auto\w++)::  # reStructuredText in MyST
+    | -8<-  # MkDocs snippets
+    | \{![^!{}\n]++!(?:lines=[0-9 -]*+)?\}  # markdown-include
+    | :::[ ]?[^\W\d]\w*+(?:\.\w++)++[ \t]*+$  # mkdocstrings
+    | \{%[+-]?[ \t]*+include  # Jekyll, MkDocs macros and include-markdown
+    | \{\{[<%][ \t]*+(?:include|readfile)\b  # Hugo
+    | \{\{-?[ \t]*+include\w*+\(  # MkDocs macros
+    | ::include\{  # GitLab
+    | \[!include\b  # Microsoft Learn
+    | <!--[ \t]*+@include:  # VitePress
+    | ^import\b[^"'\n]*+["'][^"'\n]*+(?:(?<=\.md)|(?<=\.mdx))["']  # Docusaurus""",
+    re.VERBOSE | re.IGNORECASE | re.MULTILINE,
+)
+# Python-Markdown counts such an id up: the second "Step_1" is step_2.
+_COUNTED = re.compile(r"_[0-9]+\W*\Z", re.ASCII)
+_LEADING_DIGITS = re.compile(r"\A\d+")
+# How docutils writes the letters of living European languages that have no accent to drop.
+_DOCUTILS_LETTERS = str.maketrans("øđħıłŧǥ", "odhiltg") | {
+    ord("ß"): "sz",
+    ord("æ"): "ae",
+    ord("œ"): "oe",
+}
 _EMPHASIS = re.compile(r"\\.|\*+|_+", re.DOTALL)
 
 
@@ -160,9 +194,12 @@ def imports(text: str) -> list[tuple[int, str]]:
 def anchors(text: str) -> set[str] | None:
     """Return the :func:`anchor_key` of every anchor a link can name: headings and explicit ids.
 
-    None when hosts may read a heading in more ways than are compared, because nothing then proves
-    that an anchor is missing. For the same reason a line counts as a heading in doubt.
+    None when hosts may read a heading in more ways than are compared, or the page shows another
+    file too, because nothing then proves that an anchor is missing. For the same reason a line
+    counts as a heading in doubt.
     """
+    if _INCLUDE.search(text):
+        return None
     lines = text.split("\n")
     end = _front_matter_end(lines)
     # What was read as front matter may be text below a thematic break.
@@ -180,6 +217,8 @@ def anchors(text: str) -> set[str] | None:
         if keys is None and not may_be_doubtful:
             return None
         for base in keys or ():
+            if base in found and _COUNTED.search(title):
+                return None
             key = base
             while key in found or not key:  # a heading without a letter gets only a number
                 repeats[base] = repeats.get(base, 0) + 1
@@ -189,6 +228,9 @@ def anchors(text: str) -> set[str] | None:
         source = masked(part, code_spans=True, html=True)
         for explicit in (_HTML_ID, _ATTRIBUTES, _MYST_TARGET):
             found |= {anchor_key(match[1]) for match in explicit.finditer(source)}
+    # In the raw text, because the body of a directive is a block of code.
+    options = {anchor_key(match[1]) for match in _MYST_OPTION.finditer(text)}
+    found |= options | {f"equation{key}" for key in options}  # Sphinx writes a formula's so
     return found - {""}
 
 
@@ -198,7 +240,8 @@ def anchor_key(name: str) -> str:
     Hosts write the anchor of one heading differently in punctuation, spaces, emoji, accents and
     vowel marks, so only what they agree on can prove that an anchor is missing.
     """
-    letters = _decomposed(name.lower(), "NFD")
+    # Python writes a sigma at the end of a word in its final form, GitHub and Pandoc do not.
+    letters = _decomposed(name.lower().replace("\u03c2", "\u03c3"), "NFD")
     return "".join(char for char in letters if char.isalpha() or char.isdecimal())
 
 
@@ -526,6 +569,11 @@ def _headings(text: str) -> Iterator[str]:
             continue
         if (title := heading(line.content)) is not None:
             yield title
+        elif line.content.startswith("#"):
+            title = line.content.lstrip("#")  # a heading for Python-Markdown, which needs no space
+            # An accidental one is left out when in doubt: nobody links to its anchor.
+            if not _ACCIDENTAL.match(line.content) or _heading_keys(title) is not None:
+                yield title
         if paragraph and SETEXT.fullmatch(line.content):
             yield "\n".join(paragraph)
             paragraph = []
@@ -548,11 +596,16 @@ def _heading_keys(title: str) -> Iterable[str] | None:
     # Some hosts take the id block for text, some all markup.
     names = (shown, shown + outside[len(bare) :], bare, outside)
     readings = [_put_back(name, spans) for name in names]
-    # Python-Markdown drops what is not ASCII; of a title in another script nothing is left.
+    lowered = [reading.lower() for reading in readings]
+    # Python-Markdown and docutils drop what is not ASCII; of a title in another script nothing is
+    # left. Docutils first replaces some letters.
     in_ascii = [
-        _decomposed(reading, "NFKD").encode("ascii", "ignore").decode() for reading in readings
+        _decomposed(name, "NFKD").encode("ascii", "ignore").decode()
+        for name in (*lowered, *(name.translate(_DOCUTILS_LETTERS) for name in lowered))
     ]
-    return dict.fromkeys([*map(anchor_key, readings), *filter(None, map(anchor_key, in_ascii))])
+    keys = [*map(anchor_key, readings), *filter(None, map(anchor_key, in_ascii))]
+    # Pandoc and docutils start an anchor at the first letter.
+    return dict.fromkeys([*keys, *filter(None, (_LEADING_DIGITS.sub("", key) for key in keys))])
 
 
 def _as_shown(text: str) -> str | None:
@@ -571,8 +624,8 @@ def _as_shown(text: str) -> str | None:
 
 def _decomposed(text: str, form: Literal["NFD", "NFKD"]) -> str:
     """Return ``text`` with every character taken apart into its letter and its marks."""
-    # One by one: normalising a long run of alternating marks at once takes quadratic time in
-    # Python 3.11.9, 3.13.x and 3.14.2.
+    # One by one: normalising a long run of alternating marks at once takes quadratic time in some
+    # Python releases, such as 3.11.9.
     return "".join(unicodedata.normalize(form, char) for char in text)
 
 

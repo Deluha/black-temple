@@ -125,11 +125,13 @@ ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
 - A link is not checked when its target starts with `/` or `~`, leads out of the repository, or holds a
   sign of a placeholder or pattern: `<`, `{`, `$` or `*`.
 - An anchor is checked only in a Markdown file, and only by its letters and digits, without accents,
-  because code hosts differ on the rest: `#set-up` finds the heading "Setup". Anchors that hosts add are
-  accepted: `#top`, `#readme`, `#L10`, `#_1`, `#anchor-2024`.
-- A file is not checked for anchors when one of its headings holds markup that hosts read differently, such
-  as an image, a reference link, a footnote, braces other than a `{#id}` at the end, a placeholder like
-  `<skill_name>`, an emoji code, a formula, an escaped bracket, or a tag beside a link.
+  because code hosts differ on the rest: `#set-up` finds the heading "Setup". A numbered heading may be
+  named without its number. Anchors that hosts add are accepted, such as `#top`, `#readme`,
+  `#readme-ov-file`, `#L10`, `#_1` and `#anchor-2024`.
+- A file is not checked for anchors when it includes another one or holds an `{eval-rst}` block, or when
+  one of its headings holds markup that hosts read differently, such as an image, a reference link, a
+  footnote, braces other than a `{#id}` at the end, a placeholder like `<skill_name>` or `<host:port>`, an
+  emoji code, a formula, an escaped bracket, or a tag beside a link.
 - A missing import is reported only when it ends in `.md` or starts with `./` or `../`; any other `@name`
   may be a person or a package.
 - A path is not reported as missing when it names a personal file (`CLAUDE.local.md`,

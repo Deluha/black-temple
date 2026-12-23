@@ -21,12 +21,14 @@ _PLACEHOLDER = re.compile(r"[<{$*]")
 _FILE = re.compile(r".*\.md|\.\.?/[\w./ -]+", re.DOTALL | re.IGNORECASE | re.ASCII)
 # GitHub and Bitbucket put these before every anchor in the page.
 _HOST_PREFIX = re.compile(r"^(?:user-content-|markdown-header-)")
-# Fragments a browser or a host may understand in any file: lines, a text, footnotes, the README, a
-# tab of MkDocs Material, and the numbers that MkDocs gives to headings without an ASCII letter and
-# GitLab to those that are only a number.
+# Fragments a browser or a host may understand in any file: lines, a text, footnotes, the README and
+# the other tabs of a repository, a tab of MkDocs Material, and what replaces a heading without a
+# usable letter: _1 or -_1 in MkDocs, anchor-1 in GitLab, section in Pandoc, section-1 or id1 in
+# docutils.
 _BUILT_IN = re.compile(
-    r"""top | readme(?:-ov-file)? | _[0-9]+ | anchor-[0-9]+ | __tabbed_[0-9]+_[0-9]+
-    | l[0-9]+(?:c[0-9]+)?(?:-l?[0-9]+(?:c[0-9]+)?)? | :~:.* | fn(?:ref)?[0-9:-].*""",
+    r"""top | readme | [\w.-]+-ov-file | -?_[0-9]+ | anchor-[0-9]+ | section(?:-[0-9]+)? | id[0-9]+
+    | __tabbed_[0-9]+_[0-9]+ | l[0-9]+(?:[c,][0-9]+)?(?:-l?[0-9]+(?:[c,][0-9]+)?)?
+    | lines-[0-9]+(?:[:,][0-9]+)* | :~:.* | fn(?:ref)?[0-9:-].*""",
     re.VERBOSE | re.DOTALL | re.IGNORECASE,
 )
 

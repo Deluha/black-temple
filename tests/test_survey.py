@@ -160,6 +160,8 @@ def test_links_in_a_linked_file_start_from_the_file_itself(
             "b.md#1",
         ),
         *("b.md#anchor-gone", "b.md#__tabbed_1", "b.md#readme-ov"),
+        *("b.md#section-gone", "b.md#sections", "b.md#id", "b.md#id1-gone", "b.md#lines-gone"),
+        *("b.md#L10,gone", "b.md#gone_1", "b.md#ov-file"),
     ],
 )
 def test_a_dead_anchor_is_found(root: Path, write: Write, target: str) -> None:
@@ -176,6 +178,9 @@ def test_a_dead_anchor_is_found(root: Path, write: Write, target: str) -> None:
         *("b.md#markdown-header-there", "b.md#markdown-header-own", "b.md#readme", "b.md#_1"),
         *("b.md#fn1", "b.md#fnref1", "b.md#user-content-fn-1", "b.md#user-content-fnref-note-2"),
         *("b.md#anchor-2024", "b.md#readme-ov-file", "b.md#__tabbed_1_1"),
+        *("b.md#contributing-ov-file", "b.md#MIT-1-ov-file", "b.md#lines-10", "b.md#lines-10:20"),
+        *("b.md#L10,5", "b.md#L10,5-L12,3", "b.md#section", "b.md#section-1", "b.md#id1"),
+        "b.md#-_1",
         *("b.md#L10", "b.md#L10-L20", "b.md#top", "b.md#:~:text=x", "b.md#<name>", "b.py#gone"),
         *(
             "absent.md#gone",
@@ -205,6 +210,8 @@ def test_an_anchor_that_is_not_certainly_dead_is_left_alone(
         *(("Installation", "\u2705"), ("Installation", "%E2%9C%85"), ("Installation", "-")),
         ("Installation", "user-content-%E2%9C%85"),
         *(("Caf\u00e9", "cafe"), ("Caf\u00e9", "caf%C3%A9"), ("2024", "anchor-2024")),
+        *(("1. Setup", "setup"), ("1. Setup", "1-setup"), ("\u0141\u00f3d\u017a", "lodz")),
+        ("\u039f\u0394\u039f\u03a3", "%CE%BF%CE%B4%CE%BF%CF%83"),
         ("Markdown header rules", "markdown-header-rules"),
         ("Markdown header rules", "markdown-header-markdown-header-rules"),
     ],
@@ -220,6 +227,16 @@ def test_a_file_with_an_unclear_heading_is_not_judged(root: Path, write: Write) 
     write({"b.md": "# Setup\n\n## Use <skill_name>", "c.md": "# Setup"})
     write({"CLAUDE.md": "[x](b.md#gone)\n\n[x](c.md#gone)"})
     message = f"the link to c.md#gone {ANCHOR_ADVICE}"
+    assert found(root, _findings.DEAD_ANCHOR) == [("CLAUDE.md", 3, message)]
+
+
+def test_the_options_of_a_directive_name_anchors(root: Path, write: Write) -> None:
+    directives = "```{note}\n:name: one\n```\n```{math}\n:label: two\n```"
+    write({"b.md": f"# Setup\n\n{directives}\n```{{note}}\n---\nname: three\n---\n```"})
+    write({"c.md": "# Setup\n\n```{eval-rst}\n.. _label:\n```"})
+    live = "[x](b.md#one) [x](b.md#two) [x](b.md#equation-two) [x](b.md#three) [x](c.md#label)"
+    write({"CLAUDE.md": f"{live}\n\n[x](b.md#gone)"})
+    message = f"the link to b.md#gone {ANCHOR_ADVICE}"
     assert found(root, _findings.DEAD_ANCHOR) == [("CLAUDE.md", 3, message)]
 
 
