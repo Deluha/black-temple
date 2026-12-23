@@ -52,7 +52,7 @@ $ black-temple measure
 Plan: 14 rules, 6 tasks, at most 180 trials. Budget: 200 trials.
 
 load-bearing  CLAUDE.md  R4  "every test lives under tests/"        9 of 10 trials differ
-inert         CLAUDE.md  R2  "console output goes through ..."      0 of 24 trials differ
+inert         CLAUDE.md  R2  "shared helpers are reused ..."        0 of 24 trials differ
 unexercised   style.md   #7  "a docstring states the unit"          no task touches it
 
 $ black-temple rehearse
