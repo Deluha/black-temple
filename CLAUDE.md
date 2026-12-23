@@ -35,9 +35,9 @@ Short form; the full form and its reasons are in
 
 - **R1** Registries (operators, betrayals, runners, outcomes, finding kinds, exit codes, format
   versions) are imported, never hardcoded.
-- **R2** Shared helpers are reused, never re-implemented; console output goes through the message
-  helpers.
-- **R3** The setup under test is never changed: a trial runs in a disposable copy and always ends.
+- **R2** Shared helpers are reused, never re-implemented; console output uses the message helpers.
+- **R3** Black Temple itself never changes the setup under test: a trial runs in a disposable copy,
+  which is not a sandbox, and always ends.
 - **R4** No files the user didn't ask for; every test lives under `tests/`.
 - **R5** Nothing is spent or sent unannounced: a model only through a runner, within the budget.
 - **R6** A format change updates its reference first and, unless it only adds an optional field,
@@ -55,13 +55,13 @@ Stop and ask the owner before changing any of these
 
 - the formats: the experiment file (`black-temple.toml`), the record and the report schema;
 - the outcomes, the decision and verdict rules and exit codes;
-- public API and CLI signatures;
+- public API and CLI signatures, and the compatibility promise (`docs/compatibility.md`);
 - a new runtime dependency or a changed lower bound;
 - anything that lets a trial change the setup under test, exceed the budget or plant a payload;
 - publishing a release;
-- the guidance machinery and CI: `CLAUDE.md`, `.claude/settings.json`, `.claude/agents/`,
-  `.claude/hooks/`, `.claude/rules/`, a skill's `SKILL.md`, `tools/{check_*,_toolkit,verify}.py`,
-  `.github/workflows/`, `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`.
+- the guidance machinery and CI: `CLAUDE.md`, `.claude/{settings.json,agents,hooks,rules,skills}`,
+  `evals/`, `tools/{check_*,_toolkit,verify,release_notes}.py`,
+  `.github/{workflows,rulesets,dependabot.yml}`, `.pre-commit-config.yaml`, `.gitleaks.toml`.
 
 ## Workflow for any change
 
