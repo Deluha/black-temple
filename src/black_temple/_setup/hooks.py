@@ -56,8 +56,9 @@ _MOVES = frozenset(("cd", "pushd", "eval"))
 _HARMLESS = frozenset(
     ("", "set", "export", "echo", "printf", "cat", "jq", "grep", "mkdir", "true", ":", "umask")
 )
-# These take no script's place: they report, set up the shell, end the command or close a construct.
-# Unlike them, "cat" or "jq" may print what the script would have. The empty name is as above.
+# These take no script's place: they do nothing, set up the shell, end the command or close a
+# construct. "echo" and "printf" could, but are exempt by decision: they usually report the failure.
+# The empty name is that of a command of prefixes only.
 _NO_FALLBACK = frozenset(
     (
         *("", "true", ":", "echo", "printf", "set", "export", "umask", "exit", "false"),
@@ -67,6 +68,8 @@ _NO_FALLBACK = frozenset(
 # The prefixes that act on a result: from the first on, a fallback needs no "||" before it.
 # An "elif" always follows an "if".
 _TESTS = frozenset(("if", "while", "until", "!"))
+# A "$(...)", which can run anything. Unquoted it is split, and the word before it ends in "$".
+_SUBSTITUTION = re.compile(r"\$(?:\(|\Z)")
 _PROJECT = re.compile(r"\$(?:CLAUDE_PROJECT_DIR|\{CLAUDE_PROJECT_DIR\})/+(.+)", re.DOTALL)
 # Expanded by a shell, or a sign of a setting or a whole command line, which may hold a secret.
 _NOT_LITERAL = frozenset("$`*?[]{}%= \t\r\n")
@@ -123,9 +126,9 @@ class _Start(NamedTuple):
     replaced: bool
     """Whether a later command may take the script's place when it fails.
 
-    It stands after a later ``||``, or anywhere later if one of ``_TESTS`` stands before the script.
-    Any command may, but a second try of the script and the few known to replace nothing; these may
-    as well when they hold a ``$(...)``, which can run anything.
+    It stands after a later ``||`` or ``&& exit``, or anywhere later if one of ``_TESTS`` stands
+    before the script. Any command may, but a second try of the script and the few known to replace
+    nothing; these may as well when they hold a ``$(...)``.
     """
 
 
@@ -224,8 +227,8 @@ def _starts(commands: list[_Command]) -> list[_Start]:
         ),
         len(commands),
     )
-    # What may be a fallback, None if its path is unknown: with a "||" between it and the command at
-    # hand, and still without one.
+    # What may be a fallback, None if its path is unknown: with a "||" or "&& exit" between it and
+    # the command at hand, and still without one.
     fallbacks: set[str | None] = set()
     later: set[str | None] = set()
     for index, command in reversed(list(enumerate(commands))):
@@ -235,13 +238,16 @@ def _starts(commands: list[_Command]) -> list[_Start]:
         path = _path(script, relative=True)
         replaced = not fallbacks <= {path} or (index >= first_test and not later <= {path})
         starts.append(_Start(words, script, replaced))
+        # Behind a ")" stands an empty word; a command may follow it: "if (x/a.sh) then tool; fi".
+        name = next((word for word in command.words if word and not _PREFIX.fullmatch(word)), "")
         # All words, as an assignment counts as a prefix: 'V="$(tool)"'.
-        if any("$(" in word for word in command.words + command.files):
+        if any(map(_SUBSTITUTION.search, command.words + command.files)):
             later.add(None)
-        elif words and words[0] not in _NO_FALLBACK:
+        elif name not in _NO_FALLBACK:
             later.add(path)
-        # Which part a "||" belongs to is not worked out: in doubt, the script has a fallback.
-        if "||" in command.operator:
+        # What follows "&& exit" runs only on failure, as after a "||". Which part either belongs to
+        # is not worked out: in doubt, the script has a fallback.
+        if "||" in command.operator or (name == "exit" and "&&" in command.operator):
             fallbacks |= later
             later.clear()  # adding them again at every "||" would take quadratic time
     return starts[::-1]

@@ -13,7 +13,7 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   links and imports that lead nowhere, hook scripts that are missing, names and commands the repository
   does not have, reference files nothing points to, repeated rules and an `AGENTS.md` that is not loaded.
   What it cannot be sure of it leaves alone, such as a link into a file with headings that code hosts
-  read differently, or a hook script that a later command may replace. It runs no model, starts no
+  read differently, or a hook script whose place another command may take. It runs no model, starts no
   program and changes no file. The same from Python: `load_setup`, `survey` and the types they return.
   See the [user guide](docs/user-guide.md).
 - Phase 0, Temple of Karabor: packaging (`src/` layout, `py.typed`, no runtime dependency), the
