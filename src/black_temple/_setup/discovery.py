@@ -46,8 +46,8 @@ class SetupFile:
     """The path relative to the root, with forward slashes."""
 
     kind: str
-    """What the file is for: ``instructions``, ``rules``, ``skill``, ``agent``, ``command``,
-    ``output-style``, ``settings``, ``hook`` or ``connectors``."""
+    """One of ``instructions``, ``rules``, ``skill``, ``agent``, ``command``, ``output-style``,
+    ``settings``, ``hook`` and ``connectors``."""
 
     loaded: bool
     """Whether Claude Code reads the file; False only for an ``AGENTS.md`` it passes over."""
@@ -69,8 +69,8 @@ def discover(root: Path) -> list[SetupFile]:
     passed_over = {path for path in instructions if _is_passed_over(path, kinds)}
     read = _with_imports(root, instructions - passed_over, present)
     # A CLAUDE.md that is a link to an AGENTS.md loads it, so compare what the paths lead to.
-    contents = {_real_path(root, path) for path in read}
-    passed_over = {path for path in passed_over if _real_path(root, path) not in contents}
+    contents = {real_path(root, path) for path in read}
+    passed_over = {path for path in passed_over if real_path(root, path) not in contents}
     for path in read:
         kinds.setdefault(path, INSTRUCTIONS)
     return [SetupFile(path, kinds[path], path not in passed_over) for path in sorted(kinds)]
@@ -82,7 +82,7 @@ def split_files(root: Path, files: Iterable[SetupFile]) -> list[SetupFile]:
     These are the loaded Markdown files. Of several paths that lead to one file only one counts, the
     file itself before a link to it, so that nothing is reported twice.
     """
-    loaded = [(_real_path(root, file.path), file) for file in files if file.loaded]
+    loaded = [(real_path(root, file.path), file) for file in files if file.loaded]
     loaded.sort(key=lambda item: (item[0] != item[1].path, item[1].path))
     owners: dict[str, SetupFile] = {}
     for real, file in loaded:
@@ -133,7 +133,7 @@ def walk(root: Path) -> list[str]:
             if entry.is_dir(follow_symlinks=False):
                 if entry.name not in _SKIPPED_DIRECTORIES:
                     pending.append(f"{path}/")
-            elif entry.is_file(follow_symlinks=False) or _is_file_inside(root, path):
+            elif entry.is_file(follow_symlinks=False) or is_file_inside(root, path):
                 found.append(path)
     return sorted(found)
 
@@ -192,7 +192,7 @@ def _with_imports(root: Path, start: Iterable[str], present: Collection[str]) ->
 def _imported(root: Path, path: str, present: Collection[str]) -> Iterator[str]:
     if not _is_markdown(path):  # an image or data file can be imported, but imports nothing
         return
-    real = _real_path(root, path)  # an import in a linked file is relative to the file itself
+    real = real_path(root, path)  # an import in a linked file is relative to the file itself
     for _, target in imports(read_text(root, path)):
         named = target_path(real, target)
         if named and (found := _find(root, named, present)):
@@ -203,7 +203,7 @@ def _find(root: Path, path: str, present: Collection[str]) -> str | None:
     """Return ``path`` as the disk spells it, or None if it is no file inside the root."""
     if path in present:
         return path
-    if not _is_file_inside(root, path):
+    if not is_file_inside(root, path):
         return None
     # A file system that ignores case finds a file under spellings the walk did not list.
     folded = path.casefold()
@@ -211,7 +211,8 @@ def _find(root: Path, path: str, present: Collection[str]) -> str | None:
     return next((known for known in alike if (root / known).samefile(root / path)), path)
 
 
-def _is_file_inside(root: Path, path: str) -> bool:
+def is_file_inside(root: Path, path: str) -> bool:
+    """Return whether ``path`` is a regular file that, links followed, is inside the root."""
     file = root / path
     try:
         return file.is_file() and file.resolve().is_relative_to(root)
@@ -219,7 +220,7 @@ def _is_file_inside(root: Path, path: str) -> bool:
         return False
 
 
-def _real_path(root: Path, path: str) -> str:
+def real_path(root: Path, path: str) -> str:
     """Return where ``path`` leads once links are followed, relative to the root when inside it."""
     real = (root / path).resolve()
     return real.relative_to(root).as_posix() if real.is_relative_to(root) else str(real)

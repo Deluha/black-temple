@@ -1,4 +1,4 @@
-"""Shared test configuration: Hypothesis profiles, and the fixtures of the hook tests."""
+"""Shared test configuration: Hypothesis profiles, and the fixtures of several test files."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 from hypothesis import HealthCheck, settings
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
     from types import ModuleType
 
@@ -53,3 +53,38 @@ def marker(
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path_factory.mktemp("temp")))
     marker: Path = hook.edit_marker({"session_id": "s1"})
     return marker
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    """Make the directory that holds a setup; ``..`` is the test's own as well."""
+    path = tmp_path.resolve() / "root"
+    path.mkdir()
+    return path
+
+
+@pytest.fixture
+def link(root: Path) -> Callable[[str, str], None]:
+    """Make a symbolic link below the root; skip where the system does not allow it."""
+
+    def make(path: str, target: str) -> None:
+        place = root / path
+        place.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            place.symlink_to(target, target_is_directory=(place.parent / target).is_dir())
+        except OSError:
+            pytest.skip("symbolic links cannot be made here")
+
+    return make
+
+
+@pytest.fixture
+def write(root: Path) -> Callable[[dict[str, str]], None]:
+    """Write files below the root, given as path and text."""
+
+    def make(files: dict[str, str]) -> None:
+        for path, text in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text, encoding="utf-8")
+
+    return make

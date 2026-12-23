@@ -17,7 +17,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_console.py` | — | Console message helpers and the codename banner | 1 |
 | `_setup/` | High Warlord Naj'entus | Discovery of the files that make up a setup; the rule model and its stable identifiers | 1 |
 | `_findings.py` | High Warlord Naj'entus | The finding type and the registry of finding kinds with their severity | 1 |
-| `_survey.py` | High Warlord Naj'entus | The survey: findings about a setup without running a model | 1 |
+| `_survey/` | High Warlord Naj'entus | The survey: findings about a setup without running a model | 1 |
 | `__main__.py` | — | The `black-temple` command (entry point, flow only) | 1 |
 | `_cli.py` | — | The argument parser and the table of commands | 1 |
 | `_versions.py` | — | The format-version registry: experiment-format, record-format and report-schema versions | 2 |

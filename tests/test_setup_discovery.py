@@ -21,28 +21,6 @@ if TYPE_CHECKING:
 SECRET = "sk-hunter2"  # noqa: S105  # planted, to prove that no message repeats it
 
 
-@pytest.fixture
-def root(tmp_path: Path) -> Path:
-    path = tmp_path.resolve() / "root"
-    path.mkdir()
-    return path
-
-
-@pytest.fixture
-def link(root: Path) -> Callable[[str, str], None]:
-    """Make a symbolic link below the root; skip where the system does not allow it."""
-
-    def make(path: str, target: str) -> None:
-        place = root / path
-        place.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            place.symlink_to(target, target_is_directory=(place.parent / target).is_dir())
-        except OSError:
-            pytest.skip("symbolic links cannot be made here")
-
-    return make
-
-
 def write(root: Path, files: dict[str, str]) -> None:
     for path, text in files.items():
         (root / path).parent.mkdir(parents=True, exist_ok=True)
