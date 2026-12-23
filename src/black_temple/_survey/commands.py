@@ -7,7 +7,7 @@ import re
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from black_temple._findings import UNKNOWN_COMMAND, finding
+from black_temple._findings import UNKNOWN_COMMAND, finding, shorten
 from black_temple._setup.markdown import code_lines, code_spans
 
 if TYPE_CHECKING:
@@ -36,17 +36,17 @@ def unknown_commands(context: Context) -> Iterator[Finding]:
             match words:
                 case ["npm", "run" | "run-script" as run, name, *_] if _NAME.fullmatch(name):
                     if declared.scripts is not None and name not in declared.scripts:
-                        message = f"`npm {run} {name}` names no script of a package.json"
+                        message = f"`npm {run} {shorten(name)}` names no script of a package.json"
                 case ["make", *arguments] if target := _make_target(arguments):
                     if declared.targets is not None and target not in declared.targets:
-                        message = f"`make {target}` names no target of a makefile"
+                        message = f"`make {shorten(target)}` names no target of a makefile"
                 case [("python" | "python3") as python, name, *_]:
                     if (
                         name.endswith(".py")
                         and _NAME.fullmatch(name)
                         and not context.disk.names_a_file(guide.base, name)
                     ):
-                        message = f"`{python} {name}` names no file"
+                        message = f"`{python} {shorten(name)}` names no file"
             if message:
                 message += "; correct the command or add what it names"
                 yield finding(UNKNOWN_COMMAND, guide.path, line, message)

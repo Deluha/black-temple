@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -262,6 +263,20 @@ def test_an_import_in_another_case_is_one_file(root: Path) -> None:
     write(root, {"CLAUDE.md": "@DOCS/A.md", "docs/a.md": ""})
     ignores_case = (root / "DOCS").exists()
     assert list(loaded(root)) == ["CLAUDE.md", *(["docs/a.md"] if ignores_case else [])]
+
+
+def test_many_imports_and_many_files_take_linear_time(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    count = 1_000  # none of them is listed, so each is looked up in every spelling
+    write(root, {f"node_modules/{n}.md": "" for n in range(count)})
+    write(root, {"CLAUDE.md": " ".join(f"@node_modules/{n}.md" for n in range(count))})
+    listed = ["CLAUDE.md", *(f"docs/{n}.txt" for n in range(300_000))]
+    monkeypatch.setattr(discovery, "walk", lambda _: listed)
+    start = time.perf_counter()
+    assert len(discovery.discover(root)) == count + 1
+    # Going through all files for each import takes a minute.
+    assert time.perf_counter() - start < 10
 
 
 def test_text_is_read_without_mark_and_carriage_returns(root: Path) -> None:

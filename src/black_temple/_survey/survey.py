@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from black_temple._findings import MISSING_HOOK, NOT_LOADED, REPEATED_RULE, finding
+from black_temple._findings import MISSING_HOOK, NOT_LOADED, REPEATED_RULE, finding, shorten
 from black_temple._setup.hooks import SETTINGS, started_scripts
 from black_temple._setup.rules import normalise
 from black_temple._survey.commands import unknown_commands
@@ -58,7 +58,7 @@ def missing_hooks(context: Context) -> Iterator[Finding]:
     for script in started_scripts(context.disk.read(SETTINGS)):
         if not script.guarded and context.disk.is_missing(script.path):
             message = (
-                f"{script.key} starts {script.path}, which does not exist;"
+                f"{shorten(script.key)} starts {shorten(script.path)}, which does not exist;"
                 " add the script or remove the entry"
             )
             yield finding(MISSING_HOOK, SETTINGS, script.line, message)
@@ -73,7 +73,7 @@ def repeated_rules(context: Context) -> Iterator[Finding]:
         if others and len(text.split()) >= _MIN_REPEATED_WORDS:
             count = f"{len(others)} other place{'s' if len(others) > 1 else ''}"
             message = (
-                f"the same text in {count}, first {others[0].path}:{others[0].line};"
+                f"the same text in {count}, first {shorten(others[0].path)}:{others[0].line};"
                 " keep one and point to it"
             )
             yield finding(REPEATED_RULE, first.path, first.line, message)

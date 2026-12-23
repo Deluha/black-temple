@@ -7,7 +7,7 @@ from collections import Counter
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
-from black_temple._findings import UNMATCHED_NAME, UNROUTED_FILE, finding
+from black_temple._findings import UNMATCHED_NAME, UNROUTED_FILE, finding, shorten
 from black_temple._setup.discovery import SKILL
 from black_temple._setup.markdown import code_spans
 
@@ -17,11 +17,8 @@ if TYPE_CHECKING:
     from black_temple._findings import Finding
     from black_temple._survey.context import Context
 
-EXTENSION = r"\.(?:md|py|toml|json|ya?ml|sh|js|ts|cfg|txt|lock)"
-"""The regular expression of an extension that marks a word as a file name."""
-
 # Patterns and placeholders ("*", "{", "[") are left out: they name no single file.
-_NAME = re.compile(rf"[\w./-]+{EXTENSION}")
+_NAME = re.compile(r"[\w./-]+\.(?:md|py|toml|json|ya?ml|sh|js|ts|cfg|txt|lock)")
 _SKILL_ENTRY = re.compile(r"(?:.*/)?\.claude/skills/[^/]+/SKILL\.md", re.DOTALL)
 # ASCII only: Chinese or Japanese prose puts no space between a name and the next word.
 _WORD = re.compile(r"[\w.-]+", re.ASCII)
@@ -32,7 +29,7 @@ def unmatched_names(context: Context) -> Iterator[Finding]:
     for guide in context.guides:
         for line, name in code_spans(guide.text):
             if _NAME.fullmatch(name) and not context.disk.names_a_file(guide.base, name):
-                message = f"`{name}` matches no file; correct it if it should"
+                message = f"`{shorten(name)}` matches no file; correct it if it should"
                 yield finding(UNMATCHED_NAME, guide.path, line, message)
 
 

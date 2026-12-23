@@ -37,6 +37,8 @@ KINDS: Mapping[str, str] = MappingProxyType(
 )
 """Every kind of finding with its severity, in the order a report lists them."""
 
+_MAX_NAME = 100
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -61,3 +63,8 @@ class Finding:
 def finding(kind: str, path: str, line: int, message: str) -> Finding:
     """Return a finding with the severity of its kind."""
     return Finding(kind, KINDS[kind], path, line, message)
+
+
+def shorten(name: str) -> str:
+    """Return a name taken from the setup, cut to a length that keeps a message readable."""
+    return name if len(name) <= _MAX_NAME else f"{name[: _MAX_NAME - 1]}…"

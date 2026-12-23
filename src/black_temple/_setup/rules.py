@@ -11,17 +11,27 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
-from black_temple._setup.markdown import MARKER, Region, classify, heading, strip_emphasis
+from black_temple._setup.markdown import (
+    CODE_INDENT,
+    FENCE,
+    MARKER,
+    SETEXT,
+    THEMATIC_BREAK,
+    Region,
+    classify,
+    fence_end,
+    heading,
+    may_interrupt,
+    strip_emphasis,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
 _ITEM = re.compile(rf"({MARKER})(?:[ \t]+(.*))?")
 _MARKERS = re.compile(rf"(?:{MARKER}[ \t]+)+(?=\S)")
-_SETEXT = re.compile(r"=+|-+")
-_BREAK = re.compile(r"\*{3,}|-{3,}|_{3,}")
 _DELIMITER_CELL = re.compile(r"\s*:?-+:?\s*")
-_CODE_INDENT = 4  # Markdown reads a line indented this far as code, or as a paragraph's next line
+_WRITTEN = frozenset((Region.TEXT, Region.HTML))  # instructions wrapped in a tag are still rules
 
 
 @dataclass(frozen=True)
@@ -53,10 +63,10 @@ def split(path: str, text: str) -> list[Rule]:
     ):
         if region is Region.CODE:
             splitter.code(number, line)
-        elif region is not Region.TEXT or not line.strip():
+        elif region not in _WRITTEN or not line.strip():
             splitter.gap()
         else:
-            header = "|" in line and region_below is Region.TEXT and _is_delimiter_row(below)
+            header = "|" in line and region_below in _WRITTEN and _is_delimiter_row(below)
             splitter.text(number, line, header=header)
     seen: Counter[str] = Counter()
     rules = []
@@ -84,30 +94,37 @@ def normalise(text: str) -> str:
 
 
 def _blocks(text: str) -> Iterator[tuple[str, bool]]:
-    """Yield each fenced line, and each paragraph or nested item as one line without its marker."""
+    """Yield each line of code, and each paragraph or nested item as one line without its marker."""
+    # A rule's text is no Markdown file: only its code kept the indentation. So a fence counts at
+    # any depth, and any other line that is indented as far as code is code.
     prose: list[str] = []
-    numbered = False
-    for _, line, region in classify(text):
+    numbered = in_quotation = False
+    end: re.Pattern[str] | None = None  # of the open fence
+    for line in text.split("\n"):
         content = line.strip()
-        marker = None if region is Region.CODE else _MARKERS.match(content)
+        marker = None if end else _MARKERS.match(content)
         # "... released in\n2024. Next" is a wrapped line, not item 2024, unless a list is open.
-        if marker and prose and not numbered and not _may_interrupt(marker[0]):
+        if marker and prose and not numbered and not may_interrupt(marker[0]):
             marker = None
-        if prose and (marker or region is Region.CODE or not content):
+        body = content[marker.end() :] if marker else content
+        is_code = end is not None or line.expandtabs(4).startswith(" " * CODE_INDENT)
+        if end is None:
+            in_quotation = body.startswith(">")
+        bare = body.lstrip("> \t") if in_quotation else body
+        if end:
+            end = None if end.search(bare) else end
+        elif fence := FENCE.match(bare):
+            end = fence_end(fence[0])
+            is_code = marker is None  # behind a marker it is the first line of the item
+        if prose and (marker or is_code or not content):
             yield " ".join(prose), False
             prose = []
-        if region is Region.CODE:
+        if is_code:
             yield line, True
         elif content:
-            prose.append(content[marker.end() :] if marker else content)
+            prose.append(body)
             numbered = numbered or (marker is not None and any(c.isdigit() for c in marker[0]))
     yield " ".join(prose), False
-
-
-def _may_interrupt(marker: str) -> bool:
-    """Return whether a list marker starts an item right below a line of a paragraph."""
-    number = re.match("[0-9]+", marker)
-    return number is None or int(number[0]) == 1
 
 
 @dataclass
@@ -162,9 +179,7 @@ class _Splitter:
         elif self._open is _Open.ITEM and indent > self._indent:
             self._extend(content)
             self._lazy = True
-        elif indent >= _CODE_INDENT and self._open is not _Open.PARAGRAPH:
-            self.code(number, line)
-        elif indent >= _CODE_INDENT or not self._starts_block(number, content, indent):
+        elif indent >= CODE_INDENT or not self._starts_block(number, content, indent):
             self._plain(number, content, header=header)
 
     def _plain(self, number: int, content: str, *, header: bool) -> None:
@@ -185,12 +200,12 @@ class _Splitter:
         """Take a heading, a thematic break or a list item; return whether it was one."""
         if (title := heading(content)) is not None:
             self._start_section(title)
-        elif self._open is _Open.PARAGRAPH and _SETEXT.fullmatch(content):
+        elif self._open is _Open.PARAGRAPH and SETEXT.fullmatch(content):
             self._start_section(" ".join(self.drafts.pop().lines))
-        elif _is_thematic_break(content):
+        elif THEMATIC_BREAK.fullmatch(content):
             self._open = _Open.NOTHING
         elif (item := _ITEM.fullmatch(content)) and (
-            self._open is not _Open.PARAGRAPH or (item[2] and _may_interrupt(item[1]))
+            self._open is not _Open.PARAGRAPH or (item[2] and may_interrupt(item[1]))
         ):
             self._start(number, [item[2]] if item[2] else [], _Open.ITEM)
             self._indent = indent
@@ -222,10 +237,6 @@ class _Splitter:
         self._lazy = False
         if self._open is not _Open.ITEM:
             self._open = _Open.NOTHING
-
-
-def _is_thematic_break(content: str) -> bool:
-    return _BREAK.fullmatch("".join(content.split())) is not None
 
 
 def _is_delimiter_row(line: str) -> bool:

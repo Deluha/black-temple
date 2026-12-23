@@ -19,3 +19,8 @@ def test_the_kinds_and_severities_are_the_documented_ones() -> None:
 def test_a_finding_gets_the_severity_of_its_kind() -> None:
     found = _findings.finding(_findings.DEAD_LINK, "a.md", 2, "why")
     assert found == _findings.Finding("dead-link", "error", "a.md", 2, "why")
+
+
+def test_a_long_name_is_cut_for_a_message() -> None:
+    assert _findings.shorten("a" * 100) == "a" * 100
+    assert _findings.shorten("a" * 101) == "a" * 99 + "…"

@@ -410,9 +410,9 @@ Found since (2026-12-23), *proposed* for this phase's sign-off:
 - **Hooks run.** `claude -p` runs a project's hooks and connects its connectors, also in a folder the user
   never trusted. Say so before the first trial, and consider requiring a container for `rehearse`.
 - **Rule identifiers.** They become final once a record holds one, so settle the survey's known oddities
-  first: a comment alone in a list item counts as a rule; a wrapped line that starts with a number, in a
-  rule with a nested numbered list, loses the number in the hash; so does a table row's first cell that is
-  only a dash.
+  first: a comment alone in a list item counts as a rule, and so does a tag alone on its line; a wrapped
+  line that starts with a number, in a rule with a nested numbered list, loses the number in the hash; so
+  does a table row's first cell that is only a dash.
 
 ### Phase 3 — Illidan Stormrage: spectral sight
 

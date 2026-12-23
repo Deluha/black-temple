@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import posixpath
 from bisect import bisect_left
 from dataclasses import dataclass
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
 
 # Linux opens no longer path, and following links in one takes quadratic time.
 _MAX_PATH = 4096
+# Kept out of version control by design, so a fresh checkout lacks them.
+_PERSONAL = frozenset(("CLAUDE.local.md", "settings.local.json"))
 
 
 @dataclass(frozen=True)
@@ -50,7 +53,7 @@ class Disk:
 
     def is_missing(self, path: str) -> bool:
         """Return whether there is certainly nothing at ``path``; a refusal proves nothing."""
-        if len(path) > _MAX_PATH:
+        if len(path) > _MAX_PATH or posixpath.basename(path) in _PERSONAL:
             return False
         file = self._root / path
         try:
@@ -58,10 +61,29 @@ class Disk:
             if file.resolve().is_relative_to(self._root):
                 file.stat()
         except (FileNotFoundError, NotADirectoryError):
-            return True
+            return not self._is_in_empty_directory(path)
         except (OSError, RuntimeError, ValueError):  # not allowed, too long, a loop, a NUL
             return False
         return False
+
+    def _is_in_empty_directory(self, path: str) -> bool:
+        """Return whether the deepest directory that exists on the way to ``path`` is empty.
+
+        Git does not store empty directories, so that is a submodule nobody has checked out. The
+        root does not count.
+        """
+        folders = path.split("/")[:-1]
+        try:
+            # Bisected, because a path may have thousands of parts.
+            depth = bisect_left(
+                range(1, len(folders) + 1),
+                x=True,
+                key=lambda parts: not (self._root / "/".join(folders[:parts])).is_dir(),
+            )
+            with os.scandir(self._root / "/".join(folders[:depth])) as entries:
+                return depth > 0 and next(entries, None) is None
+        except OSError:  # not allowed to look: it may be
+            return True
 
     def names_a_file(self, base: str, name: str) -> bool:
         """Return whether ``name``, written in the file ``base``, may mean an existing file.

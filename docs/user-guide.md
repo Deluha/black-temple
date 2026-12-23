@@ -108,8 +108,8 @@ default from version 2.1.277 on; a user can set it to read both files.
 
 A rule is a list item with everything nested in it, a row of a table's body, or a paragraph outside a
 list. A code block belongs to the rule before it; in a section with no rule before it, it is a rule of
-its own. Headings, table headers, front matter and HTML comments are not rules. A paragraph that only
-introduces a list counts as one, a known weakness.
+its own. Text wrapped in a tag counts like any other. Headings, table headers, front matter and HTML
+comments are not rules. A paragraph that only introduces a list counts as one, a known weakness.
 
 Every rule has an identifier made of its file and a hash of its text, such as `CLAUDE.md#af818af190`. It
 stays the same when the heading above it is renamed, when a different rule changes, or when the text is
@@ -120,11 +120,18 @@ ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
 ### Known limits
 
 - Markdown reference links (`[text][name]`) are not followed, and the targets of images are not checked.
-- An anchor is checked only in a Markdown file.
+- Links and imports inside code, a comment or a block of HTML are not read.
+- An anchor is checked only in a Markdown file, and only by its letters and digits, because code hosts
+  differ on the rest: `#set-up` finds the heading "Setup".
+- A missing import is reported only when it ends in `.md` or starts with `./` or `../`; any other `@name`
+  may be a person or a package.
+- A path is not reported as missing when it names a personal file (`CLAUDE.local.md`,
+  `settings.local.json`) or lies in an empty directory, which may be a submodule nobody has checked out.
+- A name of more than 100 characters is cut in the report.
 - `unmatched-name` knows a file name by its extension: `md`, `py`, `toml`, `json`, `yaml`, `yml`, `sh`,
   `js`, `ts`, `cfg`, `txt` or `lock`. A name like `main.go` is never reported.
-- An `@path` import or a link definition (`[name]: address`) on a line of its own counts as a rule, and so
-  does a list item that holds only a comment.
+- An `@path` import, a link definition (`[name]: address`) or a tag such as `<important>` on a line of its
+  own counts as a rule, and so does a list item that holds only a comment.
 - A directory that cannot be read is passed over without a message.
 - On Windows, looking at a symbolic link to a network path may contact that host.
 - `CLAUDE.local.md` is left out, although Claude Code also lets it take the place of an `AGENTS.md`.

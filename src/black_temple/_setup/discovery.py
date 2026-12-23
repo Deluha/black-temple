@@ -15,7 +15,7 @@ from black_temple._setup.hooks import SETTINGS, started_scripts
 from black_temple._setup.markdown import imports, target_path
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Iterator
+    from collections.abc import Collection, Iterable, Iterator, Mapping
     from pathlib import Path
 
 INSTRUCTIONS = "instructions"
@@ -59,9 +59,12 @@ def discover(root: Path) -> list[SetupFile]:
     Raises:
         SetupError: A file that has to be read cannot be, or the settings are not JSON.
     """
-    present = frozenset(walk(root))
-    kinds = {path: kind for path in present if (kind := _kind(path))}
-    if SETTINGS in present:
+    paths = walk(root)
+    kinds = {path: kind for path in paths if (kind := _kind(path))}
+    present: dict[str, list[str]] = {}  # the paths by their spelling without case
+    for known in paths:
+        present.setdefault(known.casefold(), []).append(known)
+    if SETTINGS in kinds:
         for script in started_scripts(read_text(root, SETTINGS)):
             if path := _find(root, script.path, present):
                 kinds.setdefault(path, "hook")
@@ -179,7 +182,7 @@ def _is_passed_over(path: str, kinds: Collection[str]) -> bool:
     )
 
 
-def _with_imports(root: Path, start: Iterable[str], present: Collection[str]) -> set[str]:
+def _with_imports(root: Path, start: Iterable[str], present: Mapping[str, list[str]]) -> set[str]:
     """Return ``start`` and every file it imports, directly or through other imports."""
     found = set(start)
     latest = found
@@ -189,7 +192,7 @@ def _with_imports(root: Path, start: Iterable[str], present: Collection[str]) ->
     return found
 
 
-def _imported(root: Path, path: str, present: Collection[str]) -> Iterator[str]:
+def _imported(root: Path, path: str, present: Mapping[str, list[str]]) -> Iterator[str]:
     if not _is_markdown(path):  # an image or data file can be imported, but imports nothing
         return
     real = real_path(root, path)  # an import in a linked file is relative to the file itself
@@ -199,15 +202,14 @@ def _imported(root: Path, path: str, present: Collection[str]) -> Iterator[str]:
             yield found
 
 
-def _find(root: Path, path: str, present: Collection[str]) -> str | None:
+def _find(root: Path, path: str, present: Mapping[str, list[str]]) -> str | None:
     """Return ``path`` as the disk spells it, or None if it is no file inside the root."""
-    if path in present:
+    alike = present.get(path.casefold(), ())
+    if path in alike:
         return path
     if not is_file_inside(root, path):
         return None
     # A file system that ignores case finds a file under spellings the walk did not list.
-    folded = path.casefold()
-    alike = (known for known in present if known.casefold() == folded)
     return next((known for known in alike if (root / known).samefile(root / path)), path)
 
 

@@ -100,14 +100,33 @@ def test_what_is_no_rule(text: str) -> None:
         ("- a\n# h\n  b", ["a", "b"]),
         ("- a\n---\nb", ["a", "b"]),
         ("- a\n  <!-- x -->\n  b", ["a\n\nb"]),
+        ("- a\n    - b\n\n        - c\n- d", ["a\n- b\n\n- c", "d"]),
+        ("1.  a\n\n    b\n\n    - c\n2.  d", ["a\n\nb\n\n- c", "d"]),
     ],
     ids=[
         *("markers", "no-marker", "lazy", "after-blank-lines", "ended", "nested"),
         *("nested-after-blank", "tab", "less-indented", "late-text", "blocks-inside"),
-        *("heading-ends", "break-ends", "comment-inside"),
+        *("heading-ends", "break-ends", "comment-inside", "deep-after-blank", "wide-marker"),
     ],
 )
 def test_a_list_item_is_a_rule_with_everything_in_it(text: str, rules: list[str]) -> None:
+    assert texts(text) == rules
+
+
+@pytest.mark.parametrize(
+    ("text", "rules"),
+    [
+        (
+            "<important>\n- a\n  - b\n- c\n</important>",
+            ["<important>", "a\n- b", "c\n</important>"],
+        ),
+        ("<important>\n\n- a\n\n</important>\n- b", ["<important>", "a", "</important>", "b"]),
+        ("<div>\n# h\n| a |\n|---|\n| 1 |\n</div>", ["<div>", "1", "</div>"]),
+        ("<pre>\na\n\nb\n</pre>", ["<pre>\na", "b\n</pre>"]),
+    ],
+    ids=["items", "blank-lines", "heading-and-table", "raw"],
+)
+def test_text_wrapped_in_a_tag_is_split_like_any_other(text: str, rules: list[str]) -> None:
     assert texts(text) == rules
 
 
@@ -155,12 +174,14 @@ def test_a_table_row_is_a_rule(text: str, rules: list[str]) -> None:
         ("- ```sh\n  x\n  ```\n  a", ["```sh\n  x\n  ```\na"]),
         ("a\n\n    x\n\n    - y\n\nb", ["a\n\n    x\n\n    - y", "b"]),
         ("# h\n    x", ["    x"]),
+        ("- a\n\n      x\n\n  b\n- c", ["a\n\n      x\n\nb", "c"]),
+        ("> ```\n> x\n\nb", ["> ```\n> x", "b"]),
         ("```\n# a\n- b", ["```\n# a\n- b"]),
     ],
     ids=[
         *("after-text", "after-blank-lines", "first-in-section", "after-a-break", "after-a-row"),
         *("in-an-item", "after-an-item", "item-goes-on", "fence-opens-item", "indented"),
-        *("indented-first", "never-closed"),
+        *("indented-first", "indented-in-an-item", "ends-with-its-quotation", "never-closed"),
     ],
 )
 def test_a_code_block_belongs_to_the_rule_before_it(text: str, rules: list[str]) -> None:
@@ -177,9 +198,24 @@ def test_a_code_block_belongs_to_the_rule_before_it(text: str, rules: list[str])
         ("released in\n2024. Next", "released in 2024. Next"),
         ("*a\n- b* c", "*a b* c"),
         ("a\n```\n- **b**  c\n```\n- d", "a ``` - **b** c ``` d"),
+        ("a\n\n    - **b**\n\n**c**", "a - **b** c"),
+        ("a\n      ```\n  - **b**\n      ```\n**c**", "a ``` - **b** ``` c"),
+        ("> ```\n> **b**\n> ```\n**c**", "> ``` > **b** > ``` c"),
         ("Do NOT run `a_b  **c**`; see [x](Y.md)!", "Do NOT run `a_b **c**`; see [x](Y.md)!"),
     ],
-    ids=["emphasis", "nfc", "bullets", "numbers", "wrapped-number", "per-item", "fence", "kept"],
+    ids=[
+        "emphasis",
+        "nfc",
+        "bullets",
+        "numbers",
+        "wrapped-number",
+        "per-item",
+        "fence",
+        "indented-code",
+        "deep-fence",
+        "quoted-fence",
+        "kept",
+    ],
 )
 def test_normalise(text: str, normal: str) -> None:
     assert normalise(text) == normal

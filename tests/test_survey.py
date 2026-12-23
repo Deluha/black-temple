@@ -43,6 +43,14 @@ def found(root: Path, kind: str) -> list[tuple[str, int, str]]:
             2,
             "the import of @docs/b.md finds no file; fix the path or remove the import",
         ),
+        (
+            "@./b.py",
+            1,
+            "the import of @./b.py finds no file; fix the path or remove the import",
+        ),
+        ("    [x](c.md)\n\n[x](b.md)", 3, f"the link to b.md {LINK_ADVICE}"),
+        ("[x](c&amp;d.md)", 1, f"the link to c&d.md {LINK_ADVICE}"),
+        ("[x](CLAUDE.local.md/b.md)", 1, f"the link to CLAUDE.local.md/b.md {LINK_ADVICE}"),
     ],
 )
 def test_a_dead_link_is_found(root: Path, write: Write, text: str, line: int, message: str) -> None:
@@ -57,13 +65,14 @@ def test_a_dead_link_is_found(root: Path, write: Write, text: str, line: int, me
         *("<name>.md", "{name}.md", "$HOME/a.md", "docs/*.md", "../a.md", "docs/../../a.md"),
         *("%2e%2e/a.md", "C:%5Ca.md", "a%00.md", "a" * 5000),
         *("docs", "docs/", "docs/b%20c.md", "docs/b%20c.md?raw=1", "./docs/../docs", "#", ""),
-        *("node_modules/p/README.md", "docs/image.png"),
+        *("node_modules/p/README.md", "docs/image.png", "CLAUDE.local.md", "a&amp;b.md"),
+        *(".claude/settings.local.json", "docs/CLAUDE.local.md"),
     ],
 )
 def test_a_link_that_is_not_certainly_dead_is_left_alone(
     root: Path, write: Write, target: str
 ) -> None:
-    write({"docs/b c.md": "", "docs/image.png": "", "node_modules/p/README.md": ""})
+    write({"docs/b c.md": "", "docs/image.png": "", "node_modules/p/README.md": "", "a&b.md": ""})
     links = f"[x](<{target}>) [x]({target})"
     write({"CLAUDE.md": f"{links} ![x](absent.png) `[x](absent.md)`"})
     assert found(root, _findings.DEAD_LINK) == []
@@ -74,6 +83,8 @@ def test_a_link_that_is_not_certainly_dead_is_left_alone(
     [
         *("alice", "types/node", "docs/b", "~/b.md", "/b.md", "../b.md", "<name>.md", "{b}.md"),
         *("$HOME/b.md", "docs/*.md", "https://x.org/b.md", "docs/b.md", "docs/b.md."),
+        *("solana/web3.js", "types/chart.js", "alice.js", "config.json", "CLAUDE.local.md"),
+        *("docs/CLAUDE.local.md", "./docs/b.md's", "./docs/b.md\u3002", "./docs"),
     ],
 )
 def test_an_import_that_is_not_certainly_dead_is_left_alone(
@@ -81,6 +92,15 @@ def test_an_import_that_is_not_certainly_dead_is_left_alone(
 ) -> None:
     write({"CLAUDE.md": f"@{target}", "docs/b.md": ""})
     assert found(root, _findings.DEAD_LINK) == []
+
+
+@pytest.mark.parametrize("path", ["vendor/lib/a.md", "vendor/lib/docs/b/a.md", "vendor/lib/a/"])
+def test_an_empty_directory_may_be_a_submodule(root: Path, write: Write, path: str) -> None:
+    write({"CLAUDE.md": f"[x]({path})\n\n@{path}"})
+    (root / "vendor/lib").mkdir(parents=True)
+    assert found(root, _findings.DEAD_LINK) == []
+    write({"vendor/lib/README.md": ""})
+    assert {line for _, line, _ in found(root, _findings.DEAD_LINK)} >= {1}
 
 
 def test_only_the_instructions_import(root: Path, write: Write) -> None:
@@ -118,7 +138,13 @@ def test_links_in_a_linked_file_start_from_the_file_itself(
     ]
 
 
-@pytest.mark.parametrize("target", ["b.md#gone", "b.md#Gone", "docs/../b.md?x#gone", "#gone"])
+@pytest.mark.parametrize(
+    "target",
+    [
+        *("b.md#gone", "b.md#Gone", "docs/../b.md?x#gone", "#gone", "b.md#L10-gone", "b.md#fnord"),
+        *("b.md#user-content-gone", "b.md#the", "b.md#there-1", "b.md#%E2%9C%85-gone"),
+    ],
+)
 def test_a_dead_anchor_is_found(root: Path, write: Write, target: str) -> None:
     write({"CLAUDE.md": f"# Here\n\n[x]({target})", "b.md": "# There"})
     message = f"the link to {target} {ANCHOR_ADVICE}"
@@ -129,6 +155,8 @@ def test_a_dead_anchor_is_found(root: Path, write: Write, target: str) -> None:
     "target",
     [
         *("b.md#there", "b.md#There", "b.md#%C3%BCber-uns", "b.md#own", "b.md", "b.md#", "#here"),
+        *("b.md#L10-20", "b.md#L10C5-L12C3", "b.md#user-content-there", "b.md#user-content-own"),
+        *("b.md#fn1", "b.md#fnref1", "b.md#user-content-fn-1", "b.md#user-content-fnref-note-2"),
         *("b.md#L10", "b.md#L10-L20", "b.md#top", "b.md#:~:text=x", "b.md#<name>", "b.py#gone"),
         *(
             "absent.md#gone",
@@ -146,6 +174,30 @@ def test_an_anchor_that_is_not_certainly_dead_is_left_alone(
     write({"CLAUDE.md": f"# Here\n\n[x]({target})"})
     (root / "latin.md").write_bytes(b"# \xfcber")
     assert found(root, _findings.DEAD_ANCHOR) == []
+
+
+@pytest.mark.parametrize(
+    ("heading", "fragment"),
+    [
+        *(("v1.0", "v1-0"), ("v1.0", "v10"), ("A & B", "a--b"), ("A & B", "a-b")),
+        *(("\u2705 Done", "\u2705-done"), ("\u2705 Done", "%E2%9C%85-done")),
+        *(("\u2705 Done", "-done"), ("\u2705 Done", "done")),
+        *(("U\u0308ber", "%C3%BCber"), ("\u00dcber", "u%CC%88ber")),
+        *(("Installation", "\u2705"), ("Installation", "%E2%9C%85"), ("Installation", "-")),
+        ("Installation", "user-content-%E2%9C%85"),
+    ],
+)
+def test_the_spelling_of_any_host_is_accepted(
+    root: Path, write: Write, heading: str, fragment: str
+) -> None:
+    write({"CLAUDE.md": f"[x](b.md#{fragment})", "b.md": f"# {heading}"})
+    assert found(root, _findings.DEAD_ANCHOR) == []
+
+
+def test_a_part_of_a_heading_is_no_anchor(root: Path, write: Write) -> None:
+    write({"CLAUDE.md": "[x](b.md#install)", "b.md": "# Installation"})
+    message = f"the link to b.md#install {ANCHOR_ADVICE}"
+    assert found(root, _findings.DEAD_ANCHOR) == [("CLAUDE.md", 1, message)]
 
 
 def settings(command: str) -> str:
@@ -328,6 +380,21 @@ def test_findings_are_sorted_and_reported_once(root: Path, write: Write) -> None
     ]
 
 
+def test_a_long_name_is_cut_in_every_message(root: Path, write: Write) -> None:
+    long = "a" * 150
+    cut = "a" * 99 + "…"
+    rule = "one two three four five six"
+    write({"CLAUDE.md": f"# H\n\n[x]({long}) [x](#{long})\n@{long}.md\n`{long}.md`\n\n- {rule}"})
+    write({".claude/rules/r.md": f"`npm run {long}` `make {long}` `python {long}.py`"})
+    write({"package.json": "{}", "Makefile": "", f"x/{long}/CLAUDE.md": rule})
+    write({".claude/settings.json": settings(f"sh x/{long}.sh").replace("Stop", long)})
+    messages = [f.message for f in survey(load_setup(root))]
+    assert len(messages) == 9
+    assert not [message for message in messages if long[:100] in message]
+    assert f"the link to {cut} {LINK_ADVICE}" in messages
+    assert f"`make {cut}` names no target of a makefile; {COMMAND_ADVICE}" in messages
+
+
 def test_no_secret_of_the_settings_is_repeated(root: Path, write: Write) -> None:
     write({".claude/settings.json": settings(f"API_KEY={SECRET} sh x/gone.sh --key {SECRET}")})
     write({".mcp.json": json.dumps({"mcpServers": {"a": {"env": {"KEY": SECRET}}}})})
@@ -376,6 +443,8 @@ def test_many_names_and_many_files_take_linear_time(root: Path, write: Write) ->
     [
         "[x](" + "a/" * 200_000 + "b.md)",
         "@" + "a/" * 200_000 + "b.md",
+        "[x](#user-content-" + "l1-" * 200_000 + ")\n\n# " + "l1-" * 200_000,
+        "@./" + "a\\ " * 200_000 + "é",
         "`" + "a/" * 200_000 + "b.md`",
         "`" + ".md" * 200_000 + "!`",
         "`python " + "a." * 200_000 + "!.py`",

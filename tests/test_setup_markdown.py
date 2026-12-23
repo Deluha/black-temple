@@ -15,7 +15,7 @@ from black_temple._setup.markdown import Region
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-T, C, M, F = Region.TEXT, Region.CODE, Region.COMMENT, Region.FRONT_MATTER
+T, C, H, M, F = Region.TEXT, Region.CODE, Region.HTML, Region.COMMENT, Region.FRONT_MATTER
 MARKDOWN = st.text(alphabet="ab -*_`~#[]()<>!@\\|1.\n\0é\u2028", max_size=60)
 
 
@@ -27,7 +27,9 @@ MARKDOWN = st.text(alphabet="ab -*_`~#[]()<>!@\\|1.\n\0é\u2028", max_size=60)
         ("---\nnever closed", [T, T]),
         ("a\n---\nb\n---", [T, T, T, T]),
         ("```py\na\n```\nb", [C, C, C, T]),
-        ("    ~~~\na\n```\n~~\n~~~~\nb", [C, C, C, C, C, T]),
+        ("   ~~~\na\n```\n~~\n~~~~\nb", [C, C, C, C, C, T]),
+        ("    ~~~\na\n    ~~~\nb", [C, T, T, T]),
+        ("```\n    ```\n```\nb", [C, C, C, T]),
         ("````\n```\n```` x\n````\nb", [C, C, C, C, T]),
         ("```a`b\nc", [T, T]),
         ("~~~a`b\nc", [C, C]),
@@ -38,6 +40,25 @@ MARKDOWN = st.text(alphabet="ab -*_`~#[]()<>!@\\|1.\n\0é\u2028", max_size=60)
         ("  <!-- a\n```\n--> b\nc", [M, M, M, T]),
         ("a <!-- b\nc", [T, T]),
         ("```\n<!--\n```\nb", [C, C, C, T]),
+        ("a\n    b\n\n    c\n\n\td", [T, T, T, C, T, C]),
+        ("- a\n\n    b\n\n      c", [T, T, T, T, C]),
+        ("- a\n  - b\n    - c\n\n      d\n\n          e", [T, T, T, T, T, T, C]),
+        ("10. a\n\n    b\n\n        c", [T, T, T, T, C]),
+        ("-     a\n\n      b", [T, T, C]),
+        (">     a\n> b", [C, T]),
+        ("> ```\n> a\nb", [C, C, T]),
+        ("- ```\n  a\n\n  b\nc", [T, C, C, C, T]),
+        ("- > ```\n  > a\n  b", [T, C, T]),
+        ("- <!-- a\n  b\nc", [T, M, T]),
+        ("- <!-- a -->\n  b", [T, T]),
+        ("<b>\na\n\nb", [H, H, T, T]),
+        ("a\n<b>\n<div>\nb", [T, T, H, H]),
+        ("<details>\n<summary>a</summary>\n\n- b\n</details>\nc", [H, H, T, T, H, H]),
+        ("<PRE>\na\n\nb </pre> c\nd", [H, H, H, H, T]),
+        ("- <style>\n  a\nb", [T, H, T]),
+        ("<b> a\n<https://x.org>", [T, T]),
+        ("<example>\n```\n\n# a\n```\nb", [H, C, C, C, C, H]),
+        ("* * *\n- - -\n    a", [T, T, C]),
     ],
 )
 def test_every_line_has_a_region(text: str, regions: list[Region]) -> None:
@@ -50,6 +71,29 @@ def test_masking_blanks_everything_but_text() -> None:
     text = "---\nx\n---\na `b`\n```\nc\n```\n<!-- d -->\ne"
     assert markdown.masked(text, code_spans=False).split() == ["a", "`b`", "e"]
     assert markdown.masked(text, code_spans=True).split() == ["a", "e"]
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("a <!-- b --> c", ["a", "c"]),
+        ("a <!-- b\nc --> d", ["a", "d"]),
+        ("a <!-- b\n\nc --> d", ["a", "<!--", "b", "c", "-->", "d"]),
+        ("a <!--> b <!-- c", ["a", "b", "<!--", "c"]),
+        (r"\<!-- a -->", [r"\<!--", "a", "-->"]),
+        ("<!-- ` --> a `b`", []),
+        ("a <!-- ` --> b `c`", ["a", "b", "`c`"]),
+        ("a `<!--` b `-->`", ["a", "`<!--`", "b", "`-->`"]),
+    ],
+)
+def test_an_inline_comment_is_blanked(text: str, kept: list[str]) -> None:
+    assert markdown.masked(text, code_spans=False).split() == kept
+
+
+def test_html_is_kept_only_on_request() -> None:
+    text = "<div>\na\n</div>\n\nb"
+    assert markdown.masked(text, code_spans=False).split() == ["b"]
+    assert markdown.masked(text, code_spans=False, html=True) == text
 
 
 @given(MARKDOWN, st.booleans())
@@ -99,6 +143,21 @@ def test_code_lines_leave_out_the_fences() -> None:
         (r"[a](b\_c.md)", [(1, "b_c.md")]),
         ("`[a](b.md)`\n```\n[a](b.md)\n```\n<!-- [a](b.md) -->", []),
         ("[a]: b.md\n[a][b] [a] (c.md)", []),
+        ("Example:\n\n    [a](b.md)\n\n[c](d.md)", [(5, "d.md")]),
+        ("- a\n\n      [a](b.md)\n\n  [c](d.md)\n\n    [e](f.md)", [(5, "d.md"), (7, "f.md")]),
+        ("- a\n    - b\n        - [c](d.md)\n\n          [e](f.md)", [(3, "d.md"), (5, "f.md")]),
+        ("```\n- a\n    ```\n    b\n    ```\n```\n[c](d.md)\n```\n[a](b.md)\n```", [(7, "d.md")]),
+        ("<pre>\n[a](b.md)\n\n[a](b.md)\n</pre>\n[c](d.md)", [(6, "d.md")]),
+        ("<example>\n[a](b.md)\n</example>\n\n[c](d.md)", [(5, "d.md")]),
+        ("<details>\n[a](b.md)\n\n[c](d.md)\n</details>", [(4, "d.md")]),
+        ("- <!-- [a](b.md) -->\n- [c](d.md)", [(2, "d.md")]),
+        ("a <!-- [a](b.md) --> [c](d.md)", [(1, "d.md")]),
+        ("a <!--\n[a](b.md)\n--> [c](d.md)", [(3, "d.md")]),
+        ("[a](b&amp;c.md) [a](b&#x26;c.md) [a](b&c.md)", [(1, "b&c.md")] * 3),
+        (r"[a](b\&amp;c.md)", [(1, "b&amp;c.md")]),
+        ("[a](b&#" + "9" * 5000 + ";) [c](d.md)", [(1, "b&#" + "9" * 5000 + ";"), (1, "d.md")]),
+        ("[a [b](c.md) d](e.md) [f](g.md)", [(1, "c.md"), (1, "g.md")]),
+        ("[a ![b [c](d.md)](e.png) f](g.md)", [(1, "d.md")]),
     ],
 )
 def test_links(text: str, links: list[tuple[int, str]]) -> None:
@@ -113,6 +172,9 @@ def test_links(text: str, links: list[tuple[int, str]]) -> None:
         ("```\n@a.md\n```\n<!-- @b.md -->\n@c.md.", [(5, "c.md")]),
         (r"@my\ notes.md", [(1, "my notes.md")]),
         ("@ @... @~/a.md", [(1, "~/a.md")]),
+        ("a\n\n    @a.md\n\n@b.md", [(5, "b.md")]),
+        ("a <!-- @a.md --> @b.md", [(1, "b.md")]),
+        ("<example>\n@a.md\n</example>\n\n@b.md", [(5, "b.md")]),
     ],
 )
 def test_imports(text: str, imports: list[tuple[int, str]]) -> None:
@@ -122,22 +184,94 @@ def test_imports(text: str, imports: list[tuple[int, str]]) -> None:
 @pytest.mark.parametrize(
     ("text", "anchors"),
     [
-        ("# Hard rules", {"hard-rules"}),
-        ("## `verify.py`: *what* it does! ##", {"verifypy-what-it-does"}),
-        ("# snake_case and __init__", {"snake_case-and-init"}),
-        ("# `__init__` - a_b", {"__init__---a_b"}),
-        ("# [The plan](ROADMAP.md) & [ref][x]", {"the-plan--ref"}),
-        ("# a\n# a\n# a\n# a-1", {"a", "a-1", "a-2", "a-1-1"}),
-        ("One\nTwo\n===\n\nThree\n---", {"one-two", "three"}),
+        ("# Hard rules", {"hardrules"}),
+        ("## `verify.py`: *what* it does! ##", {"verifypywhatitdoes"}),
+        ("# snake_case and __init__", {"snakecaseandinit"}),
+        ("# `__init__` - a_b", {"initab"}),
+        ("# [The plan](ROADMAP.md) & [ref][x]", {"theplanref"}),
+        ("# a\n# a\n# a\n# a-1", {"a", "a1", "a2", "a11"}),
+        ("# a {#b}\n# a {#b}", {"ab", "a", "ab1", "a1", "b"}),
+        ("# \u2705\n# \u2705", {"1", "2"}),
+        ("One\nTwo\n===\n\nThree\n---", {"onetwo", "three"}),
         ("- # Item\n> ## Quote", {"item", "quote"}),
         ("<h2 align='x'>Html</h2>", {"html"}),
-        ("<a id=\"One\"></a> <a name='two'> <a id=three>", {"one", "two", "three"}),
-        ("# Übersicht 概要 हिन्दी", {"übersicht-概要-हिन्दी"}),
+        ("<a id=\"One\"></a> <a name='two-2'> <a id=three> <a id=->", {"one", "two2", "three"}),
+        ("# Übersicht 概要 हिन्दी", {"übersicht概要हिन्दी"}),
         ("```\n# a\n```\n<!-- # b -->\n---\n#c", set()),
     ],
 )
 def test_anchors(text: str, anchors: set[str]) -> None:
     assert markdown.anchors(text) == anchors
+
+
+@pytest.mark.parametrize(
+    ("text", "anchor"),
+    [
+        ("## Title {#my-id}", "my-id"),
+        ("## Title {#my-id}", "title"),
+        ("## Title {: .wide #my-id }", "my-id"),
+        ("(my-id)=\n## Title", "my-id"),
+        ("<h2><b>Set</b>up</h2>", "setup"),
+        ('<h1 align="center"><img src="a.png"> Setup</h1>', "setup"),
+        ('<h1 align="center">\n  Set\n  up\n</h1>', "set-up"),
+        ("## A & B", "a--b"),
+        ("## A & B", "a-b"),
+        ("---\n\n# Setup\n\n<a id=own>\n\n---\n", "setup"),
+        ("---\n\n# Setup\n\n<a id=own>\n\n---\n", "own"),
+        ("## \u2460 Setup", "-setup"),
+        ("## \u2460 Setup", "\u2460-setup"),
+        ("## CO\u2082 budget", "co-budget"),
+        ("## CO\u2082 budget", "co\u2082-budget"),
+        ("## \u26a0\ufe0f Warning", "\ufe0f-warning"),
+        ("## \u26a0\ufe0f Warning", "-warning"),
+        ("## A\u00a0b", "ab"),
+        ("## A\u00a0b", "a-b"),
+        ("> Title\n> ===", "title"),
+        ("- Title\n  ---", "title"),
+        ("## See <https://x.org>", "see-httpsxorg"),
+        ("## [Title](https://x.org/A_(b))", "title"),
+        ("## A <!-- note --> `<b>`", "a-b"),
+        ("## A &amp; b", "a--b"),
+        ("## v1.0", "v10"),
+        ("## v1.0", "v1-0"),
+        ("## \u2705 Done", "\u2705-done"),
+        ("## \u2705 Done", "-done"),
+        ("## \u2705 Done", "done"),
+        ("## 1\ufe0f\u20e3 Setup", "1\ufe0f\u20e3-setup"),
+        ("## 1\ufe0f\u20e3 Setup", "1-setup"),
+        ("## U\u0308ber", "\u00fcber"),
+        ("## \u00dcber", "u\u0308ber"),
+        ("## J\u030c", "\u01f0"),
+        ("## `__init__` - a_b", "__init__---a_b"),
+        ("## `__init__` - a_b", "__init__-a_b"),
+        ("## [The plan](ROADMAP.md) & [ref][x]", "the-plan--ref"),
+        ("One\nTwo\n===", "one-two"),
+        ("One\nTwo\n===", "onetwo"),
+        ("# &#" + "9" * 5000 + ";", "9" * 5000),
+        ("> ```\n> code\n\n## After", "after"),
+        ("- ```\n  code\n\n## After", "after"),
+        ("a\n\n    ```\n\n## After", "after"),
+        ("```\n- a\n    ```\n    b\n    ```\n```\n\n## After", "after"),
+        ("<important>\n## Inside\n</important>", "inside"),
+        ("<div>\n<a id=own></a>\n</div>", "own"),
+        ("<!-- note --><a id=own></a>", "own"),
+        ("<!-- a\nb --> <h2>Beside</h2>", "beside"),
+    ],
+)
+def test_an_anchor_that_some_host_gives_is_known(text: str, anchor: str) -> None:
+    assert markdown.anchor_key(anchor) in markdown.anchors(text)
+
+
+def test_repeated_headings_are_numbered_for_every_host() -> None:
+    known = markdown.anchors("# A & b\n# A & b\n# A b")
+    spellings = ("a--b", "a--b-1", "a-b", "a-b-1", "a-b-2", "a-b_1", "a-b_2")
+    assert {markdown.anchor_key(spelling) for spelling in spellings} <= known
+    assert "ab3" not in known
+
+
+@pytest.mark.parametrize("anchor", ["install", "installations", "installation-1", "2-installation"])
+def test_an_anchor_with_other_letters_or_digits_is_unknown(anchor: str) -> None:
+    assert markdown.anchor_key(anchor) not in markdown.anchors("# Installation")
 
 
 @pytest.mark.parametrize(
@@ -205,6 +339,9 @@ def test_a_target_becomes_a_path_inside_the_root(
     [
         *("[", "`", "*", "_", "<!--", "[](", '[](a "', "[](<", "`` ` ", "**a ", "*a_", " ", "\\"),
         *("<h1", "<a ", "id ", "![", "- ", "1. ", ">", "#", "@", "@\\ ", "a\n", "# a\n", "- ```\n"),
+        *("- + ", "- > ", "-->", "<!-- `", "<h1>", "<h1><b>", "{#", "{#a ", "(", "&", "&#9", "<b "),
+        *("[a](", "[a](b) ", "[[a](b)", "![[a](b)", "<b>\n", "<div>\n\n", "---\n", "    a\n\n"),
+        *("> > > a\n\n", "> ```\n\n", "<!--\n", "\\<!--"),
     ],
 )
 def test_a_hostile_line_takes_linear_time(read: Callable[[str], object], unit: str) -> None:
@@ -212,4 +349,13 @@ def test_a_hostile_line_takes_linear_time(read: Callable[[str], object], unit: s
     start = time.perf_counter()
     read(text)
     # Quadratic work on 200 kB takes minutes; the wide margin is for a slow, busy machine.
+    assert time.perf_counter() - start < 10
+
+
+@pytest.mark.parametrize("opening", ["> " * 30_000, "- " * 30_000, "- > " * 15_000, "1. " * 30_000])
+@pytest.mark.parametrize("line", ["\n", "a\n", " a\n", ">\n", "- a\n", "> a\n", "\n    a\n"])
+def test_many_lines_below_a_deep_nesting_take_linear_time(opening: str, line: str) -> None:
+    text = f"{opening}a\n" + line * 30_000
+    start = time.perf_counter()
+    markdown.links(text)
     assert time.perf_counter() - start < 10
