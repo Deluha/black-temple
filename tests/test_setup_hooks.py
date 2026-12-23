@@ -105,6 +105,7 @@ def test_every_place_of_a_repeated_command_has_its_own_line() -> None:
         ("(x/a.sh)", ["x/a.sh"]),
         ("cat < x/in.sh > x/out.sh 2>&1", []),
         ("x/a.sh>x/out", ["x/a.sh"]),
+        ("x/a.sh&<y x/b.sh", ["x/a.sh", "x/b.sh"]),
         ('cd "$CLAUDE_PROJECT_DIR" && ./x/a.sh && $CLAUDE_PROJECT_DIR/b.sh', ["b.sh"]),
         ("command cd y && ./x/a.sh; bash $CLAUDE_PROJECT_DIR/b.sh", ["b.sh"]),
     ],
@@ -138,6 +139,7 @@ def test_a_started_script_is_found(command: str, paths: list[str]) -> None:
         *(".build/a.sh", "bazel-bin/x/a.sh", "ios/Pods/x/a.sh", ".pixi/envs/a.py"),
         # Without a suffix: perhaps built or installed, or an argument.
         *("x/tool", "./bin/golangci-lint run", "$CLAUDE_PROJECT_DIR/x/tool", "y/.claude/tool"),
+        ".claude-plugin/bin/tool",
         *("Pods/SwiftFormat/swiftformat .", ".build/release/hook", ".claude/../x/tool"),
         *("bash .claude/hooks/a", "echo .claude/hooks/a", "cd y; .claude/hooks/a"),
         # Run somewhere else, or not at all.
@@ -162,7 +164,8 @@ def test_a_started_script_is_found(command: str, paths: list[str]) -> None:
         *('grep -c "|" x/a.md', "grep -v ';' x/a.txt", "find y -exec x/a.sh {} \\;"),
         *('files=(x/a.py x/b.py); ruff check "${files[@]}"', "bash <(curl -L x.org/x/a.sh)"),
         *("echo $((x/a.sh))", "echo !(x/a.sh)", "X=`cat x/b.sh y` true"),
-        *("echo $(cat) x/a.sh", "echo a \\\n x/a.sh"),
+        *("echo $(cat) x/a.sh", "echo $(cat)>y x/a.sh", "echo $(cat)&>y x/a.sh"),
+        *("echo a \\\n x/a.sh"),
         "X=${Y:-a x/b.sh c} true",
         # Perhaps the value of a setting, which must not be shown.
         *("API-KEY=se/cret ./x/a.sh", "KEYS=(se/cret)", "KEY= se/cret", "KEY=a se/cret x"),
@@ -195,6 +198,9 @@ def test_a_word_that_is_no_certain_script_is_passed_over(command: str) -> None:
         "go build -o x/a.sh ./cmd && x/a.sh",
         "cp y/a.sh x/a.sh && bash x/a.sh",
         "git clone https://x.org/x x && x/a.sh",
+        "./x/tool run && bash x/a.sh",
+        "echo a\n>&2 ./x/tool run\nbash x/a.sh",
+        "true;>x/a.sh cat y; bash x/a.sh",
         "curl -L x.org > x/a.sh && bash x/a.sh",
         "cat y > x/a.sh; bash x/a.sh",
         "cat y > a.sh; bash $CLAUDE_PROJECT_DIR/x/a.sh",
@@ -228,14 +234,18 @@ def test_a_sourced_script_may_change_the_directory() -> None:
         "X=$(cat) && x/a.sh",
         "A=1\nx/a.sh",
         "echo a >> y/log; x/a.sh",
+        *("x/a.sh &>log", "(x/a.sh)>log"),
     ],
 )
 def test_a_script_after_harmless_commands_is_not_guarded(command: str) -> None:
     assert started(command) == [StartedScript("hooks.Stop", "x/a.sh", 1, guarded=False)]
 
 
-def test_a_started_script_does_not_guard_the_next() -> None:
-    assert [script.guarded for script in started("x/a.sh && y/a.sh; x/b.sh")] == [False] * 3
+@pytest.mark.parametrize(
+    "command", ["x/a.sh && y/a.sh", "x/a.sh;>log y/a.sh", "x/a.sh\n>&2 y/a.sh"]
+)
+def test_a_started_script_does_not_guard_the_next(command: str) -> None:
+    assert [script.guarded for script in started(f"{command}; x/b.sh")] == [False] * 3
 
 
 @pytest.mark.parametrize(
@@ -243,21 +253,31 @@ def test_a_started_script_does_not_guard_the_next() -> None:
     [
         ("bash x/a.sh 2>/dev/null || bash x/b.sh", [True, False]),
         ("x/a.sh||x/b.sh ||\n exec x/c.sh", [True, True, False]),
-        ("x/a.sh && echo a | cat || x/b.sh", [True, False]),
-        ("x/a.sh |& cat || x/b.sh", [True, False]),
         ("x/a.sh $(cat) || x/b.sh", [True, False]),
-        ("x/a.sh || { x/b.sh; }", [True, False]),
-        ("(x/a.sh) || (x/b.sh)", [True, False]),
+        ("x/a.sh ||>log x/b.sh", [True, False]),
+        ("(x/a.sh)>log || x/b.sh", [True, False]),
         ("x/a.sh || .claude/b", [True, False]),
         ("x/a.sh || bash $HOME/b.sh", [True]),
         ("x/a.sh || x/a.sh || x/b.sh", [True, True, False]),
-        # No fallback of x/a.sh.
+        # Whatever stands between, the "||" may belong to the script.
+        ("x/a.sh && echo a |& cat || x/b.sh", [True, False]),
+        ("x/a.sh\ntrue || x/b.sh", [True, False]),
+        ("x/a.sh || echo b || x/b.sh", [True, False]),
+        ("x/a.sh || echo b; x/b.sh", [True, False]),
+        ("x/a.sh || cat | x/b.sh", [True, False]),
+        ("{ x/a.sh; } || x/b.sh", [True, True]),
+        ("x/a.sh && { echo ok; } || x/b.sh", [True, True]),
+        ("(\nx/a.sh\n) || (x/b.sh)", [True, False]),
+        ("x/a.sh || { echo b >&2; x/b.sh; }", [True, False]),
+        ("x/a.sh || if [ -f x/b.sh ]; then x/b.sh; fi", [True, True]),
+        ("x/a.sh || { cd y && bash $CLAUDE_PROJECT_DIR/x/b.sh; }", [True, True]),
+        # No other script after a later "||". The second try is guarded because the first names it.
         ("x/a.sh || x/a.sh", [False, True]),
-        ("x/a.sh; true || x/b.sh", [False, False]),
-        ("x/a.sh\ntrue || x/b.sh", [False, False]),
-        ("x/a.sh || true && x/b.sh", [False, False]),
-        ("x/a.sh || echo b || x/b.sh", [False, False]),
-        ("x/a.sh || echo b; x/b.sh", [False, False]),
+        ("./x/a.sh || x/a.sh", [False, True]),
+        ("x/a.sh || $CLAUDE_PROJECT_DIR/x/a.sh", [False, True]),
+        ("x/a.sh; x/b.sh || true", [False, False]),
+        ("x/a.sh | x/b.sh", [False, False]),
+        ("true || x/a.sh; x/b.sh", [False, False]),
     ],
 )
 def test_a_script_with_another_as_its_fallback_is_guarded(
@@ -349,6 +369,14 @@ def test_a_hostile_command_is_read_quickly(unit: str) -> None:
     start = time.perf_counter()
     scripts(command)
     assert time.perf_counter() - start < 10
+
+
+def test_many_different_fallbacks_are_read_quickly() -> None:
+    command = "||".join(f"x/{number}.sh" for number in range(11_000))
+    start = time.perf_counter()
+    found = started(command)
+    assert time.perf_counter() - start < 10
+    assert [script.guarded for script in found] == [True] * 10_999 + [False]
 
 
 def test_many_hooks_are_read_quickly() -> None:

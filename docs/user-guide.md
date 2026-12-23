@@ -144,9 +144,9 @@ ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
   directory, when an unknown option stands before it, when its path is computed or holds a space, `=` or
   `%`, or when it lies in a directory that is usually installed or generated, such as `node_modules`,
   `vendor`, `build` or `dist`. A script without a suffix such as `.sh` or `.py` is judged only when the
-  command starts it directly and it lies under `.claude/`. Not reported either are a script with another
-  as its fallback after `||`, and all scripts under `"disableAllHooks": true`. Most scripts passed over
-  are not listed either.
+  command starts it directly and it lies under `.claude/`. Not reported either are a script that has
+  another script anywhere after a later `||`, which may be its fallback, and all scripts under
+  `"disableAllHooks": true`. Most scripts passed over are not listed either.
 - `make` is judged only when the command names exactly one target: `make sure that it runs` is prose.
   Makefiles whose targets cannot be read off (includes, pattern rules, variables) are not judged.
 

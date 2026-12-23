@@ -25,9 +25,8 @@ SETTINGS = ".claude/settings.json"
 # Linux starts no longer command, and shlex takes quadratic time on a long word.
 _MAX_COMMAND = 128 * 1024
 _OPERATORS = "();<>|&\n"
-_REDIRECTIONS = frozenset("<>")
-# Like "&&", these leave it to a later "||" to deal with a failure.
-_PASS_FAILURE_ON = frozenset(("|", "|&", "(", ")"))
+# Where a redirection starts in such a run, which may hold the operator before it as well: "||>".
+_REDIRECTION = re.compile(r"&?>|<")
 # What shlex splits wrongly: arrays, process substitution, arithmetic, glob groups, backticks, and
 # quoted operators, which it returns like real ones. Also a new value for the project's directory.
 _UNCLEAR = re.compile(r"""[=<>(?*+@!]\(|`|\\[();<>|&]|(["'])[();<>|&\n]+\1|CLAUDE_PROJECT_DIR=""")
@@ -83,8 +82,8 @@ class StartedScript(NamedTuple):
     """Whether it may be missing without anything being wrong.
 
     An earlier part of the command may test for it or create it: any part that names the script, and
-    any command but the few known to do neither. Or another script takes its place after ``||``, or
-    the settings turn all hooks off.
+    any command but the few known to do neither. Or another script after a later ``||`` may take its
+    place, or the settings turn all hooks off.
     """
 
 
@@ -111,7 +110,7 @@ class _Start(NamedTuple):
     script: str
     """The word that is its script, empty when none certainly is."""
     replaced: bool
-    """Whether another script runs when this command fails."""
+    """Whether another script, after a later ``||``, may run when this one fails."""
 
 
 def started_scripts(text: str) -> list[StartedScript]:
@@ -200,20 +199,21 @@ def _scripts(hook: dict[str, object]) -> Iterator[tuple[str, int, bool]]:
 def _starts(commands: list[_Command]) -> list[_Start]:
     """Return what each command starts, read from the end, where the fallbacks stand."""
     starts = []
-    # The script that runs when the command at hand fails, the next script, and what is before it.
-    fallback = following = operator = ""
+    # The scripts with a "||" between them and the command at hand, and those still without one.
+    fallbacks: set[str | None] = set()
+    later: set[str | None] = set()
     for command in reversed(commands):
         words = list(dropwhile(_PREFIX.fullmatch, command.words))
         script = _script_word(words)
-        if "||" in operator:
-            # A second try of the same script is no fallback, but it may have one.
-            fallback = fallback if following == script else following
-        elif "&&" not in operator and operator not in _PASS_FAILURE_ON:
-            fallback = ""
-        starts.append(_Start(words, script, bool(fallback)))
-        # An empty command stands before a bracket or a line break: the script comes after it.
-        following = script if words else following
-        operator = command.operator
+        # However it is spelt, a second try of the same script is no fallback.
+        path = _path(script, relative=True)
+        starts.append(_Start(words, script, not fallbacks <= {path}))
+        if script:
+            later.add(path)
+        # Which part a "||" belongs to is not worked out: in doubt, the script has a fallback.
+        if "||" in command.operator:
+            fallbacks |= later
+            later.clear()  # adding them again at every "||" would take quadratic time
     return starts[::-1]
 
 
@@ -250,10 +250,11 @@ def _simple_commands(command: str) -> list[_Command]:
     redirected = False
     for token in tokens:
         if token and set(token) <= set(_OPERATORS):
-            redirected = not _REDIRECTIONS.isdisjoint(token)
-            if not redirected:
+            operator = _REDIRECTION.split(token, maxsplit=1)[0]
+            redirected = operator != token
+            if operator:
                 # What follows "$(...)" is an argument: the empty word takes the command's place.
-                commands.append(_Command([""] if token.endswith(")") else [], [], token))
+                commands.append(_Command([""] if operator.endswith(")") else [], [], operator))
         elif redirected:
             commands[-1].files.append(token)
             redirected = False
