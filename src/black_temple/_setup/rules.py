@@ -29,8 +29,8 @@ class Rule:
     """One rule of a guidance file."""
 
     id: str
-    """The file and a hash of the normalised text: ``CLAUDE.md#af818af190``. A second identical rule
-    in the file ends in ``-2``, a third in ``-3``."""
+    """The file and a hash of the normalised text, as in ``CLAUDE.md#af818af190``. A second
+    identical rule in the file ends in ``-2``, a third in ``-3``."""
 
     path: str
     """The file, relative to the root, with forward slashes."""
