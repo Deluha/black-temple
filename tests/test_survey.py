@@ -159,6 +159,7 @@ def test_links_in_a_linked_file_start_from_the_file_itself(
             "b.md#readme-gone",
             "b.md#1",
         ),
+        *("b.md#anchor-gone", "b.md#__tabbed_1", "b.md#readme-ov"),
     ],
 )
 def test_a_dead_anchor_is_found(root: Path, write: Write, target: str) -> None:
@@ -174,6 +175,7 @@ def test_a_dead_anchor_is_found(root: Path, write: Write, target: str) -> None:
         *("b.md#L10-20", "b.md#L10C5-L12C3", "b.md#user-content-there", "b.md#user-content-own"),
         *("b.md#markdown-header-there", "b.md#markdown-header-own", "b.md#readme", "b.md#_1"),
         *("b.md#fn1", "b.md#fnref1", "b.md#user-content-fn-1", "b.md#user-content-fnref-note-2"),
+        *("b.md#anchor-2024", "b.md#readme-ov-file", "b.md#__tabbed_1_1"),
         *("b.md#L10", "b.md#L10-L20", "b.md#top", "b.md#:~:text=x", "b.md#<name>", "b.py#gone"),
         *(
             "absent.md#gone",
@@ -202,6 +204,7 @@ def test_an_anchor_that_is_not_certainly_dead_is_left_alone(
         *(("U\u0308ber", "%C3%BCber"), ("\u00dcber", "u%CC%88ber")),
         *(("Installation", "\u2705"), ("Installation", "%E2%9C%85"), ("Installation", "-")),
         ("Installation", "user-content-%E2%9C%85"),
+        *(("Caf\u00e9", "cafe"), ("Caf\u00e9", "caf%C3%A9"), ("2024", "anchor-2024")),
         ("Markdown header rules", "markdown-header-rules"),
         ("Markdown header rules", "markdown-header-markdown-header-rules"),
     ],
@@ -211,6 +214,13 @@ def test_the_spelling_of_any_host_is_accepted(
 ) -> None:
     write({"CLAUDE.md": f"[x](b.md#{fragment})", "b.md": f"# {heading}"})
     assert found(root, _findings.DEAD_ANCHOR) == []
+
+
+def test_a_file_with_an_unclear_heading_is_not_judged(root: Path, write: Write) -> None:
+    write({"b.md": "# Setup\n\n## Use <skill_name>", "c.md": "# Setup"})
+    write({"CLAUDE.md": "[x](b.md#gone)\n\n[x](c.md#gone)"})
+    message = f"the link to c.md#gone {ANCHOR_ADVICE}"
+    assert found(root, _findings.DEAD_ANCHOR) == [("CLAUDE.md", 3, message)]
 
 
 def test_a_part_of_a_heading_is_no_anchor(root: Path, write: Write) -> None:

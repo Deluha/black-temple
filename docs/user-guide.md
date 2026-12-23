@@ -124,9 +124,12 @@ ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
   over more than two lines.
 - A link is not checked when its target starts with `/` or `~`, leads out of the repository, or holds a
   sign of a placeholder or pattern: `<`, `{`, `$` or `*`.
-- An anchor is checked only in a Markdown file, and only by its letters and digits, because code hosts
-  differ on the rest: `#set-up` finds the heading "Setup". Where hosts read a heading differently,
-  each usual reading is accepted, and so are the anchors that hosts add: `#top`, `#readme`, `#L10`, `#_1`.
+- An anchor is checked only in a Markdown file, and only by its letters and digits, without accents,
+  because code hosts differ on the rest: `#set-up` finds the heading "Setup". Anchors that hosts add are
+  accepted: `#top`, `#readme`, `#L10`, `#_1`, `#anchor-2024`.
+- A file is not checked for anchors when one of its headings holds markup that hosts read differently, such
+  as an image, a reference link, a footnote, braces other than a `{#id}` at the end, a placeholder like
+  `<skill_name>`, an emoji code, a formula, an escaped bracket, or a tag beside a link.
 - A missing import is reported only when it ends in `.md` or starts with `./` or `../`; any other `@name`
   may be a person or a package.
 - A path is not reported as missing when it names a personal file (`CLAUDE.local.md`,
@@ -160,11 +163,12 @@ try:
 except SetupError as err:
     raise SystemExit(str(err)) from err
 for finding in findings:
-    print(f"{finding.path}:{finding.line} {finding.kind}: {finding.message}")
+    print(f"{finding.path!r}:{finding.line} {finding.kind}: {finding.message}")
 ```
 
 A `Finding` has the fields `kind`, `severity`, `path`, `line` and `message`. Characters that cannot be
-printed are escaped in `message` but not in `path`, which names the file as it is. `load_setup` raises
-`SetupError`, a child of `BlackTempleError`, when the directory or one of its setup files cannot be read
-or when it holds no setup; `survey` raises it when a file can no longer be read. The full list is in the
+printed are escaped in `message` but not in `path`, which names the file as it is; `!r` escapes them for
+the terminal. `load_setup` raises `SetupError`, a child of `BlackTempleError`, when the directory or one
+of its setup files cannot be read or when it holds no setup; `survey` raises it when a file can no longer
+be read. The full list is in the
 [API reference](reference/api/black_temple/index).

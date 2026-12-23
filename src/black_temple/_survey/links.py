@@ -21,11 +21,13 @@ _PLACEHOLDER = re.compile(r"[<{$*]")
 _FILE = re.compile(r".*\.md|\.\.?/[\w./ -]+", re.DOTALL | re.IGNORECASE | re.ASCII)
 # GitHub and Bitbucket put these before every anchor in the page.
 _HOST_PREFIX = re.compile(r"^(?:user-content-|markdown-header-)")
-# Fragments a browser or a host may understand in any file: lines, a text, footnotes, the README and
-# the numbers MkDocs gives to headings without an ASCII letter.
+# Fragments a browser or a host may understand in any file: lines, a text, footnotes, the README, a
+# tab of MkDocs Material, and the numbers that MkDocs gives to headings without an ASCII letter and
+# GitLab to those that are only a number.
 _BUILT_IN = re.compile(
-    r"top|readme|_[0-9]+|l[0-9]+(?:c[0-9]+)?(?:-l?[0-9]+(?:c[0-9]+)?)?|:~:.*|fn(?:ref)?[0-9:-].*",
-    re.DOTALL | re.IGNORECASE,
+    r"""top | readme(?:-ov-file)? | _[0-9]+ | anchor-[0-9]+ | __tabbed_[0-9]+_[0-9]+
+    | l[0-9]+(?:c[0-9]+)?(?:-l?[0-9]+(?:c[0-9]+)?)? | :~:.* | fn(?:ref)?[0-9:-].*""",
+    re.VERBOSE | re.DOTALL | re.IGNORECASE,
 )
 
 
@@ -53,7 +55,7 @@ def dead_links(context: Context) -> Iterator[Finding]:
 
 def dead_anchors(context: Context) -> Iterator[Finding]:
     """Yield links to a heading that an existing Markdown file does not have."""
-    known: dict[str, set[str] | None] = {}
+    known: dict[str, set[str] | None] = {}  # None for a file that cannot be judged
     for guide in context.guides:
         for line, target in links(guide.text):
             path, fragment = _destination(guide, target)

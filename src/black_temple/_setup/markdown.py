@@ -12,12 +12,11 @@ import posixpath
 import re
 import unicodedata
 from bisect import bisect_left
-from functools import partial
 from itertools import zip_longest
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Iterable, Iterator
 
 MARKER = r"(?:[-*+]|[0-9]{1,9}[.)])"
 """The regular expression of a list marker, without the space after it."""
@@ -55,22 +54,30 @@ _TARGET = re.compile(
 _ENTITY = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
 _ESCAPED = re.compile(rf"\\([!-/:-@\[-`{{-~])|{_ENTITY.pattern}")
 _IMPORT = re.compile(r"(?<!\S)@((?:\\ |[^\s@])+)")
+_YAML_KEY = re.compile(r"\s*[\w-]+:\s")
 _ATX = re.compile(r"#{1,6}(?:[ \t]+(.*))?")
 _HTML_HEADING = re.compile(r"<h[1-6][^<>]*>([^<]*(?:<(?!/?h[1-6])[^<]*)*)</h[1-6]>", re.IGNORECASE)
 _HTML_ID = re.compile(r"\b(?:id|name)\s*=\s*[\"']?([^\"'\s<>]+)", re.IGNORECASE)
 _ATTRIBUTES = re.compile(r"\{[^#{}]*#([^\s{}]+)(?:\s[^{}]*)?\}")  # {#my-id}, {: .class #my-id }
-# The same with a class or a key alone: {.unnumbered}, {: .wide }, {lang=en}
-_ATTRIBUTE_BLOCK = re.compile(r"\{(?::|\s*\.|\s*[\w-]+=|[^#{}]*#[^\s{}])[^{}]*\}")
+# At the end of a heading and without markup, so a host that shows it shows it as written.
+_TRAILING_ID = re.compile(r"\{[^#{}<&\[\0]*#[^\s{}<&\[\0][^{}<&\[\0]*\}\s*\Z")
 _MYST_TARGET = re.compile(r"^[ \t>]*\(([^()\n]+)\)=[ \t]*$", re.MULTILINE)
 _COMMENT = re.compile(r"<!--(?:(?!-->|<!--).)*-->", re.DOTALL)
 _AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\0]*|[^\s<>@\0]+@[^\s<>\0]+)>")
-_TAG = re.compile(r"</?[A-Za-z][^<>\0]*>")
-_ADDRESS = r"\((?:[^()\0]|\([^()\0]*\))*\)"
-_IMAGE = re.compile(rf"!\[[^\[\]\0]*\]{_ADDRESS}")
-# One pair of brackets may stand in the text, unless it is a link itself. As no deeper one may, at
-# most two searches read the same character, which keeps them linear.
-_LINK_TEXT = r"[^\[\]]*(?:\[[^\[\]]*\](?![(\[])[^\[\]]*)*"
-_LINK = re.compile(rf"\[({_LINK_TEXT})\](?:{_ADDRESS}|\[[^\[\]\0]*\])")
+# Without markup in an attribute: a host that shows the tag as text reads that too.
+_TAG = re.compile(
+    r"""</?[A-Za-z][A-Za-z0-9-]*
+    (?:\s(?: [^<>{&\[\0"'] | "[^<>{&\[\0"]*" | '[^<>{&\[\0']*' )*)?/?>""",
+    re.VERBOSE,
+)
+# Only the plain form, [text](address "title"), and not behind a "]", where it may be a reference.
+_LINK = re.compile(
+    r'(?<![!\]])\[(?!\^)([^\[\]]*)\]\((?:[^\s()<>\0]|\([^\s()<>\0]*\))*(?:\s+"[^"\0]*")?\)'
+)
+_ESCAPED_MARKUP = re.compile(r"\\[\[\]()<>!&`\\]")
+# In this order: attributes and templates, images, footnotes, other links, references, nested
+# brackets, what is no plain tag (<skill_name>), mathematics, emoji codes.
+_DOUBTFUL = re.compile(r"[{}]|!\[|\[\^|\]\(|\]\s?\[|\[[^\[\]]*\[|<[A-Za-z/!?%]|\$[^$]*\$|:[\w+-]+:")
 _EMPHASIS = re.compile(r"\\.|\*+|_+", re.DOTALL)
 
 
@@ -150,20 +157,29 @@ def imports(text: str) -> list[tuple[int, str]]:
     return [(line, target) for line, target in zip(lines, targets, strict=True) if target]
 
 
-def anchors(text: str) -> set[str]:
+def anchors(text: str) -> set[str] | None:
     """Return the :func:`anchor_key` of every anchor a link can name: headings and explicit ids.
 
-    In doubt a line counts as a heading: a missing anchor is reported as an error, a spare one is
-    not.
+    None when hosts may read a heading in more ways than are compared, because nothing then proves
+    that an anchor is missing. For the same reason a line counts as a heading in doubt.
     """
     lines = text.split("\n")
     end = _front_matter_end(lines)
     # What was read as front matter may be text below a thematic break.
-    parts = [text, "\n".join(lines[1:end])] if end else [text]
+    front_matter = "\n".join(lines[1:end]) if end else ""
+    parts = (text, front_matter)
+    # Unless it starts with a key: no page shows "description: Use <skill_name>" as a heading that
+    # somebody links to, and a skill with it would never be judged.
+    is_yaml = _YAML_KEY.match(front_matter) is not None
+    titles = [(title, False) for title in _headings(text)]
+    titles += [(title, is_yaml) for title in _headings(front_matter)]
     found: set[str] = set()
     repeats: dict[str, int] = {}
-    for title in (title for part in parts for title in _headings(part)):
-        for base in _heading_keys(title):
+    for title, may_be_doubtful in titles:
+        keys = _heading_keys(title)
+        if keys is None and not may_be_doubtful:
+            return None
+        for base in keys or ():
             key = base
             while key in found or not key:  # a heading without a letter gets only a number
                 repeats[base] = repeats.get(base, 0) + 1
@@ -179,11 +195,11 @@ def anchors(text: str) -> set[str]:
 def anchor_key(name: str) -> str:
     """Return the letters and digits of a heading, an id or a link's fragment, in lower case.
 
-    Hosts write the anchor of one heading differently in punctuation, spaces, emoji and Unicode
-    form, so only what they agree on can prove that an anchor is missing.
+    Hosts write the anchor of one heading differently in punctuation, spaces, emoji, accents and
+    vowel marks, so only what they agree on can prove that an anchor is missing.
     """
-    # Lower case first: a small letter may have a composed form where its capital has none.
-    return "".join(filter(_is_in_key, unicodedata.normalize("NFC", name.lower())))
+    letters = _decomposed(name.lower(), "NFD")
+    return "".join(char for char in letters if char.isalpha() or char.isdecimal())
 
 
 def heading(content: str) -> str | None:
@@ -198,7 +214,8 @@ def heading(content: str) -> str | None:
 
 def strip_emphasis(text: str) -> str:
     """Return ``text`` without its paired ``*`` and ``_`` markers; inline code stays as it is."""
-    return _outside_code(text, _without_emphasis)
+    outside, spans = _cut_code(text)
+    return _put_back(_without_emphasis(outside), spans)
 
 
 def target_path(source: str, target: str) -> str | None:
@@ -518,46 +535,49 @@ def _headings(text: str) -> Iterator[str]:
         yield match[1]
 
 
-def _heading_keys(title: str) -> Iterable[str]:
-    """Return the keys that a heading may have, as hosts differ in what they take for markup.
+def _heading_keys(title: str) -> Iterable[str] | None:
+    """Return the keys that a heading may have, None when hosts may read it in other ways too.
 
     Repeats are not numbered yet.
     """
-    names = (title, _ATTRIBUTE_BLOCK.sub("", title))
-    readings = [_outside_code(name, _without_markup) for name in names]
-    # Not all that looks like markup is: <skill_name> is no tag, and \[a\](b) no link.
-    readings += [_outside_code(name, partial(_without_markup, tags=True)) for name in names]
-    readings += names
+    outside, spans = _cut_code(title)
+    bare = _TRAILING_ID.sub("", outside)
+    shown = _as_shown(bare)
+    if shown is None:
+        return None
+    # Some hosts take the id block for text, some all markup.
+    names = (shown, shown + outside[len(bare) :], bare, outside)
+    readings = [_put_back(name, spans) for name in names]
     # Python-Markdown drops what is not ASCII; of a title in another script nothing is left.
     in_ascii = [
-        unicodedata.normalize("NFKD", reading).encode("ascii", "ignore").decode()
-        for reading in dict.fromkeys(readings)
+        _decomposed(reading, "NFKD").encode("ascii", "ignore").decode() for reading in readings
     ]
     return dict.fromkeys([*map(anchor_key, readings), *filter(None, map(anchor_key, in_ascii))])
 
 
-def _is_in_key(char: str) -> bool:
-    # Marks count as letters: without them Hindi or Thai words lose their vowels. Not so those that
-    # only make an emoji out of a sign or a digit; hosts and authors drop them at will.
-    category = unicodedata.category(char)
-    is_letter = category[0] == "L" or category in {"Mn", "Mc", "Nd"}
-    return is_letter and char not in "\ufe0e\ufe0f"
+def _as_shown(text: str) -> str | None:
+    """Return a heading's text outside code as a page shows it, None when hosts differ on that."""
+    uncommented = _COMMENT.sub("", text)
+    untagged = _TAG.sub("", uncommented)
+    addressed = _AUTOLINK.sub(r"\1", untagged)
+    unlinked = _LINK.sub(r"\1", addressed)
+    shown = _ENTITY.sub(lambda match: html.unescape(match[0]), unlinked)
+    # Some hosts show comments or tags as text. With one kind of markup that is the heading as
+    # written; with two it would be a reading of its own.
+    kinds = (text != uncommented) + (uncommented != untagged) + (addressed != shown)
+    is_doubtful = kinds > 1 or _ESCAPED_MARKUP.search(text) or _DOUBTFUL.search(unlinked)
+    return None if is_doubtful else shown
 
 
-def _without_markup(text: str, *, tags: bool = False) -> str:
-    """Return ``text`` as a page shows it; ``tags`` keeps what looks like one."""
-    text = _AUTOLINK.sub(r"\1", _COMMENT.sub("", text))
-    if not tags:
-        text = _TAG.sub("", text)
-    text = _LINK.sub(r"\1", _IMAGE.sub("", text))
-    return _ENTITY.sub(lambda match: html.unescape(match[0]), text)
+def _decomposed(text: str, form: Literal["NFD", "NFKD"]) -> str:
+    """Return ``text`` with every character taken apart into its letter and its marks."""
+    # One by one: normalising a long run of alternating marks at once takes quadratic time in
+    # Python 3.11.9, 3.13.x and 3.14.2.
+    return "".join(unicodedata.normalize(form, char) for char in text)
 
 
-def _outside_code(text: str, change: Callable[[str], str]) -> str:
-    """Apply ``change`` to ``text`` with each inline code span reduced to one NUL.
-
-    ``change`` keeps every NUL, so the spans find their places again.
-    """
+def _cut_code(text: str) -> tuple[str, list[str]]:
+    """Return ``text`` with each inline code span reduced to one NUL, and the spans."""
     text = text.replace("\0", "\ufffd")
     outside = []
     spans = []
@@ -569,8 +589,12 @@ def _outside_code(text: str, change: Callable[[str], str]) -> str:
         spans.append(text[start:end])
         position = end
     outside.append(text[position:])
-    parts = change("\0".join(outside)).split("\0")
-    return "".join(part + span for part, span in zip_longest(parts, spans, fillvalue=""))
+    return "\0".join(outside), spans
+
+
+def _put_back(text: str, spans: list[str]) -> str:
+    """Return ``text`` with the spans in place of its NULs, of which it kept every one."""
+    return "".join(part + span for part, span in zip_longest(text.split("\0"), spans, fillvalue=""))
 
 
 def _without_emphasis(text: str) -> str:

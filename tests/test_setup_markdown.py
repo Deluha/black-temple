@@ -193,7 +193,7 @@ def test_imports(text: str, imports: list[tuple[int, str]]) -> None:
         ("## `verify.py`: *what* it does! ##", {"verifypywhatitdoes"}),
         ("# snake_case and __init__", {"snakecaseandinit"}),
         ("# `__init__` - a_b", {"initab"}),
-        ("# [The plan](ROADMAP.md) & [ref][x]", {"theplanref", "theplanroadmapmdrefx"}),
+        ("# [The plan](ROADMAP.md) & [ref]", {"theplanref", "theplanroadmapmdref"}),
         ("# a\n# a\n# a\n# a-1", {"a", "a1", "a2", "a11"}),
         ("# a {#b}\n# a {#b}", {"ab", "a", "ab1", "a1", "b"}),
         ("# \u2705\n# \u2705", {"1", "2"}),
@@ -201,13 +201,20 @@ def test_imports(text: str, imports: list[tuple[int, str]]) -> None:
         ("- # Item\n> ## Quote", {"item", "quote"}),
         ("<h2 align='x'>Html</h2>", {"html"}),
         ("<a id=\"One\"></a> <a name='two-2'> <a id=three> <a id=->", {"one", "two2", "three"}),
-        ("# Übersicht 概要 हिन्दी", {"übersicht概要हिन्दी", "ubersicht"}),
+        ("# Übersicht 概要 हिन्दी", {"ubersicht概要हनद", "ubersicht"}),
+        ("# Café\n# Café", {"cafe", "cafe1"}),
         ("# 概要", {"概要"}),
         ("```\n# a\n```\n<!-- # b -->\n---\n#c", set()),
     ],
 )
 def test_anchors(text: str, anchors: set[str]) -> None:
     assert markdown.anchors(text) == anchors
+
+
+def known(text: str) -> set[str]:
+    found = markdown.anchors(text)
+    assert found is not None
+    return found
 
 
 @pytest.mark.parametrize(
@@ -250,7 +257,8 @@ def test_anchors(text: str, anchors: set[str]) -> None:
         ("## J\u030c", "\u01f0"),
         ("## `__init__` - a_b", "__init__---a_b"),
         ("## `__init__` - a_b", "__init__-a_b"),
-        ("## [The plan](ROADMAP.md) & [ref][x]", "the-plan--ref"),
+        ("## [The plan](ROADMAP.md) & [ref]", "the-plan--ref"),
+        ('## [The plan](a_(b).md "Title") now', "the-plan-now"),
         ("One\nTwo\n===", "one-two"),
         ("One\nTwo\n===", "onetwo"),
         ("# &#" + "9" * 5000 + ";", "9" * 5000),
@@ -262,60 +270,126 @@ def test_anchors(text: str, anchors: set[str]) -> None:
         ("<div>\n<a id=own></a>\n</div>", "own"),
         ("<!-- note --><a id=own></a>", "own"),
         ("<!-- a\nb --> <h2>Beside</h2>", "beside"),
-        ("# ![Logo](a.png) Title", "title"),
-        ("## The <skill_name> folder", "the-skill_name-folder"),
-        ("## Edit <path/to/file>", "edit-pathtofile"),
-        ("## [Edit](a.md) <path/to/file>", "edit-pathtofile"),
-        (r"## Vec\<T\> layout", "vect-layout"),
-        (r"## The \<important\> tag", "the-important-tag"),
         ('## <a id="x"></a>Setup', "setup"),
         ("## The <b>big</b> one", "the-big-one"),
-        (r"# foo\[bar\](baz)", "foobarbaz"),
-        ("# [foo [bar]](x.md)", "foo-bar"),
-        ("# [foo [bar](y)](x)", "foo-barx"),
-        ("## Setup {.unnumbered}", "setup"),
-        ("## Setup {.unnumbered}", "setup-unnumbered"),
-        ("## Setup {: .wide }", "setup"),
-        ("## Setup { lang=en }", "setup"),
-        ("## Setup {.wide}\n## Setup {.wide}", "setup-1"),
+        ("## Vec<T> layout", "vec-layout"),
+        ("## Vec<T> layout", "vect-layout"),
+        ("## The <b>big</b> one {#x}", "the-big-one"),
+        ("## The <b>big</b> one {#x}", "the-big-one-x"),
+        ("## The <b>big</b> one {#x}", "the-bbigb-one"),
+        ("## The <b>big</b> one {#x}", "the-bbigb-one-x"),
         ("# Café rules", "cafe-rules"),
         ("# Café rules", "café-rules"),
         ("# Café\n# Café", "cafe_1"),
+        ("# हिन्दी", "हिन्दी"),
+        ("# हिन्दी", "हनद"),
         ("## CO\u2082 budget", "co2-budget"),
     ],
 )
 def test_an_anchor_that_some_host_gives_is_known(text: str, anchor: str) -> None:
-    assert markdown.anchor_key(anchor) in markdown.anchors(text)
+    assert markdown.anchor_key(anchor) in known(text)
 
 
-def test_repeated_headings_are_numbered_for_every_host() -> None:
-    known = markdown.anchors("# A & b\n# A & b\n# A b")
-    spellings = ("a--b", "a--b-1", "a-b", "a-b-1", "a-b-2", "a-b_1", "a-b_2")
-    assert {markdown.anchor_key(spelling) for spelling in spellings} <= known
-    assert "ab3" not in known
+@pytest.mark.parametrize(
+    "title",
+    [
+        *("Setup {.unnumbered}", "Setup {: .wide }", "Setup { lang=en }", "A {#b} c"),
+        *("Use {name}", "Use {wide}", "A {", "A }", "A {#b `c`}", "A {`c` #b}", "A {#b &amp;}"),
+        *("![Logo](a.png) Title", "Guide [![Build][ci]][l]", "![Build] x", r"\![a](b) c"),
+        *("Title[^1]", "Title [^1](a)", "[The plan](a.md) & [ref][x]", "[ref] [x]"),
+        *("[r][s](b)", "[a](x(y(z))) w", "[a](`b`) c", "[a](b 'c') d", "[a](b c) d"),
+        *("[foo [bar]](x.md)", "[foo [bar](y)](x)", "[foo [bar]", "Use a[i][j] &amp; b"),
+        *(r"[a\]b](x) d", r"foo\[bar\](baz)", r"\[a [b] c](d) &amp; e", r"\[a](b) [c](d)"),
+        *(r"a\[ b", r"a\] b", r"a\( b", r"a\) b", r"a\< b", r"a\> b", r"a\! b", r"a\` b"),
+        *(r"a\\ b", r"a\&amp; b", r"\<b> <i>c</i>", r"Vec\<T\> layout"),
+        *("The <skill_name> folder", "Edit <path/to/file>", "The <b>big</b> <skill_name>"),
+        *("A </b_> c", "A <!b> c", "A <?b?> c", "A <%b%> c", "A <b"),
+        *('<b title="`a`">b</b> c', '<b title="<i>">b</b> c', "<b title='>'>b</b> c"),
+        *(
+            '<a title="b &amp; c">d</a>',
+            "<a title='[b](c)'>d</a>",
+            "<a b='{.c}'>d</a>",
+            "<a b=&amp;>c</a>",
+        ),
+        *("[Edit](a.md) <b>x</b>", "[a [b]](c) <b>x</b>", "<b>A</b> &amp; b"),
+        *("[Edit](a.md) <!-- x -->", "<b>A</b> <!-- x -->", "A &amp; b <!-- x -->"),
+        *("$a$ and b", "$`a`$ and b", ":bug: Fix", ":+1: Fix", ":a_b-1: Fix"),
+    ],
+)
+def test_a_heading_that_hosts_read_differently_is_doubtful(title: str) -> None:
+    assert markdown.anchors(f"# {title}") is None
 
 
-@pytest.mark.parametrize("anchor", ["install", "installations", "installation-1", "2-installation"])
-def test_an_anchor_with_other_letters_or_digits_is_unknown(anchor: str) -> None:
-    assert markdown.anchor_key(anchor) not in markdown.anchors("# Installation")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Use {name}\n===",
+        "Use\n<path/to/file>\n---",
+        "<h2>Use {name}</h2>",
+        "- ## Use {name}",
+        "# Clear\n\n## Use {name}\n\n## Clear",
+        "---\n\n# Use {name}\n\n---\n\n# Clear",
+        "---\nname: a\n---\n# Use {name}",
+    ],
+)
+def test_one_doubtful_heading_leaves_the_file_unjudged(text: str) -> None:
+    assert markdown.anchors(text) is None
 
 
 @pytest.mark.parametrize(
     ("text", "anchor"),
     [
-        ("## The <skill_name> folder", "the-skill_name"),
-        ("## The <skill_name> folder", "skill_name"),
-        (r"# foo\[bar\](baz)", "foo-baz"),
-        ("# [foo [bar]](x.md)", "bar"),
-        ("## Setup {.wide}", "wide"),
-        ("## Setup {.wide}\n## Setup {.wide}", "setup-2"),
-        ("## Use {name}", "use"),
+        ("## [1.2.0] - 2024-01-01", "120---2024-01-01"),
+        ("## [1.2.0](https://x.org) (2024-01-01)", "120-2024-01-01"),
+        ("## [1.2.0] (2024-01-01)", "120-2024-01-01"),
+        ("## Use `{name}` and `a[i][j]`", "use-name-and-aij"),
+        ("## Use `<a_b>`, `![a](b)`, `$a$` and `:bug:`", "use-a_b-ab-a-and-bug"),
+        ("## Price: $5", "price-5"),
+        ("## A &amp; b", "a--b"),
+        ("## [A](x.md) &amp; b", "a--b"),
+        ("## &lt;A&gt; &#123;b&#125;", "a-b"),
+        ("## The <b>big</b> one", "the-big-one"),
+        ("## [x] Done", "x-done"),
+        ("## Title {#my-id}", "title"),
+        ("## C# and F#", "c-and-f"),
+        (r"## C:\dir and a\_b", "cdir-and-a_b"),
+        ("## 1 < 2 > 0", "1--2--0"),
+        ("Use {name}\n\n# Clear", "clear"),
+        ("---\nname: a\ndescription: Use <skill_name>\n---\n# Clear", "clear"),
+    ],
+)
+def test_a_clear_heading_has_only_its_own_anchors(text: str, anchor: str) -> None:
+    assert markdown.anchor_key(anchor) in known(text)
+    assert markdown.anchor_key(f"{anchor}-gone") not in known(text)
+
+
+def test_repeated_headings_are_numbered_for_every_host() -> None:
+    found = known("# A & b\n# A & b\n# A b")
+    spellings = ("a--b", "a--b-1", "a-b", "a-b-1", "a-b-2", "a-b_1", "a-b_2")
+    assert {markdown.anchor_key(spelling) for spelling in spellings} <= found
+    assert "ab3" not in found
+
+
+@pytest.mark.parametrize("anchor", ["install", "installations", "installation-1", "2-installation"])
+def test_an_anchor_with_other_letters_or_digits_is_unknown(anchor: str) -> None:
+    assert markdown.anchor_key(anchor) not in known("# Installation")
+
+
+@pytest.mark.parametrize(
+    ("text", "anchor"),
+    [
+        ("## Vec<T> layout", "t-layout"),
+        ("## [foo](bar) baz", "foo-bar"),
+        ("## [foo](bar) baz", "bar-baz"),
+        ("## Setup {#wide}", "setup-1"),
+        ("## Setup {#wide}\n## Setup {#wide}", "setup-2"),
+        ("## Use `{.name}`", "use"),
         ("# Café rules", "caf-rules"),
         ("# Café", "cafe-1"),
     ],
 )
 def test_the_spellings_of_a_heading_hide_no_dead_anchor(text: str, anchor: str) -> None:
-    assert markdown.anchor_key(anchor) not in markdown.anchors(text)
+    assert markdown.anchor_key(anchor) not in known(text)
 
 
 @pytest.mark.parametrize(
@@ -374,9 +448,14 @@ def test_a_target_becomes_a_path_inside_the_root(
         markdown.links,
         markdown.imports,
         markdown.anchors,
+        lambda text: markdown.anchors(f'<a id="{text[2:]}">'),
+        markdown.anchor_key,
         markdown.strip_emphasis,
     ],
-    ids=["masked", "code_spans", "code_lines", "links", "imports", "anchors", "strip_emphasis"],
+    ids=[
+        *("masked", "code_spans", "code_lines", "links", "imports", "anchors", "anchors_of_an_id"),
+        *("anchor_key", "strip_emphasis"),
+    ],
 )
 @pytest.mark.parametrize(
     "unit",
@@ -387,6 +466,7 @@ def test_a_target_becomes_a_path_inside_the_root(
         *("[a](", "[a](b) ", "[[a](b)", "![[a](b)", "<b>\n", "<div>\n\n", "---\n", "    a\n\n"),
         *("> > > a\n\n", "> ```\n\n", "<!--\n", "\\<!--"),
         *("[[a]", "[a[b]", "[[a]](", "[a][", "<a_", "{.", "{:", "{a=", "\u0301", "\u0301\u0316"),
+        *('[a](b "', "[a](b(c)", "[a](b ", "{#a} ", "$", ":a", "[a] ", '<a "', "<a '\"", "\\["),
     ],
 )
 def test_a_hostile_line_takes_linear_time(read: Callable[[str], object], unit: str) -> None:
