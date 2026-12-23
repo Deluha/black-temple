@@ -217,3 +217,41 @@ def test_the_module_runs_as_a_program(root: Path, write: Write) -> None:
     assert result.returncode == ExitCode.FINDINGS
     assert result.stdout.startswith("error  dead-link  1\n")
     assert result.stderr == ""
+
+
+UNWRITABLE = "black-temple: standard output cannot be written to: "
+
+
+def run_with_closed(descriptors: str, root: Path, *, shell: bool) -> tuple[int, str, str]:
+    """Survey ``root`` with ``descriptors`` closed, by a shell or by the program itself."""
+    if shell:
+        closed = " ".join(f"{number}>&-" for number in descriptors)
+        start = ["sh", "-c", f'exec "$0" "$@" {closed}', sys.executable, "-E", "-m", "black_temple"]
+    else:
+        closing = "; ".join(f"os.close({number})" for number in descriptors)
+        program = "from black_temple.__main__ import main; sys.exit(main())"
+        start = [sys.executable, "-E", "-c", f"import os, sys; {closing}; {program}"]
+    command = [*start, "survey", str(root)]
+    done = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
+    return done.returncode, done.stdout, done.stderr
+
+
+@pytest.mark.parametrize(
+    "shell",
+    [
+        False,
+        pytest.param(
+            True, marks=pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX shell")
+        ),
+    ],
+)
+def test_closed_streams_give_no_traceback(root: Path, write: Write, *, shell: bool) -> None:
+    write({"CLAUDE.md": "[x](a.md)"})
+    code, out, err = run_with_closed("1", root, shell=shell)
+    assert (code, out, err.count("\n")) == (ExitCode.ERROR, "", 1)
+    assert err.startswith(UNWRITABLE)
+    code, out, err = run_with_closed("2", root, shell=shell)
+    assert (code, err) == (ExitCode.FINDINGS, "")
+    assert out.endswith("1 error to fix.\n")
+    assert run_with_closed("12", root, shell=shell) == (ExitCode.ERROR, "", "")
+    assert run_with_closed("2", root / "absent", shell=shell) == (ExitCode.ERROR, "", "")

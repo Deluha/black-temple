@@ -11,6 +11,7 @@ import sys
 import pytest
 
 from black_temple._console import Console, Line, Style
+from black_temple._errors import BlackTempleError
 
 REPORT = [Line("broken", Style.ERROR), Line("odd", Style.NOTE), Line("plain")]
 
@@ -116,7 +117,31 @@ def test_the_stream_of_a_closed_pipe_is_closed(code: int, monkeypatch: pytest.Mo
     assert stream.closed
 
 
-def test_any_other_write_error_is_raised(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(sys, "stdout", FailingStream(errno.ENOSPC))
-    with pytest.raises(OSError, match=os.strerror(errno.ENOSPC)):
+@pytest.mark.parametrize("code", [errno.ENOSPC, errno.EBADF])
+def test_any_other_write_error_is_raised(code: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    stream = FailingStream(code)
+    monkeypatch.setattr(sys, "stdout", stream)
+    with pytest.raises(BlackTempleError, match=os.strerror(code)):
         Console(colour=False).lines([Line("x")])
+    assert stream.closed
+
+
+def test_a_stream_closed_from_the_start(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "stdout", None)
+    console = Console(colour=True)
+    console.banner("Supremus", "the trial")
+    with pytest.raises(BlackTempleError, match="it is closed"):
+        console.lines(REPORT)
+    console.error("broken")
+    assert capsys.readouterr().err == "black-temple: broken\n"
+    monkeypatch.setattr(sys, "stderr", None)
+    console.error("nobody can see this")
+
+
+def test_an_error_that_cannot_be_printed_is_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    stream = FailingStream(errno.EBADF)
+    monkeypatch.setattr(sys, "stderr", stream)
+    Console(colour=False).error("x")
+    assert stream.closed

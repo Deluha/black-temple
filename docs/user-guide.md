@@ -81,7 +81,7 @@ A contradiction between two rules is not reported: finding one needs a model.
 |---|---|
 | 0 | No errors; there may be notes |
 | 1 | At least one error |
-| 2 | The survey did not run: wrong usage, a file that cannot be read, no setup in the directory, or an internal error |
+| 2 | The survey did not run: wrong usage, a file that cannot be read, no setup in the directory, a report that cannot be written, or an internal error |
 
 A directory without any setup file gives 2 rather than 0, so that a mistyped path does not pass a
 pipeline.
@@ -128,8 +128,11 @@ ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
 - A directory that cannot be read is passed over without a message.
 - On Windows, looking at a symbolic link to a network path may contact that host.
 - `CLAUDE.local.md` is left out, although Claude Code also lets it take the place of an `AGENTS.md`.
-- A hook command is read, never run: a script whose path is computed, tested for in the same command, or
-  relative after a `cd` is not reported as missing.
+- A hook command is read, never run, and judged only when its shape is fully understood. A script is not
+  reported as missing when an earlier part of the command may test for it, create it or change the
+  directory, when an unknown option stands before it, when its path is computed or holds a space, `=` or
+  `%`, or when it lies in a directory that is usually installed or generated, such as `node_modules`,
+  `vendor`, `build` or `dist`. Most scripts passed over this way are not listed either.
 - `make` is judged only when the command names exactly one target: `make sure that it runs` is prose.
   Makefiles whose targets cannot be read off (includes, pattern rules, variables) are not judged.
 

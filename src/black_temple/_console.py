@@ -8,12 +8,17 @@ import errno
 import sys
 from typing import TYPE_CHECKING, NamedTuple, TextIO
 
+from black_temple._errors import BlackTempleError
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
 _RESET = "\x1b[0m"
 # Windows reports a pipe closed by its reader as EINVAL.
 _CLOSED_PIPE = frozenset({errno.EPIPE, errno.EINVAL})
+_UNWRITABLE = (
+    "standard output cannot be written to: {}. Send it to a terminal or a file and run again."
+)
 
 
 class Style(enum.Enum):
@@ -35,7 +40,8 @@ class Console:
 
     def __init__(self, *, colour: bool) -> None:
         """Allow colour, which still appears only on an interactive terminal."""
-        self._interactive = sys.stdout.isatty()
+        # Python sets a stream to None when its descriptor is closed at the start (">&-").
+        self._interactive = sys.stdout is not None and sys.stdout.isatty()
         self._colour = colour and self._interactive
 
     def banner(self, codename: str, subject: str) -> None:
@@ -44,12 +50,21 @@ class Console:
             self.lines([Line(f"{codename}: {subject}")])
 
     def lines(self, report: Iterable[Line]) -> None:
-        """Print a report to stdout in one go."""
+        """Print a report to stdout in one go.
+
+        Raises:
+            BlackTempleError: Standard output is closed or cannot be written to.
+        """
+        if sys.stdout is None:
+            message = _UNWRITABLE.format("it is closed")
+            raise BlackTempleError(message)
         _write(sys.stdout, "".join(f"{self._render(line)}\n" for line in report))
 
     def error(self, message: str) -> None:
-        """Print an error message to stderr."""
-        _write(sys.stderr, f"black-temple: {_printable(message, sys.stderr.encoding)}\n")
+        """Print an error message to stderr; where that is impossible, the exit code has to do."""
+        if sys.stderr is not None:
+            with contextlib.suppress(BlackTempleError):
+                _write(sys.stderr, f"black-temple: {_printable(message, sys.stderr.encoding)}\n")
 
     def _render(self, line: Line) -> str:
         # The colour codes come last, or they would be escaped as well.
@@ -75,9 +90,10 @@ def _write(stream: TextIO, text: str) -> None:
         stream.write(text)
         stream.flush()
     except OSError as err:
-        if err.errno not in _CLOSED_PIPE:
-            raise
         # Left open, the stream would be flushed again at exit, which prints an error and
         # changes the exit code.
         with contextlib.suppress(OSError):
             stream.close()
+        if err.errno not in _CLOSED_PIPE:
+            message = _UNWRITABLE.format(err.strerror)
+            raise BlackTempleError(message) from err

@@ -1,7 +1,7 @@
 """The scripts the settings start: hooks and the status line.
 
-A script that is missing is reported as an error, so a command is read only as far as it is certain
-which of its words is a script; everything else is passed over.
+A missing script is reported as an error, so a command counts only when its shape is understood in
+full; everything else is passed over. Missing one is acceptable, a false error is not.
 """
 
 from __future__ import annotations
@@ -26,24 +26,48 @@ SETTINGS = ".claude/settings.json"
 _MAX_COMMAND = 128 * 1024
 _OPERATORS = "();<>|&\n"
 _REDIRECTIONS = frozenset("<>")
-_ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
-# Words after which the shell still expects a command.
-_PREFIXES = frozenset(
-    ("if", "elif", "then", "else", "while", "until", "do", "!", "{", "exec", "time", "nohup", "env")
+# What shlex splits wrongly: arrays, process substitution, arithmetic, glob groups, backticks, and
+# quoted operators, which it returns like real ones. Also a new value for the project's directory.
+_UNCLEAR = re.compile(r"""[=<>(?*+@!]\(|`|\\[();<>|&]|(["'])[();<>|&\n]+\1|CLAUDE_PROJECT_DIR=""")
+# Words after which the shell still expects a command. A number is the time given to timeout, or the
+# descriptor of a redirection. A setting cut inside "${X:-a b}" is no prefix: more of it follows.
+_PREFIX = re.compile(
+    r"if|elif|then|else|while|until|do|!|\{|exec|time|nohup|command|builtin|(?:/usr/bin/)?env"
+    r"|timeout|\d+(?:\.\d+)?[smhd]?|[A-Za-z_]\w*=(?:[^$]|\$(?!\{)|\$\{[^}]*\})*"
 )
-_TESTS = frozenset(("[", "[[", "test"))
-_INTERPRETER = re.compile(
-    r"(?:(?:ba|da|z|k)?sh|python[\d.]*|node|tsx|ts-node|ruby|perl|pwsh|powershell|uv|deno|bun)"
-    r"(?:\.exe)?|source|\."
+_RUN = (["uv", "run"], ["poetry", "run"])
+_RUN_OPTION = re.compile(r"-[qs]|--(?:quiet|frozen|no-sync|locked|script)")
+# Each interpreter with what may stand before its script: options known to take no value.
+_INTERPRETERS = (
+    (re.compile(r"(?:ba|da|z|k)?sh|source|\."), re.compile(r"-[eux]+")),
+    (re.compile(r"python[\d.]*"), re.compile(r"-[uBIEsSO]+")),
+    (re.compile(r"deno"), re.compile(r"run|-A|--allow-[a-z-]+")),
+    (re.compile(r"bun"), re.compile(r"run")),
+    (re.compile(r"node|tsx|ts-node|ruby|perl|pwsh|powershell"), re.compile(r"(?!)")),
 )
-_RUNNERS = frozenset(("uv", "deno", "bun"))
 _SCRIPT_SUFFIXES = (
     *(".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".ps1"),
 )
+# After these a relative path starts from an unknown directory.
+_MOVES = frozenset(("cd", "pushd", "eval"))
+# These neither test for a file nor create one, redirections aside. The empty name is that of a
+# command of assignments only, and of what follows a "$(...)".
+_HARMLESS = frozenset(
+    ("", "set", "export", "echo", "printf", "cat", "jq", "grep", "mkdir", "true", ":", "umask")
+)
 _PROJECT = re.compile(r"\$(?:CLAUDE_PROJECT_DIR|\{CLAUDE_PROJECT_DIR\})/+(.+)", re.DOTALL)
-_NOT_LITERAL = frozenset("$`*?[]{}\n")
-# Installed, not committed: absent from a fresh checkout without anything being wrong.
-_INSTALLED = frozenset(("node_modules", ".venv", "venv"))
+# Expanded by a shell, or a sign of a setting or a whole command line, which may hold a secret.
+_NOT_LITERAL = frozenset("$`*?[]{}%= \t\r\n")
+# Installed or generated, not committed: absent from a fresh checkout without anything being wrong.
+_INSTALLED = frozenset(
+    (
+        *("node_modules", "vendor", ".venv", "venv", ".env", "env", ".tox", ".nox"),
+        *("__pypackages__", "build", "dist", "target"),
+    )
+)
+# A string of a JSON text, and the colon that makes it a key. An unclosed one matches as well, else
+# the search would start again at every quotation mark in it.
+_STRING = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"?(\s*:)?')
 
 
 class StartedScript(NamedTuple):
@@ -53,7 +77,24 @@ class StartedScript(NamedTuple):
     path: str
     line: int
     guarded: bool
-    """Whether the same command tests the path (``[ -f x.sh ] && x.sh``), so it may be missing."""
+    """Whether it may be missing, as an earlier part of the command may test for it or create it.
+
+    That is any part that names the script, and any command but the few known to do neither.
+    """
+
+
+class _Text(NamedTuple):
+    """A string of the settings and the line it stands on."""
+
+    line: int
+    text: str
+
+
+class _Command(NamedTuple):
+    """A simple command: its words, and the files its redirections name."""
+
+    words: list[str]
+    files: list[str]
 
 
 def started_scripts(text: str) -> list[StartedScript]:
@@ -63,16 +104,25 @@ def started_scripts(text: str) -> list[StartedScript]:
         SetupError: The text is not JSON. The message holds no content, which may be a secret.
     """
     return [
-        StartedScript(key, path, _line_of(text, posixpath.basename(path)), guarded)
+        StartedScript(key, path, line, guarded)
         for key, hook in _hooks(_parse(text))
-        for path, guarded in _scripts(hook)
+        for path, line, guarded in _scripts(hook)
     ]
 
 
 def _parse(text: str) -> object:
+    """Return the settings, with its line and a colon put before every string but the keys."""
+    line, end = 1, 0
+
+    def number(string: re.Match[str]) -> str:
+        nonlocal line, end
+        line += text.count("\n", end, string.start())
+        end = string.start()
+        return string[0] if string[1] else f'"{line}:{string[0][1:]}'
+
     # "from None": the original error carries the whole text and may quote it.
     try:
-        settings: object = json.loads(text)
+        settings: object = json.loads(_STRING.sub(number, text))
     except json.JSONDecodeError as err:
         message = f"{SETTINGS}:{err.lineno} is not valid JSON. Correct it and run again."
         raise SetupError(message) from None
@@ -99,43 +149,55 @@ def _items(value: object) -> list[object]:
     return value if isinstance(value, list) else []
 
 
-def _scripts(hook: dict[str, object]) -> Iterator[tuple[str, bool]]:
-    """Yield the path of each script a hook starts, and whether the command tests that path."""
-    command, args = hook.get("command"), hook.get("args")
-    if not isinstance(command, str) or len(command) > _MAX_COMMAND:
-        return
-    if isinstance(args, list):  # started without a shell: every element is one word
-        commands = [[command, *(arg for arg in args if isinstance(arg, str))]]
-    elif hook.get("shell") == "powershell":  # other quoting rules
-        return
-    else:
-        commands = [list(dropwhile(_is_prefix, words)) for words in _simple_commands(command)]
-    names = {words[0] for words in commands if words}
-    relative = names.isdisjoint(("cd", "pushd"))  # else relative to an unknown directory
-    tested = {
-        _path(word, relative=relative)
-        for words in commands
-        # "[[ -n x && -f y ]]" is cut at its "&&", which leaves "-f y ]]".
-        if words and (words[0] in _TESTS or words[0].startswith("-"))
-        for word in words[1:]
-    }
-    for words in commands:
-        for word in _started_words(words):
-            path = _path(word, relative=relative)
-            if path is not None:
-                yield path, path in tested
+def _texts(values: list[object]) -> list[_Text]:
+    parts = [value.partition(":") for value in values if isinstance(value, str)]
+    return [_Text(int(line), text) for line, _, text in parts]
 
 
-def _is_prefix(word: str) -> bool:
-    return word in _PREFIXES or _ASSIGNMENT.match(word) is not None
+def _scripts(hook: dict[str, object]) -> Iterator[tuple[str, int, bool]]:
+    """Yield path, line and guard of each script a hook starts."""
+    texts = _texts([hook.get("command"), *_items(hook.get("args"))])
+    guarded = assigned = False
+    relative = True
+    named: set[str] = set()
+    for words, files in _commands(hook, [text for _, text in texts]):
+        rest = list(dropwhile(_PREFIX.fullmatch, words))
+        assigned = assigned or any("=" in word for word in words[: len(words) - len(rest)])
+        script = _script_word(rest, assigned=assigned)
+        path = _path(script, relative=relative)
+        if path is not None:
+            line = next((line for line, text in texts if text == script), texts[0].line)
+            yield path, line, guarded or not named.isdisjoint((path, posixpath.basename(path)))
+        name = rest[0] if rest else ""
+        relative = relative and name not in _MOVES
+        # A sourced script can do anything to this shell, such as change its directory.
+        harmless = name in _HARMLESS or (path is not None and name not in {".", "source"})
+        computed = any("$(" in word for word in words) or any("$" in file for file in files)
+        guarded = guarded or computed or not harmless
+        # Where the path is not certain ("F=x/a.sh", "> a.sh"), its last part has to do.
+        named.update(_path(w, relative=True) or posixpath.basename(w) for w in words + files)
 
 
-def _simple_commands(command: str) -> list[list[str]]:
-    """Split a shell command line into simple commands, without operators and redirections.
+def _commands(hook: dict[str, object], texts: list[str]) -> list[_Command]:
+    """Return the simple commands of a hook, whose command and arguments are ``texts``."""
+    if not isinstance(hook.get("command"), str) or len(texts[0]) > _MAX_COMMAND:
+        return []
+    if isinstance(hook.get("args"), list):  # started without a shell: every element is one word
+        return [_Command(texts, [])]
+    if any(shell.text == "powershell" for shell in _texts([hook.get("shell")])):
+        return []  # other quoting rules
+    return _simple_commands(texts[0])
+
+
+def _simple_commands(command: str) -> list[_Command]:
+    """Split a shell command line into simple commands.
 
     Empty when it cannot be split, or holds a construct this does not follow.
     """
-    lexer = shlex.shlex(command.replace("\\\n", " "), posix=True, punctuation_chars=_OPERATORS)
+    command = command.replace("\\\n", "")
+    if _UNCLEAR.search(command):
+        return []
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=_OPERATORS)
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     lexer.commenters = ""
@@ -145,38 +207,43 @@ def _simple_commands(command: str) -> list[list[str]]:
         return []
     if any("<<" in word or word.startswith("#") or word == "case" for word in tokens):
         return []
-    commands: list[list[str]] = [[]]
+    commands = [_Command([], [])]
     redirected = False
     for token in tokens:
         if token and set(token) <= set(_OPERATORS):
             redirected = not _REDIRECTIONS.isdisjoint(token)
             if not redirected:
                 # What follows "$(...)" is an argument: the empty word takes the command's place.
-                commands.append([""] if token.endswith(")") else [])
+                commands.append(_Command([""] if token.endswith(")") else [], []))
         elif redirected:
+            commands[-1].files.append(token)
             redirected = False
         else:
-            commands[-1].append(token)
+            commands[-1].words.append(token)
     return commands
 
 
-def _started_words(words: list[str]) -> Iterator[str]:
-    """Yield the command word, and the script handed to an interpreter anywhere in the command."""
-    yield from words[:1]
-    interpreter = ""
-    for word in words:
-        if interpreter and not word.startswith("-"):
-            if word == "run" and interpreter in _RUNNERS:
-                continue
-            # With a space it is code (bash -c "..."), not a path.
-            if word.endswith(_SCRIPT_SUFFIXES) and " " not in word:
-                yield word
-            interpreter = ""
-        elif word.startswith("-m"):  # python -m module: what follows are the module's arguments
-            interpreter = ""
-        name = posixpath.basename(word)
-        if _INTERPRETER.fullmatch(name):
-            interpreter = name
+def _script_word(words: list[str], *, assigned: bool) -> str:
+    """Return the word that is the script a simple command starts, empty when none certainly is.
+
+    Without a script's suffix only the command word counts, and not when settings were ``assigned``
+    before it: after a stray space it may be the value of one, and so a secret.
+    """
+    rest = words
+    npx = words[:1] == ["npx"]  # by itself it takes "x/a.js" for a package
+    if npx:
+        rest = words[1:]
+    elif words[:2] in _RUN:
+        rest = list(dropwhile(_RUN_OPTION.fullmatch, words[2:]))
+    name = posixpath.basename(rest[0]).removesuffix(".exe") if rest else ""
+    options = next((after for names, after in _INTERPRETERS if names.fullmatch(name)), None)
+    if options is not None:
+        rest = list(dropwhile(options.fullmatch, rest[1:]))
+    elif npx:
+        return ""
+    script = rest[0] if rest else ""
+    certain = script.endswith(_SCRIPT_SUFFIXES) or (rest is words and not assigned)
+    return script if certain else ""
 
 
 def _path(word: str, *, relative: bool) -> str | None:
@@ -189,7 +256,3 @@ def _path(word: str, *, relative: bool) -> str | None:
         return None
     path = target_path("", word)
     return None if path is None or not _INSTALLED.isdisjoint(path.split("/")) else path
-
-
-def _line_of(text: str, name: str) -> int:
-    return text.count("\n", 0, max(text.find(name), 0)) + 1
