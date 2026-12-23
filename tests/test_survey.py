@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 import time
 from typing import TYPE_CHECKING
 
@@ -50,6 +52,7 @@ def found(root: Path, kind: str) -> list[tuple[str, int, str]]:
         ),
         ("    [x](c.md)\n\n[x](b.md)", 3, f"the link to b.md {LINK_ADVICE}"),
         ("[x](c&amp;d.md)", 1, f"the link to c&d.md {LINK_ADVICE}"),
+        ("[x](c\u202ed.md)", 1, rf"the link to c\u202ed.md {LINK_ADVICE}"),
         ("[x](CLAUDE.local.md/b.md)", 1, f"the link to CLAUDE.local.md/b.md {LINK_ADVICE}"),
     ],
 )
@@ -75,6 +78,13 @@ def test_a_link_that_is_not_certainly_dead_is_left_alone(
     write({"docs/b c.md": "", "docs/image.png": "", "node_modules/p/README.md": "", "a&b.md": ""})
     links = f"[x](<{target}>) [x]({target})"
     write({"CLAUDE.md": f"{links} ![x](absent.png) `[x](absent.md)`"})
+    assert found(root, _findings.DEAD_LINK) == []
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="only Linux takes any bytes as a name")
+def test_a_link_to_a_name_that_is_not_utf_8_is_left_alone(root: Path, write: Write) -> None:
+    (root / os.fsdecode(b"\xff.md")).touch()
+    write({"CLAUDE.md": "[x](%FF.md)"})
     assert found(root, _findings.DEAD_LINK) == []
 
 
@@ -143,6 +153,12 @@ def test_links_in_a_linked_file_start_from_the_file_itself(
     [
         *("b.md#gone", "b.md#Gone", "docs/../b.md?x#gone", "#gone", "b.md#L10-gone", "b.md#fnord"),
         *("b.md#user-content-gone", "b.md#the", "b.md#there-1", "b.md#%E2%9C%85-gone"),
+        *(
+            "b.md#markdown-header-gone",
+            "b.md#x-markdown-header-there",
+            "b.md#readme-gone",
+            "b.md#1",
+        ),
     ],
 )
 def test_a_dead_anchor_is_found(root: Path, write: Write, target: str) -> None:
@@ -156,6 +172,7 @@ def test_a_dead_anchor_is_found(root: Path, write: Write, target: str) -> None:
     [
         *("b.md#there", "b.md#There", "b.md#%C3%BCber-uns", "b.md#own", "b.md", "b.md#", "#here"),
         *("b.md#L10-20", "b.md#L10C5-L12C3", "b.md#user-content-there", "b.md#user-content-own"),
+        *("b.md#markdown-header-there", "b.md#markdown-header-own", "b.md#readme", "b.md#_1"),
         *("b.md#fn1", "b.md#fnref1", "b.md#user-content-fn-1", "b.md#user-content-fnref-note-2"),
         *("b.md#L10", "b.md#L10-L20", "b.md#top", "b.md#:~:text=x", "b.md#<name>", "b.py#gone"),
         *(
@@ -185,6 +202,8 @@ def test_an_anchor_that_is_not_certainly_dead_is_left_alone(
         *(("U\u0308ber", "%C3%BCber"), ("\u00dcber", "u%CC%88ber")),
         *(("Installation", "\u2705"), ("Installation", "%E2%9C%85"), ("Installation", "-")),
         ("Installation", "user-content-%E2%9C%85"),
+        ("Markdown header rules", "markdown-header-rules"),
+        ("Markdown header rules", "markdown-header-markdown-header-rules"),
     ],
 )
 def test_the_spelling_of_any_host_is_accepted(

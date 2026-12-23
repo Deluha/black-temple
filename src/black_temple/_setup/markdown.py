@@ -12,6 +12,7 @@ import posixpath
 import re
 import unicodedata
 from bisect import bisect_left
+from functools import partial
 from itertools import zip_longest
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -58,13 +59,18 @@ _ATX = re.compile(r"#{1,6}(?:[ \t]+(.*))?")
 _HTML_HEADING = re.compile(r"<h[1-6][^<>]*>([^<]*(?:<(?!/?h[1-6])[^<]*)*)</h[1-6]>", re.IGNORECASE)
 _HTML_ID = re.compile(r"\b(?:id|name)\s*=\s*[\"']?([^\"'\s<>]+)", re.IGNORECASE)
 _ATTRIBUTES = re.compile(r"\{[^#{}]*#([^\s{}]+)(?:\s[^{}]*)?\}")  # {#my-id}, {: .class #my-id }
+# The same with a class or a key alone: {.unnumbered}, {: .wide }, {lang=en}
+_ATTRIBUTE_BLOCK = re.compile(r"\{(?::|\s*\.|\s*[\w-]+=|[^#{}]*#[^\s{}])[^{}]*\}")
 _MYST_TARGET = re.compile(r"^[ \t>]*\(([^()\n]+)\)=[ \t]*$", re.MULTILINE)
 _COMMENT = re.compile(r"<!--(?:(?!-->|<!--).)*-->", re.DOTALL)
 _AUTOLINK = re.compile(r"<([A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>\0]*|[^\s<>@\0]+@[^\s<>\0]+)>")
 _TAG = re.compile(r"</?[A-Za-z][^<>\0]*>")
 _ADDRESS = r"\((?:[^()\0]|\([^()\0]*\))*\)"
 _IMAGE = re.compile(rf"!\[[^\[\]\0]*\]{_ADDRESS}")
-_LINK = re.compile(rf"\[([^\[\]]*)\](?:{_ADDRESS}|\[[^\[\]\0]*\])")
+# One pair of brackets may stand in the text, unless it is a link itself. As no deeper one may, at
+# most two searches read the same character, which keeps them linear.
+_LINK_TEXT = r"[^\[\]]*(?:\[[^\[\]]*\](?![(\[])[^\[\]]*)*"
+_LINK = re.compile(rf"\[({_LINK_TEXT})\](?:{_ADDRESS}|\[[^\[\]\0]*\])")
 _EMPHASIS = re.compile(r"\\.|\*+|_+", re.DOTALL)
 
 
@@ -513,12 +519,21 @@ def _headings(text: str) -> Iterator[str]:
 
 
 def _heading_keys(title: str) -> Iterable[str]:
-    """Return the keys of a heading as written and without its ``{#id}``, which not all hosts read.
+    """Return the keys that a heading may have, as hosts differ in what they take for markup.
 
     Repeats are not numbered yet.
     """
-    names = (title, _ATTRIBUTES.sub("", title))
-    return dict.fromkeys(anchor_key(_outside_code(name, _without_markup)) for name in names)
+    names = (title, _ATTRIBUTE_BLOCK.sub("", title))
+    readings = [_outside_code(name, _without_markup) for name in names]
+    # Not all that looks like markup is: <skill_name> is no tag, and \[a\](b) no link.
+    readings += [_outside_code(name, partial(_without_markup, tags=True)) for name in names]
+    readings += names
+    # Python-Markdown drops what is not ASCII; of a title in another script nothing is left.
+    in_ascii = [
+        unicodedata.normalize("NFKD", reading).encode("ascii", "ignore").decode()
+        for reading in dict.fromkeys(readings)
+    ]
+    return dict.fromkeys([*map(anchor_key, readings), *filter(None, map(anchor_key, in_ascii))])
 
 
 def _is_in_key(char: str) -> bool:
@@ -529,8 +544,11 @@ def _is_in_key(char: str) -> bool:
     return is_letter and char not in "\ufe0e\ufe0f"
 
 
-def _without_markup(text: str) -> str:
-    text = _TAG.sub("", _AUTOLINK.sub(r"\1", _COMMENT.sub("", text)))
+def _without_markup(text: str, *, tags: bool = False) -> str:
+    """Return ``text`` as a page shows it; ``tags`` keeps what looks like one."""
+    text = _AUTOLINK.sub(r"\1", _COMMENT.sub("", text))
+    if not tags:
+        text = _TAG.sub("", text)
     text = _LINK.sub(r"\1", _IMAGE.sub("", text))
     return _ENTITY.sub(lambda match: html.unescape(match[0]), text)
 

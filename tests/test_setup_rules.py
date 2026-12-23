@@ -237,6 +237,11 @@ def test_the_identifier_survives_a_change_of_form(text: str) -> None:
     assert identifier(text) == "CLAUDE.md#af818af190"
 
 
+def test_the_marker_before_a_fence_is_no_part_of_the_identifier() -> None:
+    text = "- a\n  - ```sh\n    x\n    ```"
+    assert identifier(text) == identifier(text.replace("  - ```", "  * ```"))
+
+
 @pytest.mark.parametrize(
     ("old", "new"), [("Run", "run"), (".", "!"), ("`a`", "`b`"), ("`a`", "a"), ("x.md", "y.md")]
 )

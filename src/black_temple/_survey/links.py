@@ -19,10 +19,12 @@ if TYPE_CHECKING:
 _PLACEHOLDER = re.compile(r"[<{$*]")
 # Anything else may be a user (@alice), a package (@solana/web3.js) or run into the next words.
 _FILE = re.compile(r".*\.md|\.\.?/[\w./ -]+", re.DOTALL | re.IGNORECASE | re.ASCII)
-_HOST_PREFIX = "user-content-"  # GitHub puts it before every anchor in the page
-# Fragments a browser or a code host understands in any file: lines, a text, footnotes.
+# GitHub and Bitbucket put these before every anchor in the page.
+_HOST_PREFIX = re.compile(r"^(?:user-content-|markdown-header-)")
+# Fragments a browser or a host may understand in any file: lines, a text, footnotes, the README and
+# the numbers MkDocs gives to headings without an ASCII letter.
 _BUILT_IN = re.compile(
-    r"top|l[0-9]+(?:c[0-9]+)?(?:-l?[0-9]+(?:c[0-9]+)?)?|:~:.*|fn(?:ref)?[0-9:-].*",
+    r"top|readme|_[0-9]+|l[0-9]+(?:c[0-9]+)?(?:-l?[0-9]+(?:c[0-9]+)?)?|:~:.*|fn(?:ref)?[0-9:-].*",
     re.DOTALL | re.IGNORECASE,
 )
 
@@ -57,7 +59,7 @@ def dead_anchors(context: Context) -> Iterator[Finding]:
             path, fragment = _destination(guide, target)
             if path is None or not path.lower().endswith(".md"):
                 continue
-            anchor = fragment.removeprefix(_HOST_PREFIX)
+            anchor = _HOST_PREFIX.sub("", fragment)
             key = anchor_key(anchor)
             # Without a letter or a digit there is nothing to compare.
             if not key or _BUILT_IN.fullmatch(anchor):

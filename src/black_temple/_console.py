@@ -9,6 +9,7 @@ import sys
 from typing import TYPE_CHECKING, NamedTuple, TextIO
 
 from black_temple._errors import BlackTempleError
+from black_temple._text import printable
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -77,11 +78,7 @@ def _printable(text: str, encoding: str) -> str:
 
     Names and messages come from the setup under survey, which is untrusted.
     """
-    visible = "".join(
-        char if char.isprintable() else char.encode("unicode_escape").decode("ascii")
-        for char in text
-    )
-    return visible.encode(encoding, "backslashreplace").decode(encoding)
+    return printable(text).encode(encoding, "backslashreplace").decode(encoding)
 
 
 def _write(stream: TextIO, text: str) -> None:
