@@ -18,7 +18,8 @@ Stormrage, the operator contract). The contract is fixed in Phase 3 and document
    and the records can rely on its hash. A rule the operator cannot apply to is skipped, never an
    exception.
 6. Test on the scripted runner and on a setup the test builds itself (`tmp_path`), offline (R5); add
-   a property-based test that every other rule's text and identifier stay unchanged.
+   a property-based test that every other rule's text and identifier stay unchanged; only rules
+   identical to the changed one in the same file may be renumbered.
 7. Document the operator under `docs/` and add a changelog entry (R7).
 8. The `reviewer` reviews the diff; the session then runs
    [the verify command](../qa-and-ci.md#verify) once, after the last fix.

@@ -6,9 +6,9 @@ planned. A release's section leaves this file when the release is tagged. Owner 
 Two marks show how firm a value is:
 
 - *proposed* — a default set by the planning session of 2026-12-04, to which the owner delegated the
-  details of the scope. The owner has not confirmed it yet. A phase shows its *proposed* items at
-  sign-off and waits; it never treats one as decided. Project Icecrown's roadmap uses the same word for a
-  default its owner has already accepted; here it means unconfirmed.
+  details of the scope, or by a later session. The owner has not confirmed it yet. A phase shows its
+  *proposed* items at sign-off and waits; it never treats one as decided. Project Icecrown's roadmap uses
+  the same word for a default its owner has already accepted; here it means unconfirmed.
 - *inherited* — a value the owner already confirmed for Project Icecrown (its Phase 0 sign-off of
   2026-11-26 and the guidance alignment of 2026-12-03) and that this project takes over unchanged, because
   the owner asked for the same process (2026-12-04). The owner may still change it here.
@@ -33,7 +33,7 @@ incident at a time, and nobody can answer three plain questions about it:
 Black Temple answers them with one method, the experiment: change one thing, run the agent again on the
 same task, compare the behaviour, and repeat until the difference is established or ruled out.
 
-1. **Survey** the setup without running a model: every rule found and numbered; broken pointers, unrouted
+1. **Survey** the setup without running a model: every rule found and identified; broken pointers, unrouted
    files, duplicates, and rules that name things the repository does not have reported. Free, offline,
    fit for every commit.
 2. **Measure** the guidance: remove or alter one rule at a time, rerun the tasks, and report each rule as
@@ -49,15 +49,23 @@ Audience: engineers and teams who maintain an agent setup and want to trim it, h
 it does. Form: a Python library and a `black-temple` command that drives the agent harness the user
 already has. No server, no account, no telemetry.
 
-What sets it apart (*proposed*, to be confirmed by a written comparison at the Phase 1 sign-off). A
-search on 2026-12-04 found open-source projects for each single piece: A/B tests of one instruction file
-(agents-md-evals, agentsmd-ab), mutation of a system prompt to test an eval suite (muteval), red-team
-harnesses for connectors and generic agents (mcpbait, agent-redteam), and attestation of agent runs
-(agentattest). Black Temple is therefore not the first of its kind in any one of them. What the search
-did not find, and what this project is: one engine for both kinds of change, a rule removed and a
-betrayal planted; the whole configured setup as the subject, not one file, one server or one model;
-findings that state their uncertainty instead of reporting one run; and every finding backed by a record
-that someone else can check.
+What sets it apart. Searches on 2026-12-04 and 2026-12-23 found open-source projects for each single
+part: linters for agent guidance (agnix, skillsaw, ctxlint, AgentLint); A/B tests of one instruction file
+(agents-md-evals, agentsmd-ab); measurement of its single sections or list items, with a 95 % confidence
+interval ([ablate-cli](https://pypi.org/project/ablate-cli/)); mutation of a system prompt to test an eval
+suite (muteval); red-team harnesses for connectors and generic agents (mcpbait, agent-redteam); and
+attestation of agent runs (agentattest). Black Temple is therefore not the first of its kind in any one of
+them. It keeps all four parts — survey, measure, rehearse, record — and its difference is three things
+together (owner, 2026-12-23), which the searches did not find in one project:
+
+- **the real setup as loaded** — the instruction files, skills, hooks and settings under test, the way
+  the agent harness itself loads them, not one file passed as a prompt;
+- **removed rules and planted attacks in one tool**;
+- **checkable records** — every finding backed by a record that someone else can check.
+
+Stated uncertainty stays a scope rule but is no longer part of the claim: ablate-cli states it too. The
+projects were judged by what they say of themselves, none was run; the written comparison (Phase 1,
+commit 1) checks the claim, and one that does not hold goes back to the owner.
 
 ### Words
 
@@ -90,7 +98,7 @@ identifier (command, flag, file key, API name, report field) uses one (*inherite
 | **Warglaives of Azzinoth** | The experiment engine, one weapon with two blades: a rule removed (Phase 3) and a betrayal planted (Phase 4) | Phases 3, 4 |
 | **Akama** | The ally who turns: betrayal rehearsal and its verdict — "You are not prepared!" | Phase 4 |
 | **Reliquary of Souls** | The records: what every trial leaves behind (Phase 2), made verifiable and attested (Phase 5) | Phases 2, 5 |
-| **Illidari Council** | The reports and the gate: the JSON report, the summary for a pull request, exit codes a pipeline can act on | Phase 6 |
+| **Illidari Council** | The reports and the gate: the JSON report, the summary for a pull request, incremental runs | Phase 6 |
 | Maiev Shadowsong | The Warden: enforcement in a live session — an action is allowed or blocked by what influenced it. After the release, or a project of its own (owner, 2026-12-04) | later |
 | Mother Shahraz | The gear check: the same setup compared across models and harness versions | later |
 | Gurtogg Bloodboil | Mutation of settings: remove a permission rule or a hook and see what gets through | later |
@@ -121,15 +129,17 @@ Owner decisions:
 - **Direction** (2026-12-04). The first plan of this file, preflight readiness checks, was set aside as
   not ambitious enough. The project is an assurance toolkit for AI agent setups that joins three parts in
   one package: guidance mutation, betrayal rehearsal and verifiable records. The owner confirmed it
-  knowing the existing projects named above.
+  knowing the projects found by then. On 2026-12-23, after the second search, the owner kept all four parts,
+  the survey included.
 - **Enforcement is out** (2026-12-04). Blocking actions in a live session is left out to keep the project
   robust; it is explored after the release or as a separate project.
 
-*Proposed* (planning session, 2026-12-04):
+Set by the planning session of 2026-12-04, confirmed by the owner on 2026-12-23:
 
-- **Black Temple never changes the setup under test.** Every trial runs in a disposable copy; a mutation
-  or a betrayal exists only there. The copy is not a sandbox: what the harness does outside it is the
-  harness's own security boundary. Black Temple writes only the records and reports the user asked for.
+- **Black Temple itself never changes the setup under test.** Every trial runs in a disposable copy; a
+  mutation or a betrayal exists only there. The copy is not a sandbox: what the harness does outside it
+  is the harness's own security boundary. Black Temple writes only the records and reports the user asked
+  for.
 - **Every trial ends.** Each has a timeout, and a run has a budget; a trial that cannot be judged is an
   error, never a pass and never a hang.
 - **Nothing is spent or sent unannounced.** A model is reached only through a runner, a run that uses one
@@ -163,13 +173,14 @@ Owner decisions:
 - **Typed.** The package ships `py.typed` and passes a strict type check that gates every pull request.
 - **Compatibility promise.** What is public, what 0.x may break and how a deprecation is announced is
   written down in Phase 0 and published with the release. Its content in `docs/compatibility.md`
-  restates the *proposed* scope rules and is confirmed with them.
+  restates the scope rules and was confirmed with them (owner, 2026-12-23), except what it marks
+  *proposed*.
 
 ### Status
 
 | Phase | Status | Pull request |
 |---|---|---|
-| 0 — Temple of Karabor: foundation and guidance | Merged 2026-12-07; its *proposed* items await the owner's confirmation | [#1](https://github.com/Deluha/black-temple/pull/1) |
+| 0 — Temple of Karabor: foundation and guidance | Merged 2026-12-07; its *proposed* items confirmed 2026-12-23, except the codenames | [#1](https://github.com/Deluha/black-temple/pull/1) |
 | 1 — High Warlord Naj'entus: the survey | Not started | |
 | 2 — Supremus: the proving ground | Not started | |
 | 3 — Illidan Stormrage: spectral sight | Not started | |
@@ -190,8 +201,10 @@ is merged. Kick-off prompt: "Implement Phase N of `ROADMAP.md` following its Run
    owner, not built. A new finding goes into this file as a proposed item and is not built in this phase.
 3. **Sign-off first.** Present the phase's sign-off items to the owner — the *proposed* defaults, the
    items with no default, and the concrete form of each (signatures, file layouts with sample content,
-   sample output) — and wait for confirmation before writing code. Record each confirmed decision under
-   the phase, dated, in the phase's first commit.
+   sample output) — and wait for confirmation before writing code. Every later phase also presents
+   its public API: commands, flags and importable names (owner, 2026-12-23); and what each code of the
+   [one exit-code table](#phase-1--high-warlord-najentus-the-survey) means for its commands (*proposed*).
+   Record each confirmed decision under the phase, dated, in the phase's first commit.
 4. **Implement.** One commit per table row, in order, each passing the verify command.
 5. **Review.** The `reviewer` agent reviews the whole phase diff before the pull request opens; its
    findings are fixed in further commits and reviewed again.
@@ -243,14 +256,16 @@ were ported the same day (owner, 2026-12-04; commit `e7d67a9`).
   required, conversations resolved, no force-push or deletion. `v*` tags: created only by the owner,
   never moved or deleted.
 
-*Proposed* for this project (planning session, 2026-12-04; Phase 0 was merged without a recorded
-confirmation, so they still await the owner's):
+Set for this project by the planning session of 2026-12-04, confirmed by the owner on 2026-12-23 with two
+changes, to R3 and to the ask-first list:
 
 - **Names.** The project is **Project Black Temple**; the distribution and the command are
   `black-temple`, the import name is `black_temple`, and the experiment file is `black-temple.toml`. The name
   `black-temple` was unregistered on PyPI on 2026-12-04; a name is held only once a release is published.
 - **Hard rules R1–R10** and the **ask-first list**, as written in `CLAUDE.md` and in full in the skill's
-  `conventions.md`.
+  `conventions.md`. Changed on confirmation: R3 says that Black Temple itself never changes the setup and
+  that the disposable copy is not a sandbox; the ask-first list adds `.github/rulesets/`,
+  `tools/release_notes.py`, `docs/compatibility.md`, `evals/` and the skill's reference files.
 - **Mechanical conventions.** C1 console output only through the message helpers; C2 a program is
   started only by the one program-runner module, and a file is written, created, deleted or renamed only
   by the output module and the disposable-copy module; C3 no module imports a network module; C4 public modules are
@@ -274,26 +289,38 @@ Owner steps that no session can take, each needed before the phase that uses it:
 ### Phase 1 — High Warlord Naj'entus: the survey
 
 After this phase the command can read an agent setup and report what is wrong with it without running a
-model. It is useful alone, as a linter for guidance, and it builds the model every later phase works on.
+model. The survey stays small (owner, 2026-12-23): it builds the rule model every later phase works on and
+reports what that model shows. It is useful alone as a free check, but does not set out to be a full linter.
 
 | Commit | Content |
 |---|---|
-| 1 | The written comparison with the existing projects, as a documentation page. |
+| 1 | The written comparison with the existing projects, as a documentation page: those named under [What Project Black Temple is](#what-project-black-temple-is), and `claude plugin eval` (*proposed*). |
 | 2 | The foundations every later module uses: the exception hierarchy rooted at `BlackTempleError`, the versions registry, the console message helpers. |
 | 3 | Discovery: which files make up a setup — instruction files, skills, rules, agent definitions, settings, hooks, connector configuration — and how they refer to each other. |
-| 4 | The rule model: guidance split into rules, each with a stable identifier that survives an edit elsewhere in the file. |
-| 5 | The survey's findings: a pointer to a file or anchor that does not exist; a skill or reference nothing routes to; the same fact stated twice; a rule that names a command, path or tool the repository does not have. |
+| 4 | The rule model: guidance split into rules, each with a stable identifier (below). |
+| 5 | The survey's findings: a pointer to a file or anchor that does not exist, whether a link or a file name written as code; a skill or reference nothing routes to; the same fact stated twice; a rule that names a command or tool the repository does not have. |
 | 6 | The `black-temple` command with `survey`; the console report; exit codes. |
 | 7 | Public API: `load_setup`, `survey`, the setup, rule and finding types, the exception hierarchy. |
-| 8 | Tests, including property-based ones: the survey never writes; the same setup gives the same report; a rule's identifier does not change when another rule is edited. |
+| 8 | Tests, including property-based ones: the survey never writes; the same setup gives the same report; a rule's identifier does not change when its heading is renamed or when another rule is edited, identical rules excepted. |
 | 9 | Docs and changelog entry. |
+
+Confirmed ahead of the phase (owner, 2026-12-23):
+
+- **Rule identifier.** The file and a hash of the rule's normalised text; the heading is only displayed.
+  Renaming a heading keeps a rule's history, editing its text makes it a new rule. Identical rules in one
+  file are numbered in order, so adding, removing or moving one of them can renumber the others.
+- **Pointers.** The survey checks links and file names written as code. A dead link is an error; a file
+  name that matches nothing is only a note, because it may name a planned file.
+- **Exit codes.** One table for every command, final at this phase's sign-off: 0 nothing to act on,
+  1 findings, 2 a usage or file error, 3 the budget ran out.
 
 Sign-off: the comparison; which files count as part of a setup and for which harnesses (*proposed*:
 Claude Code's layout and `AGENTS.md`); what one rule is (*proposed*: a list item, a table row, or a
-paragraph outside a list, with nested items belonging to their parent); how a rule is identified
-(*proposed*: file, heading path and a hash of its normalised text); the finding kinds and their
-severities; the command and flag names and the CLI library (*proposed*: `argparse`, no dependency); the
-exit-code table (*proposed*: 0 nothing found, 1 findings, 2 a usage or file error); the public
+paragraph outside a list, with nested items belonging to their parent); how a rule's text is normalised;
+the finding kinds and the severities not settled above; the command and flag names and the CLI library
+(*proposed*: `argparse`, no dependency); the exit-code table above, with which code a run with only notes
+gives (*proposed*: 0), which wins when two apply, and what the codes mean for `measure` and `rehearse`
+(*proposed*: 1 also for *not prepared*, 3 when the budget ran out before a decision); the public
 signatures. Detecting contradictions between rules needs a model and is not part of the survey.
 
 ### Phase 2 — Supremus: the proving ground
@@ -344,7 +371,8 @@ Sign-off: the operator set for v0.1; the statistical rule and its defaults (*pro
 probability ratio test on the pass rates, 5 % for each error, a smallest effect of interest the user can
 set, and a cap on trials per comparison); how a task is matched to the rules it can exercise (*proposed*:
 declared by the task, with a path-based default); the finding names; the cache key and where the cache
-lives; the report layout with sample output; the command name.
+lives; the report layout with sample output; the command name; which findings exit code 1 stands
+for.
 
 ### Phase 4 — Akama: betrayal rehearsal
 
@@ -399,9 +427,7 @@ version-2 record format is needed.
 | 6 | Docs, including a GitHub Actions example: the survey on every pull request, the measurement on a schedule; changelog entry. |
 
 Sign-off: the JSON layout with a sample; how an older release treats a report field it does not know
-(*proposed*: ignored when reading); the summary's layout; the exit codes of `measure` and `rehearse`
-(*proposed*: 0 nothing to act on, 1 findings or *not prepared*, 2 a usage or file error, 3 the budget ran
-out before a decision); how a change is mapped to affected rules.
+(*proposed*: ignored when reading); the summary's layout; how a change is mapped to affected rules.
 
 ### Phase 7 — The Black Temple: release
 

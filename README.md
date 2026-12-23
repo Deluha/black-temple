@@ -33,9 +33,9 @@ already have; no server, no account, no telemetry.
 
 It is not the first project to touch any one of these parts; the
 [roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#what-project-black-temple-is)
-names the existing ones. What this project aims to add — *proposed*, pending a written comparison
-with them — is one engine for all of them, over the whole setup, with stated uncertainty and
-verifiable records.
+names the existing ones. What this project aims to add is three things together: your real setup as
+the agent harness loads it, removed rules and planted attacks in one tool, and records someone else
+can check.
 
 ## Quick start
 

@@ -19,16 +19,17 @@ version constants; review for the rest.
 `black_temple._console` ([style.md](style.md#console-messages)). *Why:* one behaviour per concern,
 one place to fix it. *Checked:* C1 for output; review for the rest.
 
-**R3 — The setup under test is never changed: a trial runs in a disposable copy and always ends.**
-A mutation or a betrayal exists only in the disposable copy, which `_workspace.py` alone creates and
-removes, with its remotes removed. The survey writes nothing. A program — the agent harness included —
-is started only through the program runner in `_exec.py` (no shell, an argument list, a timeout,
-captured and capped output, a minimal environment), and a file is written, created, deleted or renamed
-only by `_workspace.py` (the copy) and `_output.py` (the records and reports the user asked for; where
-records and the cache are kept is settled in Phases 2–3). Every trial has a timeout and a run has a
-budget; a trial that cannot be judged is an `error`, never a pass and never a hang. *Why:* the user
-points the tool at the repository they work in, and an agent is let loose on it many times over.
-*Checked:* C2; the timeout and the untouched setup by tests.
+**R3 — Black Temple itself never changes the setup under test: a trial runs in a disposable copy,
+which is not a sandbox, and always ends.** What the agent harness does outside the copy is set by the
+harness's own permissions, not by Black Temple. A mutation or a betrayal exists only in the copy,
+which `_workspace.py` alone creates and removes, with its remotes removed. The survey writes nothing.
+A program — the agent harness included — is started only through the program runner in `_exec.py` (no
+shell, an argument list, a timeout, captured and capped output, a minimal environment), and a file is
+written, created, deleted or renamed only by `_workspace.py` (the copy) and `_output.py` (the records
+and reports the user asked for; where records and the cache are kept is settled in Phases 2–3). Every
+trial has a timeout and a run has a budget; a trial that cannot be judged is an `error`, never a pass
+and never a hang. *Why:* the user points the tool at the repository they work in, and an agent is let
+loose on it many times over. *Checked:* C2; the timeout and the untouched setup by tests.
 
 **R4 — No files the user didn't ask for; every test lives under `tests/`.** No stray notes, scripts,
 summaries or example files. Scribe notes stay outside the repository tree. *Checked:* C5 for tests.
@@ -86,13 +87,13 @@ Stop and ask the owner, in the [decision format](recipes.md#decision-format), be
 |---|---|
 | The formats: the experiment file (`black-temple.toml`), the record and the report schema | Users' committed experiment files, the records they hand on and the tools that parse reports depend on them |
 | The outcomes, the decision and verdict rules and exit codes | A finding's error rate rests on the decision rule; pipelines branch on the rest |
-| Public API and CLI signatures | The compatibility promise covers them |
+| Public API and CLI signatures, and the compatibility promise (`docs/compatibility.md`) | The promise covers them, and users rely on it |
 | A new runtime dependency or a changed lower bound | Every user installs it; today there is none |
 | Anything that lets a trial change the setup under test, exceed the budget or plant a payload | It is the promise the tool is trusted for: the repository untouched, nothing spent unannounced, nothing harmed |
 | Publishing a release | Public and irreversible |
-| The guidance machinery and CI (`CLAUDE.md`, `.claude/settings.json`, `.claude/agents/`, `.claude/hooks/`, `.claude/rules/`, a skill's `SKILL.md`, `tools/check_*.py`, `tools/_toolkit.py`, `tools/verify.py`, `.github/workflows/`, `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`) | They govern every later change |
+| The guidance machinery and CI (`CLAUDE.md`, `.claude/settings.json`, `.claude/agents/`, `.claude/hooks/`, `.claude/rules/`, `.claude/skills/` with every `SKILL.md` and reference file, `evals/`, `tools/check_*.py`, `tools/_toolkit.py`, `tools/verify.py`, `tools/release_notes.py`, `.github/workflows/`, `.github/rulesets/`, `.github/dependabot.yml`, `.pre-commit-config.yaml`, `.gitleaks.toml`) | They govern every later change |
 
-`.claude/settings.json` turns most of these into permission prompts
+`.claude/settings.json` turns many of these into permission prompts
 ([qa-and-ci.md](qa-and-ci.md#permissions)); the list here binds even where no prompt appears.
 
 ## Module layout
