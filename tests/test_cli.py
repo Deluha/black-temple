@@ -25,6 +25,12 @@ PYPROJECT = Path(__file__).parents[1] / "pyproject.toml"
 SEVEN_ERRORS = {"CLAUDE.md": "\n".join(f"- [x]({n}.md)" for n in range(1, 8)) + "\n- `n.md`"}
 
 
+@pytest.fixture(autouse=True)
+def _no_colour_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep argparse's own colours out, from Python 3.14 on; CI sets ``FORCE_COLOR``."""
+    monkeypatch.setenv("PYTHON_COLORS", "0")
+
+
 def test_the_whole_report(root: Path, write: Write, capsys: pytest.CaptureFixture[str]) -> None:
     write(SEVEN_ERRORS)
     write({"AGENTS.md": "", "x/CLAUDE.md": "[x](../CLAUDE.md#gone)"})
