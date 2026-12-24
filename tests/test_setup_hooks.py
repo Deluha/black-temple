@@ -242,7 +242,11 @@ def test_a_sourced_script_may_change_the_directory() -> None:
         *("if ! (x/a.sh) then echo b; fi", "if ! (x/a.sh) then exit 1; fi"),
         *("x/a.sh; if true; then tool; fi", "x/a.sh; ! tool", "echo if; x/a.sh; tool"),
         *("{ x/a.sh; }; tool", "time x/a.sh; tool", "x/a.sh; exit 0; tool", "x/a.sh && exit 0"),
-        *("x/a.sh && echo exit; tool", "x/a.sh && true; tool"),
+        *("x/a.sh && echo exit; tool", "x/a.sh && true; tool", "x/a.sh; tool"),
+        # A "$?" with nothing behind it that could take the script's place, or before the script.
+        "x/a.sh; if [ $? -ne 0 ]; then echo failed >&2; exit 2; fi",
+        *("x/a.sh; exit $?", "x/a.sh; rc=$?; echo done; exit $rc", "true; rc=$?; x/a.sh; y"),
+        *("x/a.sh $?; tool", 'x/a.sh; echo "$X?"; tool'),
         "bash x/a.sh && [ -f x/a.sh ]",
         "set -e; umask 022; export A=b; echo a; printf b; grep c d; true; : ; x/a.sh",
         "X=$(cat) && x/a.sh",
@@ -323,6 +327,12 @@ def test_a_started_script_does_not_guard_the_next(command: str) -> None:
         ("(x/a.sh)&&exit; tool", [True]),
         ("x/a.sh; [ $? = 0 ] && exit; tool", [True]),
         ("x/a.sh && echo b && exit 0; tool", [True]),
+        # The script's result is tested later.
+        ("x/a.sh; if [ $? -ne 0 ]; then tool; fi", [True]),
+        ("x/a.sh; [ $? -ne 0 ] && tool", [True]),
+        ("x/a.sh; [ ${?} -ne 0 ] && tool", [True]),
+        ("x/a.sh; if [ $? -eq 0 ]; then exit 0; fi; tool", [True]),
+        ("x/a.sh; rc=$?; if [ $rc -ne 0 ]; then tool; fi; exit $rc", [True]),
         # Without a "||", where a result is tested before.
         ("if ! x/a.sh; then tool; fi", [True]),
         ("if x/a.sh; then true; else tool; fi", [True]),
@@ -437,6 +447,7 @@ def test_the_message_for_invalid_json_names_the_line() -> None:
         *("a", "a ", "a;", "'", "\\", "$(", "-f x/a.sh;", "x/a.sh;", "A=1 "),
         *("'|", "|", "echo x/a.sh;", "bash -e ", "> x/a.sh ", "A=${", "x/a.sh||"),
         *("cd y||", "true;x||", "x/a.sh || tool; ", "if ! x/a.sh; then tool; fi; "),
+        "x/a.sh; [ $? = 0 ]; ",
     ],
 )
 def test_a_hostile_command_is_read_quickly(unit: str) -> None:
