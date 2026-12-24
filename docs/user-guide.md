@@ -128,10 +128,12 @@ ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
   because code hosts differ on the rest: `#set-up` finds the heading "Setup". A numbered heading may be
   named without its number. Anchors that hosts add are accepted, such as `#top`, `#readme`,
   `#readme-ov-file`, `#L10`, `#_1` and `#anchor-2024`.
-- A file is not checked for anchors when it includes another one or holds an `{eval-rst}` block, or when
-  one of its headings holds markup that hosts read differently, such as an image, a reference link, a
-  footnote, braces other than a `{#id}` at the end, a placeholder like `<skill_name>` or `<host:port>`, an
-  emoji code, a formula, an escaped bracket, or a tag beside a link.
+- A file is not checked for anchors when it includes another one (an include tag inside a code example
+  counts too), shows the documentation of a Python module (`::: package.module`, `{automodule}`) or holds
+  an `{eval-rst}` block. Nor is it when a repeated heading ends in `_` and a number, such as `Step_1`, or
+  when a heading holds markup that hosts read differently, such as an image, a reference link, a footnote,
+  braces other than a `{#id}` at the end, a placeholder like `<skill_name>` or `<host:port>`, an emoji
+  code, a formula, an escaped bracket, or a tag beside a link.
 - A missing import is reported only when it ends in `.md` or starts with `./` or `../`; any other `@name`
   may be a person or a package.
 - A path is not reported as missing when it names a personal file (`CLAUDE.local.md`,

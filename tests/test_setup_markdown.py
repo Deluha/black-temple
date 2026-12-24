@@ -376,9 +376,15 @@ def test_one_doubtful_heading_leaves_the_file_unjudged(text: str) -> None:
         *("```{eval-rst}", "```{automodule} pkg", ".. include:: a.md", ".. autoclass:: pkg.Class"),
         *('--8<-- "a.md"', "--8<--", '-8<- "a.md"', "{!a.md!}", "{! docs/a.md !lines=1-3 5}"),
         *("::: pkg.mod", ":::pkg.mod.Class  ", "## ::: pkg.mod"),
+        *("::: demo", ":::demo  ", "## ::: demo", "::: demo\n    options:\n      members: false"),
+        *("::: pkg.mod\n\n::: tip\ntext\n:::", "::: demo\n\n::: 1.2", "::: demo\n\n::: tip Title"),
+        '=== "API"\n\n    ::: demo',
         *("{% include a.md %}", '{%- include "a.md" %}', '{%include-markdown "a.md"%}'),
         *('{{< include "a.md" >}}', '{{% include "a.md" %}}', '{{< readfile file="a.md" >}}'),
-        *('{{ include("a.md") }}', "{{include_file('a.md')}}"),
+        *('{{ include("a.md") }}', "{{include_file('a.md')}}", '{{\n  include("a.md")\n}}'),
+        *("{%\ninclude a.md %}", '{%\n    include-markdown "../a.md"\n    heading-offset=1\n%}'),
+        *('{{<\n  include "a.md"\n>}}', '{{%\n  include "a.md"\n%}}'),
+        *("{{#include ../../a.md}}", "{{#rustdoc_include a.rs}}", "{{#include a.md:2:10}}"),
         *("::include{file=a.md}", "[!INCLUDE [a](a.md)]", "[!include[a](a.md)]"),
         *("<!--@include: ./a.md-->", "<!-- @include: ./a.md -->"),
         *("import A from './_a.md'", 'import A from "./_a.mdx";'),
@@ -392,12 +398,15 @@ def test_a_file_that_shows_another_one_is_unjudged(line: str) -> None:
 @pytest.mark.parametrize(
     "line",
     [
-        *("::: tip", ":::note", "::: warning Title", "::: tip See a.b", ":::note[a.b]", ":::"),
+        *("::: tip\ntext\n:::", ":::note\ntext\n:::", ":::tip\ntext\n  ::::  "),
+        *("::::tip\ntext\n::::", "```mermaid\nA --> B:::store\n```", "[*] --> B:::store"),
+        *("::: warning Title", "::: tip See a.b", ":::note[a.b]", ":::"),
         *(":::{note}", "```{note}", "```{.python}", "::: 1.2", "::: Node.js tips"),
         *("Files include: a.md", "Use {include} or include::", "[!NOTE]", "[include](a.md)"),
         *("{% if a %}", '{{ include "a" . }}', "{{ included }}", "{!a && !b}", "{!a}{!b}"),
+        *("{{#included}}", "{{#if include}}"),
         *("<!-- include a.md -->", "important: 'a.md'", "import a from './a.js'", "8< --"),
-        *("::: pkg.\nmod", "```\n{include}\n```", "{%\ninclude a.md %}", "#[a](b) {c}"),
+        *("::: pkg.\nmod", "```\n{include}\n```", "#[a](b) {c}"),
         *("#92](https://x.org) {a}", "#{name}", "#![allow(a)] <b_c>", "#!/bin/{sh}"),
     ],
 )
@@ -606,36 +615,48 @@ def test_a_target_becomes_a_path_inside_the_root(
             "{{ include",
         ),
         *("```{auto", ".. auto", "[!include", "<!-- @", "import '", "\nimport ", "\n#[", "\n##a_1"),
+        "{%\n",
     ],
 )
 def test_a_hostile_line_takes_linear_time(read: Callable[[str], object], unit: str) -> None:
-    text = "# " + unit * (200_000 // len(unit))
-    start = time.perf_counter()
-    read(text)
-    # Quadratic work on 200 kB takes minutes; the wide margin is for a slow, busy machine.
-    assert time.perf_counter() - start < 10
+    def seconds(size: int) -> float:
+        text = "# " + unit * (size // len(unit))
+        start = time.process_time()
+        read(text)
+        return time.process_time() - start
+
+    # A slow machine, or a run that measures coverage, may need longer than the limit. Then the
+    # growth decides: from a quarter of the text, linear work takes 4 times as long, quadratic 16.
+    whole = seconds(200_000)
+    assert whole < 10 or whole < 9 * seconds(50_000)
+
+
+def test_many_names_before_the_end_of_a_box_take_linear_time() -> None:
+    start = time.process_time()
+    markdown.anchors("::: a\n" * 33_000 + ":::")
+    assert time.process_time() - start < 10
 
 
 @pytest.mark.parametrize("unit", ["_", "1", "_1", "_1 "])
 def test_a_long_heading_that_comes_twice_takes_linear_time(unit: str) -> None:
     title = f"# _1{unit * 60_000}a\n"
-    start = time.perf_counter()
+    start = time.process_time()
     markdown.anchors(title * 2)
-    assert time.perf_counter() - start < 10
+    assert time.process_time() - start < 10
 
 
 @pytest.mark.parametrize("unit", [" ", "> ", "a ", " #", ":name: "])
 def test_a_long_option_takes_linear_time(unit: str) -> None:
     line = unit * 60_000
-    start = time.perf_counter()
+    start = time.process_time()
     markdown.anchors(f"{line}\n:name: {line}")
-    assert time.perf_counter() - start < 10
+    assert time.process_time() - start < 10
 
 
 @pytest.mark.parametrize("opening", ["> " * 30_000, "- " * 30_000, "- > " * 15_000, "1. " * 30_000])
 @pytest.mark.parametrize("line", ["\n", "a\n", " a\n", ">\n", "- a\n", "> a\n", "\n    a\n"])
 def test_many_lines_below_a_deep_nesting_take_linear_time(opening: str, line: str) -> None:
     text = f"{opening}a\n" + line * 30_000
-    start = time.perf_counter()
+    start = time.process_time()
     markdown.links(text)
-    assert time.perf_counter() - start < 10
+    assert time.process_time() - start < 10

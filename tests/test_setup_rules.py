@@ -296,7 +296,7 @@ def test_editing_one_rule_leaves_the_others_alone(
 )
 def test_a_hostile_file_takes_linear_time(unit: str) -> None:
     text = "- " + unit * (200_000 // len(unit))
-    start = time.perf_counter()
+    start = time.process_time()
     split("a.md", text)
-    # Quadratic work on 200 kB takes minutes; the wide margin is for a slow, busy machine.
-    assert time.perf_counter() - start < 10
+    # Quadratic work on 200 kB takes far longer. Processor time leaves out what else is running.
+    assert time.process_time() - start < 10

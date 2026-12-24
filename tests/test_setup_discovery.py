@@ -273,10 +273,10 @@ def test_many_imports_and_many_files_take_linear_time(
     write(root, {"CLAUDE.md": " ".join(f"@node_modules/{n}.md" for n in range(count))})
     listed = ["CLAUDE.md", *(f"docs/{n}.txt" for n in range(300_000))]
     monkeypatch.setattr(discovery, "walk", lambda _: listed)
-    start = time.perf_counter()
+    start = time.process_time()
     assert len(discovery.discover(root)) == count + 1
     # Going through all files for each import takes a minute.
-    assert time.perf_counter() - start < 10
+    assert time.process_time() - start < 10
 
 
 def test_text_is_read_without_mark_and_carriage_returns(root: Path) -> None:

@@ -452,31 +452,31 @@ def test_the_message_for_invalid_json_names_the_line() -> None:
 )
 def test_a_hostile_command_is_read_quickly(unit: str) -> None:
     command = unit * (130_000 // len(unit))
-    start = time.perf_counter()
+    start = time.process_time()
     scripts(command)
-    assert time.perf_counter() - start < 10
+    assert time.process_time() - start < 10
 
 
 def test_many_different_fallbacks_are_read_quickly() -> None:
     command = "||".join(f"x/{number}.sh" for number in range(11_000))
-    start = time.perf_counter()
+    start = time.process_time()
     found = started(command)
-    assert time.perf_counter() - start < 10
+    assert time.process_time() - start < 10
     assert [script.guarded for script in found] == [True] * 10_999 + [False]
 
 
 def test_many_hooks_are_read_quickly() -> None:
     hooks = [{"command": f"x/{number}.sh"} for number in range(30_000)]
     text = json.dumps({"hooks": {"Stop": [{"hooks": hooks}]}}, indent=1)
-    start = time.perf_counter()
+    start = time.process_time()
     found = started_scripts(text)
-    assert time.perf_counter() - start < 20
+    assert time.process_time() - start < 20
     assert len(found) == 30_000
     assert text.split("\n")[found[-1].line - 1].strip() == '"command": "x/29999.sh"'
 
 
 def test_an_unclosed_string_is_refused_quickly() -> None:
-    start = time.perf_counter()
+    start = time.process_time()
     with pytest.raises(_errors.SetupError, match="is not valid JSON"):
         started_scripts('"' + '\\"' * 200_000)
-    assert time.perf_counter() - start < 10
+    assert time.process_time() - start < 10

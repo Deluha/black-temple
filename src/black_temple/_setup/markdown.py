@@ -86,23 +86,30 @@ _ESCAPED_MARKUP = re.compile(r"\\[\[\]()<>!&`\\]")
 _DOUBTFUL = re.compile(
     r"[{}]|!\[|\[\^|\^\[|\]\(|\]\s?\[|\[[^\[\]]*\[|<[A-Za-z/!?%]|\$[^$]*\$|:[\w+-]+:"
 )
-# What puts the headings of another file, or of a Python module, into the page. A name without a dot
-# behind ":::" is left out: "::: tip" opens a box in VitePress and Docusaurus.
+# What puts the headings of another file, or of a Python module, into the page. A template tag may
+# go on in the next line, as that of include-markdown usually does. Searched in code too: templates
+# and snippets are filled in before the Markdown is read, and for the rest it only costs a check.
 _INCLUDE = re.compile(
     r"""[`~:]{3}[ ]?\{(?:include|eval-rst|auto\w++)\}  # MyST
     | \.\.[ ](?:include|auto\w++)::  # reStructuredText in MyST
     | -8<-  # MkDocs snippets
     | \{![^!{}\n]++!(?:lines=[0-9 -]*+)?\}  # markdown-include
     | :::[ ]?[^\W\d]\w*+(?:\.\w++)++[ \t]*+$  # mkdocstrings
-    | \{%[+-]?[ \t]*+include  # Jekyll, MkDocs macros and include-markdown
-    | \{\{[<%][ \t]*+(?:include|readfile)\b  # Hugo
-    | \{\{-?[ \t]*+include\w*+\(  # MkDocs macros
+    | \{%[+-]?\s*+include  # Jekyll, MkDocs macros and include-markdown
+    | \{\{[<%]\s*+(?:include|readfile)\b  # Hugo
+    | \{\{-?\s*+include\w*+\(  # MkDocs macros
+    | \{\{\#(?:rustdoc_)?include\s  # mdBook
     | ::include\{  # GitLab
     | \[!include\b  # Microsoft Learn
     | <!--[ \t]*+@include:  # VitePress
     | ^import\b[^"'\n]*+["'][^"'\n]*+(?:(?<=\.md)|(?<=\.mdx))["']  # Docusaurus""",
     re.VERBOSE | re.IGNORECASE | re.MULTILINE,
 )
+# "::: demo" shows a top-level package in mkdocstrings, but "::: tip" opens a box in VitePress and
+# Docusaurus. Only a box has a closing line. Two patterns, because looking ahead for that line from
+# every name would take quadratic time. At the end of a line, "B:::store" is a class in Mermaid.
+_PLAIN_MODULE = re.compile(r"^[ \t]*+(?:\#{1,6}[ ]*+)?:::[ ]?[^\W\d]\w*+[ \t]*+$", re.MULTILINE)
+_BOX_END = re.compile(r"^[ \t]*+:{3,}+[ \t]*+$", re.MULTILINE)
 # Python-Markdown counts such an id up: the second "Step_1" is step_2.
 _COUNTED = re.compile(r"_[0-9]+\W*\Z", re.ASCII)
 _LEADING_DIGITS = re.compile(r"\A\d+")
@@ -198,7 +205,7 @@ def anchors(text: str) -> set[str] | None:
     file too, because nothing then proves that an anchor is missing. For the same reason a line
     counts as a heading in doubt.
     """
-    if _INCLUDE.search(text):
+    if _INCLUDE.search(text) or (_PLAIN_MODULE.search(text) and not _BOX_END.search(text)):
         return None
     lines = text.split("\n")
     end = _front_matter_end(lines)
