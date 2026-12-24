@@ -6,6 +6,7 @@ import importlib.util
 import os
 import sys
 import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -13,7 +14,6 @@ from hypothesis import HealthCheck, settings
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from pathlib import Path
     from types import ModuleType
 
 settings.register_profile("dev", max_examples=100)
@@ -71,7 +71,8 @@ def link(root: Path) -> Callable[[str, str], None]:
         place = root / path
         place.parent.mkdir(parents=True, exist_ok=True)
         try:
-            place.symlink_to(target, target_is_directory=(place.parent / target).is_dir())
+            # As a path, because Windows follows no link whose target is written with "/".
+            place.symlink_to(Path(target), target_is_directory=(place.parent / target).is_dir())
         except OSError:
             pytest.skip("symbolic links cannot be made here")
 
