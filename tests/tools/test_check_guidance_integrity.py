@@ -73,6 +73,16 @@ def test_g1_broken_links_anchors_and_escapes(tmp_path: Path) -> None:
     ]
 
 
+def test_g1_is_the_only_rule_for_the_top_level_documents(tmp_path: Path) -> None:
+    names = ("ROADMAP.md", "SECURITY.md", "CHANGELOG.md")
+    long_text = "line\n" * (gi.CONTRACT_MAX_LINES + 1)
+    root = make_tree(tmp_path, dict.fromkeys(names, f"{long_text}[c](CLAUDE.md#contract)\n"))
+    assert gi.check(root) == []
+    for name in names:
+        (root / name).write_text("[gone](missing.md)\n", encoding="utf-8")
+    assert sorted(codes(root)) == sorted(f"G1:{name}" for name in names)
+
+
 def test_g2_contract_budget(tmp_path: Path) -> None:
     root = make_tree(tmp_path, {"CLAUDE.md": "line\n" * (gi.CONTRACT_MAX_LINES + 1)})
     assert codes(root) == ["G2:CLAUDE.md"]

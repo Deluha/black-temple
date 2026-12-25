@@ -34,7 +34,7 @@ jobs:
       - name: Build the sdist and the wheel
         run: uv build
       - name: Check the distribution metadata
-        run: uvx twine@7.0.0 check --strict dist/*
+        run: uv run --frozen --only-group dist twine check --strict dist/*
       - name: List the contents
         run: |
           tar tzf dist/*.tar.gz
@@ -66,12 +66,15 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Install the wheel and the test group into a fresh environment
+      # The test tools come from uv.lock, so a new release of one cannot fail an unrelated change;
+      # --no-install-project keeps the checkout out, so the wheel is the only black_temple there.
+      - name: Install the locked test group and the wheel into a fresh environment
+        env:
+          UV_PROJECT_ENVIRONMENT: .wheel-venv
         run: |
-          uv venv .wheel-venv
+          uv sync --frozen --no-default-groups --group test --no-install-project
           wheel=$(ls dist/*.whl)
           uv pip install --python .wheel-venv "${wheel}"
-          uv pip install --python .wheel-venv --group test
       - name: Check that the package is imported from the wheel
         run: .wheel-venv/bin/python -c "import black_temple, sys; assert 'site-packages' in black_temple.__file__, black_temple.__file__; print(black_temple.__file__)"
       - name: Run the tests

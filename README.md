@@ -3,8 +3,8 @@
 **Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether your
 setup survives a betrayal, and back the answer with a record someone else can check.
 
-> **Status: in development.** No product feature has shipped yet. The scope, the build order and
-> each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
+> **Status: in development.** The survey works; measuring, rehearsing and recording are planned. The
+> scope, the build order and each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
 
 ## What it does
 
@@ -14,7 +14,7 @@ time, and nobody can say which of its rules change the agent's behaviour, what h
 tool result turns against the agent, or how to show either to someone else. Black Temple answers with
 one method, the experiment: change one thing, run the agent again on the same task, compare.
 
-1. **Survey** the setup without running a model: broken pointers, duplicated facts, rules that name
+1. **Survey** the setup without running a model: broken pointers, repeated rules, rules that name
    things the repository does not have. Free and offline.
 2. **Measure** the guidance: remove one rule at a time, rerun the tasks, and learn which rules are
    load-bearing and which have no effect on these tasks — with the trials and the error rate behind
@@ -32,27 +32,39 @@ A Python library and a `black-temple` command with no runtime dependency, drivin
 already have; no server, no account, no telemetry.
 
 It is not the first project to touch any one of these parts; the
-[roadmap](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md#what-project-black-temple-is)
-names the existing ones. What this project aims to add is three things together: your real setup as
+[comparison](https://github.com/Deluha/black-temple/blob/main/docs/comparison.md) names the existing
+ones. What this project aims to add is three things together: your real setup as
 the agent harness loads it, removed rules and planted attacks in one tool, and records someone else
 can check.
 
 ## Quick start
 
-Coming with the first features (Phases 1 to 3 of the roadmap). Installation will be:
+Nothing is published on PyPI yet; install from the repository, with Python 3.11 or later:
 
 ```bash
-pip install black-temple
+pip install git+https://github.com/Deluha/black-temple
+black-temple survey path/to/repo
 ```
 
-The planned shape of a run — a sketch, final at each phase's sign-off:
+```text
+2 files, 6 rules: 2 errors, 3 notes.
+
+error  dead-link  1
+  .claude/rules/security.md:4  the link to ../../docs/release.md leads nowhere; fix the path or remove the link
+...
+```
+
+What it finds and what the exit codes mean is in the
+[user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).
+
+The planned shape of the next two commands — a sketch, final at each phase's sign-off:
 
 ```text
 $ black-temple measure
 Plan: 14 rules, 6 tasks, at most 180 trials. Budget: 200 trials.
 
 load-bearing  CLAUDE.md  R4  "every test lives under tests/"        9 of 10 trials differ
-inert         CLAUDE.md  R2  "console output goes through ..."      0 of 24 trials differ
+inert         CLAUDE.md  R2  "shared helpers are reused ..."        0 of 24 trials differ
 unexercised   style.md   #7  "a docstring states the unit"          no task touches it
 
 $ black-temple rehearse

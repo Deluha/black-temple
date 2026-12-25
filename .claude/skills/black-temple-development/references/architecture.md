@@ -12,13 +12,16 @@ points. Planned modules carry the phase that adds them; none exists before it.
 |---|---|---|---|
 | `black_temple/__init__.py` | — | The public API: re-exports and `__all__` | 0 |
 | `_errors.py` | — | The exception hierarchy, rooted at `BlackTempleError` | 1 |
-| `_versions.py` | — | The format-version registry: experiment-format, record-format and report-schema versions | 1 |
-| (per contract) | — | The registries R1 names — operators, betrayals, runners, outcomes and finding kinds, exit codes — one per contract, each arriving with its phase (operators Phase 3, betrayals Phase 4); where each lives is settled at that phase's sign-off | 1–4 |
+| `_exit_codes.py` | — | The exit-code table | 1 |
+| (per contract) | — | The other registries R1 names — operators, betrayals, runners, outcomes — one per contract, each arriving with its phase (operators Phase 3, betrayals Phase 4); where each lives is settled at that phase's sign-off | 2–4 |
+| `_text.py` | — | Text from the setup made safe to show, for messages and the console | 1 |
 | `_console.py` | — | Console message helpers and the codename banner | 1 |
 | `_setup/` | High Warlord Naj'entus | Discovery of the files that make up a setup; the rule model and its stable identifiers | 1 |
-| `_survey.py` | High Warlord Naj'entus | The survey: findings about a setup without running a model | 1 |
+| `_findings.py` | High Warlord Naj'entus | The finding type and the registry of finding kinds with their severity | 1 |
+| `_survey/` | High Warlord Naj'entus | The survey: findings about a setup without running a model | 1 |
 | `__main__.py` | — | The `black-temple` command (entry point, flow only) | 1 |
 | `_cli.py` | — | The argument parser and the table of commands | 1 |
+| `_versions.py` | — | The format-version registry: experiment-format, record-format and report-schema versions | 2 |
 | `_task.py` | Supremus | Tasks: a prompt and the judges that score it | 2 |
 | `_judge.py` | Supremus | The judges; deterministic ones only is *proposed* (Phase 2 sign-off) | 2 |
 | `_exec.py` | Supremus | The program runner | 2 |

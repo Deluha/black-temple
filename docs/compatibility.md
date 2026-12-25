@@ -12,11 +12,15 @@ it is announced.
   ([reference](reference/experiment-file.md)); the record a trial leaves behind
   ([reference](reference/record-format.md)); and the JSON report
   ([reference](reference/report-schema.md)).
-- The trial outcomes, the finding names, and the decision and verdict rules — *proposed* until the
-  sign-off of the phase that adds each, then public.
+- The survey's finding kinds and their severities
+  ([list](user-guide.md#what-it-finds)). How a kind is detected may improve in any release, so the same
+  setup can get more or fewer findings.
+- The trial outcomes, the names of the findings about trials, and the decision and verdict rules —
+  *proposed* until the sign-off of the phase that adds each, then public.
 
 Everything else is private and may change in any release: every module or name that starts with an
-underscore, the wording and layout of the console report, and the banner.
+underscore, the wording and layout of the console report, the messages of findings and errors, and the
+banner. A rule's identifier becomes public with the record format, in Phase 2 of the roadmap.
 
 ## Version numbers
 

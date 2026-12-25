@@ -21,9 +21,9 @@ through [the verify command](qa-and-ci.md#verify).
 - A secret is never printed (R9): a message says that a value is missing or does not match, never
   what it is.
 - Use the [ROADMAP words](../../../../ROADMAP.md#words) and the outcome names its phases give, never
-  a synonym. The outcome names are *proposed* until their phase's sign-off: trial outcomes at Phase 2,
-  finding names at Phase 3, betrayal results and the verdict rule at Phase 4 — including how an
-  *undecided* betrayal counts toward the verdict.
+  a synonym. The survey's finding kinds are settled (Phase 1). The other names are *proposed* until their
+  phase's sign-off: trial outcomes at Phase 2, the measurement's findings at Phase 3, betrayal results
+  and the verdict rule at Phase 4 — including how an *undecided* betrayal counts toward the verdict.
 - *Inert* always reads as "no effect found on these tasks", never as "useless"; a finding names the
   trials behind it.
 - A run that uses a model states the trials it plans and its budget before the first trial (R5).
@@ -33,8 +33,7 @@ through [the verify command](qa-and-ci.md#verify).
 ## CLI flags
 
 - Long flags in kebab case (`--no-color`); a short flag only for the most common ones (`-q`).
-- Shared flags (`--quiet`, `--format`, `--output`) mean the same on every command. Command and flag
-  names are *proposed* until the Phase 1 sign-off.
+- Shared flags (`--quiet`, `--format`, `--output`) mean the same on every command.
 - No flag ever carries a secret; a credential stays in the agent harness's own configuration.
 - Exit codes are a documented, tested table; a new code is an ask-first item.
 

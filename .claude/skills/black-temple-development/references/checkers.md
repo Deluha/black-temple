@@ -15,7 +15,7 @@ only what `ruff` and `mypy` cannot express.
 | Code | Rule | Source |
 |---|---|---|
 | C1 | No `print()` call and no `sys.stdout`, `sys.stderr`, `sys.__stdout__` or `sys.__stderr__` access (also through an alias of `sys`) outside `_console.py` | R2 |
-| C2 | A program is started only in `_exec.py`; a file is written, created, deleted or renamed only in `_output.py` and `_workspace.py`. Outside `_exec.py` (or a package `_exec/`): no import of `subprocess`, `pty` or `multiprocessing`; no call of a method named `kill`, `killpg`, `popen`, `fork`, `forkpty`, `startfile`, `posix_spawn*`, `exec*` or `spawn*`; no `os.system`. Outside `_output.py` and `_workspace.py` (or a package `_output/` or `_workspace/`): no import of `tempfile`; no call of a method named `chmod`, `chown`, `copyfile`, `copytree`, `hardlink_to`, `lchmod`, `lchown`, `makedirs`, `mkdir`, `removedirs`, `rename`, `renames`, `rmdir`, `rmtree`, `symlink_to`, `touch`, `unlink`, `utime`, `write_bytes` or `write_text`; no `copy`, `copy2`, `link`, `move`, `remove`, `replace`, `symlink` or `truncate` called on `os` or `shutil` (these names are too common to match on any receiver); no `open(…)`, `io.open(…)`, `os.fdopen(…)` or `path.open(…)` whose literal mode holds `w`, `a`, `x` or `+`. Importing a banned name from `os` or `shutil` is flagged like calling it | R3 |
+| C2 | A program is started only in `_exec.py`; a file is written, created, deleted or renamed only in `_output.py` and `_workspace.py`. Outside `_exec.py` (or a package `_exec/`): no import of `subprocess`, `pty`, `multiprocessing` or `webbrowser`; no call of a method named `kill`, `killpg`, `popen`, `fork`, `forkpty`, `startfile`, `posix_spawn*`, `exec*` or `spawn*`; no `os.system`. Outside `_output.py` and `_workspace.py` (or a package `_output/` or `_workspace/`): no import of `tempfile`; no call of a method named `chmod`, `chown`, `copyfile`, `copytree`, `extract`, `extractall`, `hardlink_to`, `lchmod`, `lchown`, `makedirs`, `mkdir`, `mkfifo`, `mknod`, `removedirs`, `rename`, `renames`, `rmdir`, `rmtree`, `symlink_to`, `touch`, `unlink`, `utime`, `write_bytes` or `write_text`, nor of `FileHandler` or its rotating, timed and watched variants; no `copy`, `copy2`, `link`, `move`, `remove`, `replace`, `symlink` or `truncate` called on `os` or `shutil`, and no `sqlite3.connect` (these names are too common to match on any receiver); no `open(…)`, `io.open(…)`, `os.fdopen(…)`, `path.open(…)`, `gzip.open(…)`, `bz2.open(…)`, `lzma.open(…)`, `tarfile.open(…)` or `ZipFile(…)` whose literal mode holds `w`, `a`, `x` or `+` (the compression after `:` or `\|` is not part of the mode). Importing a banned name from `os`, `shutil`, `sqlite3`, `logging` or `logging.handlers` is flagged like calling it | R3 |
 | C3 | In every module of the package, with no exemption: no import of `socket`, `ssl`, `http.client`, `http.server`, `urllib.request`, `ftplib`, `smtplib`, `socketserver`, `xmlrpc`, `imaplib`, `poplib`, `nntplib`, `telnetlib`, `requests`, `httpx`, `aiohttp` or `urllib3`, also under `TYPE_CHECKING`. The package opens no connection; the agent harness that reaches a model is a program `_exec.py` starts | R5 |
 | C4 | Every top-level module or package of `black_temple` is private (`_*`) unless it is `__init__.py`, `__main__.py` or an entry point declared in `pyproject.toml`; every function in an entry-point module or package is at most 40 lines | R8 |
 | C5 | No `test_*.py`, `*_test.py` or `conftest.py` outside `tests/` (tracked and untracked files, ignored ones excluded) | R4 |
@@ -25,18 +25,23 @@ only what `ruff` and `mypy` cannot express.
 C2 and C3 match names in the syntax tree. They do not see an aliased module (`import os as o`), a
 mode or flags held in a variable (`os.open` with `O_WRONLY`), a dynamic import, a process started
 through `asyncio` or `concurrent.futures`, a connection opened through `asyncio`, or a submodule
-reached as an attribute (`import urllib`, then `urllib.request`). Nor do they see *where* an allowed
-module writes: that `_workspace.py` touches only the disposable copy, never the setup under test, is
-left to its tests (R3). A path whose whole name reads as a mode (`archive.open("wax")`) is a false
-positive. Review covers what the names miss.
+reached as an attribute (`import urllib`, then `urllib.request`). `Path.replace`, which renames a
+file, cannot be told from `str.replace` and is not flagged. Nor are the less usual ways to write:
+the classes behind the compressed opens (`GzipFile`, `BZ2File`, `LZMAFile`, `TarFile`),
+`shutil.make_archive` and `shutil.unpack_archive`, `shelve.open` and `dbm.open`, and `logging.basicConfig(filename=…)`. Nor do
+they see *where* an allowed module writes: that `_workspace.py` touches only the disposable copy,
+never the setup under test, is left to its tests (R3). Three false positives remain: a path whose
+whole name reads as a mode (`archive.open("wax")`), a method of another kind that shares a listed name
+(`parser.extract()`), and an `open` with a `mode` that is not a file's (`dialog.open(mode="modal")`). Review covers what the names miss.
 
 The entry points come from `[project.scripts]`; the checker
 reads them from `pyproject.toml` rather than keeping its own list (R1).
 
 ## check_guidance_integrity.py
 
-Parses the guidance Markdown: `CLAUDE.md`, `README.md`, `CONTRIBUTING.md`, `tests/README.md` and
-every `.md` under `.claude/`.
+Parses the guidance Markdown: `CLAUDE.md` and every `.md` under `.claude/`. G1 also checks
+`README.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `SECURITY.md`, `CHANGELOG.md` and `tests/README.md`;
+no other rule applies to those.
 
 | Code | Rule |
 |---|---|
@@ -50,17 +55,20 @@ every `.md` under `.claude/`.
 
 ## check_docs_sync.py
 
-Maps code areas to the doc that must change with them (R7):
+Maps code areas to the docs that must change with them (R7):
 
-| Area | Its doc |
+| Area | Its docs |
 |---|---|
-| `src/black_temple/` | anything under `docs/` |
+| `src/black_temple/` | anything under `docs/`, and `CHANGELOG.md` |
 | `tools/` | this file |
 | `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/hooks/` | [qa-and-ci.md](qa-and-ci.md) |
 
-A doc changed anywhere in the checked set counts for the whole set, so in CI (`--range`, `--base`) code and its doc
-may land in different commits of one pull request; the local commit-msg hook checks the staged files,
-so there the doc is in the same commit. A line that is exactly `[skip-docs]` in a commit body waives
+The package needs both: `docs/` says how it behaves now, the changelog tells a user what changed
+between two versions, and a change that updates one easily forgets the other.
+
+A doc changed anywhere in the checked set counts for the whole set, so in CI (`--range`, `--base`)
+code and its doc may land in different commits of one pull request; the local commit-msg hook checks the staged files,
+so there every doc is in the same commit. A line that is exactly `[skip-docs]` in a commit body waives
 the check for that commit's files only.
 
 | Mode | Checks | Used by |

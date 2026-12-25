@@ -26,7 +26,15 @@ from _toolkit import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-TOP_LEVEL_GUIDANCE = ("CLAUDE.md", "README.md", "CONTRIBUTING.md", "tests/README.md")
+LINKED_FILES = (
+    "CLAUDE.md",
+    "README.md",
+    "CONTRIBUTING.md",
+    "ROADMAP.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "tests/README.md",
+)
 CONTRACT = "CLAUDE.md"
 CONTRACT_MAX_LINES = 80
 CONTRACT_MAX_BYTES = 8 * 1024
@@ -58,7 +66,7 @@ def check(root: Path) -> list[Violation]:
 
 def guidance_files(root: Path) -> list[Path]:
     """Return the Markdown files whose links and anchors are checked."""
-    files = [root / name for name in TOP_LEVEL_GUIDANCE if (root / name).is_file()]
+    files = [root / name for name in LINKED_FILES if (root / name).is_file()]
     claude = root / ".claude"
     if claude.is_dir():
         files += sorted(claude.rglob("*.md"))

@@ -108,6 +108,28 @@ def test_c1_sees_through_aliases_and_original_streams(tmp_path: Path) -> None:
         "import os\nos.fdopen(3, 'w')\n",
         "from pathlib import Path\nPath('x').open('r+')\n",
         "from pathlib import Path\nPath('x').open(mode='w')\n",
+        "import webbrowser\n",
+        "from webbrowser import open_new_tab\n",
+        "import gzip\ngzip.open('x.gz', 'wb')\n",
+        "import bz2\nbz2.open('x.bz2', mode='ab')\n",
+        "import lzma\nlzma.open('x.xz', 'xt')\n",
+        "from gzip import open\nopen('x.gz', 'wb')\n",
+        "import tarfile\ntarfile.open('x.tar', 'w')\n",
+        "import tarfile\ntarfile.open('x.tar.gz', 'w:gz')\n",
+        "import tarfile\ntarfile.open(fileobj=None, mode='w|xz')\n",
+        "import zipfile\nzipfile.ZipFile('x.zip', 'w')\n",
+        "from zipfile import ZipFile\nZipFile('x.zip', mode='a')\n",
+        "import zipfile\nzipfile.ZipFile('x.zip').extractall('d')\n",
+        "import tarfile\ntarfile.open('x.tar').extract('m')\n",
+        "import sqlite3\nsqlite3.connect('x.db')\n",
+        "from sqlite3 import connect\n",
+        "import logging\nlogging.FileHandler('x.log')\n",
+        "from logging import FileHandler\n",
+        "import logging.handlers\nlogging.handlers.RotatingFileHandler('x.log')\n",
+        "from logging import handlers\nhandlers.TimedRotatingFileHandler('x.log')\n",
+        "from logging.handlers import WatchedFileHandler\n",
+        "import os\nos.mkfifo('x')\n",
+        "from os import mknod\n",
     ],
 )
 def test_c2_starting_a_program_or_changing_the_setup_under_test(
@@ -129,6 +151,27 @@ def test_c2_allows_reading_and_lookalikes(tmp_path: Path) -> None:
     assert cc.check(root) == []
 
 
+def test_c2_allows_reading_an_archive_and_the_neighbours_of_the_writers(tmp_path: Path) -> None:
+    source = (
+        "import bz2\nimport gzip\nimport logging\nimport logging.handlers\nimport lzma\n"
+        "import re\nimport sqlite3\nimport tarfile\nimport zipfile\n"
+        "gzip.open('x')\ngzip.open('x', 'rt')\nbz2.open('wax', 'rb')\nlzma.open('x', mode='rb')\n"
+        "tarfile.open('x', 'r:xz')\ntarfile.open('x', mode='r|*')\n"
+        "zipfile.ZipFile('x').read('m')\nzipfile.ZipFile('x', 'r').namelist()\n"
+        "logging.getLogger('x')\nlogging.StreamHandler()\nlogging.handlers.QueueHandler(None)\n"
+        "sqlite3.complete_statement('x')\n\n"
+        "def f(signal):\n    signal.connect(f)\n    return re.match('a', 'a').expand('b')\n"
+    )
+    root = make_repo(tmp_path, {"src/black_temple/_x.py": source})
+    assert cc.check(root) == []
+
+
+def test_c2_names_the_opener_it_flags(tmp_path: Path) -> None:
+    source = "import zipfile\nzipfile.ZipFile('x.zip', 'w')\n"
+    root = make_repo(tmp_path, {"src/black_temple/_x.py": source})
+    assert [v.message for v in cc.check(root)] == ["ZipFile() in a writing mode"]
+
+
 WORKSPACE_SOURCE = (
     "import os\nimport shutil\nimport tempfile\n"
     "base = tempfile.mkdtemp()\nshutil.copytree('repo', base)\nos.makedirs(base)\n"
@@ -140,11 +183,19 @@ def test_c2_the_runner_starts_programs_and_the_owners_change_files(tmp_path: Pat
     root = make_repo(
         tmp_path,
         {
-            "src/black_temple/_exec.py": "import subprocess\n\ndef f(p):\n    p.kill()\n",
-            "src/black_temple/_output.py": "from pathlib import Path\nPath('x').write_text('y')\n",
+            "src/black_temple/_exec.py": (
+                "import subprocess\nimport webbrowser\n\ndef f(p):\n    p.kill()\n"
+            ),
+            "src/black_temple/_output.py": (
+                "import gzip\nfrom pathlib import Path\n"
+                "Path('x').write_text('y')\ngzip.open('x', 'w')\n"
+            ),
             "src/black_temple/_output/files.py": "import tempfile\nopen('x', 'w')\n",
             "src/black_temple/_workspace.py": WORKSPACE_SOURCE,
-            "src/black_temple/_workspace/copy.py": "from shutil import copytree, rmtree\n",
+            "src/black_temple/_workspace/copy.py": (
+                "import tarfile\nfrom shutil import copytree, rmtree\n"
+                "tarfile.open('x').extractall('d')\n"
+            ),
         },
     )
     assert cc.check(root) == []
@@ -166,15 +217,15 @@ def test_c2_the_exemptions_do_not_cross(tmp_path: Path) -> None:
     root = make_repo(
         tmp_path,
         {
-            "src/black_temple/_exec.py": "open('x', 'w')\n",
+            "src/black_temple/_exec.py": "import os\nopen('x', 'w')\nos.mkfifo('x')\n",
             "src/black_temple/_output.py": "import subprocess\n\ndef f(p):\n    p.kill()\n",
-            "src/black_temple/_workspace.py": "import subprocess\n",
+            "src/black_temple/_workspace.py": "import subprocess\nimport webbrowser\n",
         },
     )
     assert codes(root) == (
-        ["C2:src/black_temple/_exec.py"]
+        ["C2:src/black_temple/_exec.py"] * 2
         + ["C2:src/black_temple/_output.py"] * 2
-        + ["C2:src/black_temple/_workspace.py"]
+        + ["C2:src/black_temple/_workspace.py"] * 2
     )
 
 

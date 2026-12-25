@@ -36,6 +36,9 @@ Source = "https://github.com/Deluha/black-temple"
 Issues = "https://github.com/Deluha/black-temple/issues"
 Changelog = "https://github.com/Deluha/black-temple/blob/main/CHANGELOG.md"
 
+[project.scripts]
+black-temple = "black_temple.__main__:main"
+
 [dependency-groups]
 test = [
     "pytest>=9.0",
@@ -55,6 +58,9 @@ docs = [
     "myst-parser>=5.0; python_full_version >= '3.13'",
     "sphinx-autoapi>=3.9; python_full_version >= '3.13'",
     "furo>=2025.12.19; python_full_version >= '3.13'",
+]
+dist = [
+    "twine>=7.0",
 ]
 dev = [
     { include-group = "test" },
