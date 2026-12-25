@@ -65,6 +65,7 @@ dist = [
 dev = [
     { include-group = "test" },
     { include-group = "lint" },
+    "pytest-xdist>=3.8",
 ]
 
 [tool.uv]
@@ -146,6 +147,7 @@ branch = true
 source_pkgs = ["black_temple"]
 relative_files = true
 parallel = true
+patch = ["subprocess"]
 
 [tool.coverage.paths]
 black_temple = ["src/black_temple", "*/site-packages/black_temple"]
