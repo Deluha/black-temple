@@ -152,8 +152,10 @@ The `permissions` block of `.claude/settings.json`, which holds the exact entrie
   credentials.
 - Development tools (ruff, mypy, pre-commit, actionlint, zizmor, the test tools and twine) are
   pinned by `uv.lock`; the hooks and CI run them from it (`--frozen`). Only the lowest-bound and
-  pre-release jobs of `ci-tests` resolve anew, on purpose. twine has a dependency group of its own
-  (`dist`), outside the default groups: only `ci-build` and `release` need it.
+  pre-release jobs of `ci-tests` resolve anew, on purpose. They then install and run from the lockfile
+  they have just made, also with `--frozen`: without it, uv resolves again with its default settings.
+  twine has a dependency group of its own (`dist`), outside the default groups: only `ci-build` and
+  `release` need it.
 - Dependabot proposes weekly, grouped updates for actions and `uv.lock` (the lockfile only, never a
   lower bound), each release aged seven days first.
 - Dependency review blocks a pull request that adds a known vulnerability or a GPL-2.0, GPL-3.0

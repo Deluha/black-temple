@@ -70,11 +70,11 @@ jobs:
       - name: Resolve every direct dependency at its lower bound
         run: uv lock --resolution lowest-direct
       - name: Install
-        run: uv sync --group test
+        run: uv sync --frozen --group test
       - name: Show the resolved versions
         run: uv pip list
       - name: Run the tests
-        run: uv run pytest
+        run: uv run --frozen pytest
 
   pre-release:
     name: pre-release dependencies (3.15, non-blocking)
@@ -91,9 +91,9 @@ jobs:
       - name: Resolve the newest releases, pre-releases included
         run: uv lock --upgrade --prerelease allow
       - name: Install
-        run: uv sync --group test
+        run: uv sync --frozen --group test
       - name: Run the tests
-        run: uv run pytest
+        run: uv run --frozen pytest
 
   next-python:
     name: next Python (3.16-dev, non-blocking)
