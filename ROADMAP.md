@@ -208,12 +208,14 @@ is merged. Kick-off prompt: "Implement Phase N of `ROADMAP.md` following its Run
    [one exit-code table](#phase-1--high-warlord-najentus-the-survey) means for its commands (owner,
    2026-12-23).
    Record each confirmed decision under the phase, dated, in the phase's first commit.
-4. **Implement.** One commit per table row, in order, each passing the verify command.
-5. **Review.** The `reviewer` agent reviews the whole phase diff before the pull request opens; its
-   findings are fixed in further commits and reviewed again.
-6. **Deliver.** One pull request for the phase; the phase's Status row names it ("In review"). The next
-   phase's first commit sets the previous row to "Merged". Each phase adds its entry to the
-   "Unreleased" section at the top of `CHANGELOG.md`; Phase 7 turns it into the release entry.
+4. **Implement.** One commit per table row, in order, each passing the verify command. The first commit
+   opens the [draft pull request](.claude/skills/black-temple-development/references/recipes.md#orchestration).
+5. **Review.** The whole phase diff is reviewed before the pull request is marked ready, as
+   [recipes.md](.claude/skills/black-temple-development/references/recipes.md#orchestration) describes.
+6. **Deliver.** One pull request for the phase; when it is marked ready, the phase's Status row names it
+   ("In review"). The next phase's first commit sets the previous row to "Merged". Each phase adds its
+   entry to the "Unreleased" section at the top of `CHANGELOG.md`; Phase 7 turns it into the release
+   entry.
 7. **Stay in scope.** The scope rules bind every phase. A phase that finds an agreed item infeasible, or
    needs something not listed here, stops and asks the owner; it never narrows or widens scope itself.
 8. **Tests are offline.** No test touches the network or starts an agent; they use the scripted runner.

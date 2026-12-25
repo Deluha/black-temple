@@ -94,8 +94,14 @@ task to the session.
   ([Grep before coding](#grep-before-coding)) and compares the hits with the `reader`'s sweep; a
   mismatch means the sweep is redone.
 
-**Review.** The `reviewer` reviews the whole phase diff before a pull request opens; its findings are
-fixed in further commits and reviewed again.
+**Draft pull request.** The first commit of a phase, or of any other change the owner wants as a pull
+request, is pushed and opened as a draft, so that CI tests every platform from the start. It is marked
+ready for review only after the review below and the done gate (owner, 2026-12-25).
+
+**Review.** The `reviewer` reviews the whole phase diff before the pull request is marked ready; its
+findings are fixed in further commits and reviewed again. When the same part of a diff gets "not ready"
+twice, phase or not, the session stops and asks the owner whether to narrow that part instead of trying a
+third time (owner, 2026-12-25).
 
 ## Lessons loop
 
