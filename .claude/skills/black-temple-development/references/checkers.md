@@ -94,5 +94,6 @@ entry, which becomes the GitHub Release notes. Without a tag it checks the curre
 ## verify.py
 
 Runs, in order: the three checkers, `ruff check`, `ruff format --check`, `mypy`, and
-`coverage run -m pytest` followed by the coverage report with its threshold. Prints one table (row,
-result, seconds) and the output of every failing row. See [qa-and-ci.md](qa-and-ci.md#verify).
+`coverage run -m pytest` followed by the coverage report with its threshold. The tests run in parallel.
+Prints one table (row, result, seconds) and the output of every failing row. See
+[qa-and-ci.md](qa-and-ci.md#verify).

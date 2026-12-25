@@ -16,7 +16,10 @@ uv run python tools/verify.py
 One command runs the gates that decide most pull requests and prints one pass/fail table: the three
 checkers ([checkers.md](checkers.md)), `ruff check`, `ruff format --check`, `mypy` and the test
 suite with branch coverage. It exits non-zero if any row fails. `--only <name>` runs one row;
-`--list` names them.
+`--list` names them. The tests run on one worker per core (`pytest-xdist`, in the `dev` group); CI runs
+the same suite in one process per platform. When the tests row fails, coverage's warnings "Module
+black_temple was never imported" and "No data was collected" in its output are harmless: they come from
+the main process, which runs no test itself.
 
 What it leaves to the git hooks and CI (the *Gates* table below): the file-hygiene hooks and the
 secret scan (`uv run pre-commit run --all-files` runs them), the build and wheel tests, the docs
@@ -63,7 +66,8 @@ the docstrings of the names in `black_temple.__all__`. The local build command i
 - Hypothesis: the `dev` profile locally, `ci` in CI (`HYPOTHESIS_PROFILE=ci`: derandomised, no
   example database, more examples).
 - Coverage: branch coverage of `black_temple`, at least 90 %, combined across the CI matrix. The
-  threshold covers `black_temple` only; the coverage of `tools/` is not measured.
+  threshold covers `black_temple` only; the coverage of `tools/` is not measured. Child processes are
+  measured too (coverage's `subprocess` patch), which the parallel workers need.
 
 ## Support matrix
 
