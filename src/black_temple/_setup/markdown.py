@@ -16,7 +16,7 @@ from itertools import zip_longest
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
 
 MARKER = r"(?:[-*+]|[0-9]{1,9}[.)])"
 """The regular expression of a list marker, without the space after it."""
@@ -31,7 +31,6 @@ CODE_INDENT = 4
 _ITEM_START = re.compile(rf"({MARKER})(?:( +)|$)")
 _RAW_TAG = re.compile(r"<(?:pre|script|style|textarea)(?=[\s>]|$)", re.IGNORECASE)
 _RAW_TAG_END = re.compile(r"</(?:pre|script|style|textarea)>", re.IGNORECASE)
-_COMMENT_END = re.compile("-->")
 _BLOCK_TAG = re.compile(
     r"""</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd
     |details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head
@@ -325,7 +324,8 @@ class _Scanner:
         self._quotations: list[int] = []  # their places in that list
         self._in_paragraph = False
         self._in_html = False  # in a block that ends at a blank line
-        self._end: re.Pattern[str] | None = None  # what ends the open fence, comment or <pre>
+        # Tells whether the open fence, comment or <pre> ends in the rest of a line.
+        self._end: Callable[[str], object] | None = None
         self._region = Region.TEXT  # up to that end
 
     def read(self, text: str) -> _Line:
@@ -335,7 +335,7 @@ class _Scanner:
             self._end = None
             self._in_html = False
         if self._end:
-            ends = self._end.search(line[position:]) is not None
+            ends = bool(self._end(line[position:]))
             if ends:
                 self._end = None
             return _Line(text, self._region, is_fence=ends)
@@ -432,13 +432,13 @@ class _Scanner:
     def _opens_raw(self, content: str) -> bool:
         """Open a fence, a comment or a tag like <pre>, whose end is written out."""
         if fence := FENCE.match(content):
-            self._region, self._end = Region.CODE, fence_end(fence[0])
+            self._region, self._end = Region.CODE, fence_end(fence[0]).search
         elif content.startswith("<!--"):
             self._region = Region.COMMENT
-            self._end = None if _COMMENT_END.search(content) else _COMMENT_END
+            self._end = None if _ends_comment(content) else _ends_comment
         elif _RAW_TAG.match(content):
             self._region = Region.HTML
-            self._end = None if _RAW_TAG_END.search(content) else _RAW_TAG_END
+            self._end = None if _RAW_TAG_END.search(content) else _RAW_TAG_END.search
         else:
             return False
         return True
@@ -448,6 +448,11 @@ class _Scanner:
         del self._containers[depth:]
         while self._quotations and self._quotations[-1] >= depth:
             self._quotations.pop()
+
+
+def _ends_comment(line: str) -> bool:
+    # Not at "--!>": a browser ends the comment there, but CommonMark goes on with the block.
+    return "-->" in line
 
 
 def _indent(line: str, position: int) -> int:
