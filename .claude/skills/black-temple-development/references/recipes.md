@@ -77,8 +77,9 @@ stays available; `general-purpose` is never used for an edit or a review — the
 **Verify once.** The `implementer` runs the targeted tests and checks for the files it changed and
 pastes the raw output of every failing check and the summary line of each passing one (missing output
 counts as a failure). The session reads every diff an agent produces and runs the full
-`uv run python tools/verify.py` once, at the done gate — after the last fix, before the commit; a
-subagent's summary is never evidence of done. The `reviewer` runs it too, as part of its own check.
+`uv run python tools/verify.py` once per commit, at the done gate — after the commit's last fix, before
+the commit; a subagent's summary is never evidence of done. The `reviewer` runs it too, as part of its
+own check.
 
 **When a result is wrong.** An agent that skipped files, skipped tests or stopped early is rerun with a
 higher effort on the call; one that had the full context, clearly tried and was still wrong hands the
@@ -96,12 +97,14 @@ task to the session.
 
 **Draft pull request.** The first commit of a phase, or of any other change the owner wants as a pull
 request, is pushed and opened as a draft, so that CI tests every platform from the start. It is marked
-ready for review only after the review below and the done gate (owner, 2026-12-25).
+ready for review only when the review below says "ready" and its last commit has passed the done gate
+(owner, 2026-12-25).
 
 **Review.** The `reviewer` reviews the whole phase diff before the pull request is marked ready; its
-findings are fixed in further commits and reviewed again. When the same part of a diff gets "not ready"
-twice, phase or not, the session stops and asks the owner whether to narrow that part instead of trying a
-third time (owner, 2026-12-25).
+findings are fixed in further commits and reviewed again. Each verdict, with the parts it names, is
+recorded in the pull request's *Review agents run* section, so that the count survives a new session.
+When two "not ready" verdicts name the same part, in a phase or not, the session stops and asks the owner
+whether to narrow that part instead of trying a third time (owner, 2026-12-25).
 
 ## Lessons loop
 

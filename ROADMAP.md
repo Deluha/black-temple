@@ -212,10 +212,10 @@ is merged. Kick-off prompt: "Implement Phase N of `ROADMAP.md` following its Run
    opens the [draft pull request](.claude/skills/black-temple-development/references/recipes.md#orchestration).
 5. **Review.** The whole phase diff is reviewed before the pull request is marked ready, as
    [recipes.md](.claude/skills/black-temple-development/references/recipes.md#orchestration) describes.
-6. **Deliver.** One pull request for the phase; when it is marked ready, the phase's Status row names it
-   ("In review"). The next phase's first commit sets the previous row to "Merged". Each phase adds its
-   entry to the "Unreleased" section at the top of `CHANGELOG.md`; Phase 7 turns it into the release
-   entry.
+6. **Deliver.** One pull request for the phase; the last commit before it is marked ready sets the
+   phase's Status row to "In review", with the pull request's number. The next phase's first commit sets
+   the previous row to "Merged". Each phase adds its entry to the "Unreleased" section at the top of
+   `CHANGELOG.md`; Phase 7 turns it into the release entry.
 7. **Stay in scope.** The scope rules bind every phase. A phase that finds an agreed item infeasible, or
    needs something not listed here, stops and asks the owner; it never narrows or widens scope itself.
 8. **Tests are offline.** No test touches the network or starts an agent; they use the scripted runner.
@@ -528,7 +528,7 @@ Sign-off: the JSON layout with a sample; how an older release treats a report fi
 | 1 | An end-to-end example under `examples/`: a small repository with a setup, tasks and a scripted session, exercised by a test under `tests/`. |
 | 2 | Black Temple run on itself and on the owner's other projects; the findings published as a case study, with their records. |
 | 3 | Documentation pass on the site: quick start, user guide, one page per command, the three format references, the compatibility promise, the comparison with related projects, the limits of what a finding means. |
-| 4 | Release preparation: the v0.1.0 entry in `CHANGELOG.md`, version `0.1.0`, the Status row of this phase set to "In review". |
+| 4 | Release preparation: the v0.1.0 entry in `CHANGELOG.md` and version `0.1.0`. |
 
 Release steps, after the pull request merges, each by or with the owner: tag `v0.1.0` → the release
 workflow builds and waits at the approval gate → the owner approves → PyPI publish with attestations and

@@ -25,8 +25,7 @@ uv run ruff check --fix; uv run ruff format # lint and format
    [recipes.md](.claude/skills/black-temple-development/references/recipes.md#roles).
 3. **Be concise** — but never drop a confidence label on an architectural call, a pattern-conflict
    flag, for/against on a non-trivial approach, or a better approach when one exists.
-4. **Modular, one source of truth.** Surgical changes over sweeping refactors. A pointer replaces a
-   second copy of a fact.
+4. **Modular, one source of truth.** Surgical changes over sweeping refactors; pointers over copies.
 
 ## Hard rules
 
@@ -70,8 +69,9 @@ Stop and ask the owner before changing any of these
 3. Grep the established pattern before writing new code; validate against the rules, flag conflicts.
 4. Implement (or brief the `implementer`).
 5. Update the changed area's docs (R7).
-6. Simplicity audit, then the `reviewer` agent on every diff beyond a small edit.
-7. Verify with the verify command ([Commands](#commands)) once, at the done gate: after the last fix.
+6. Simplicity audit, then the `reviewer` agent on every diff beyond a small edit; draft pull requests and
+   stop rule: [recipes.md](.claude/skills/black-temple-development/references/recipes.md#orchestration).
+7. Run the verify command ([Commands](#commands)) once per commit, at the done gate: after the last fix.
 8. `/clear` before an unrelated task; one fresh session per roadmap phase.
 
 ## Compact instructions
