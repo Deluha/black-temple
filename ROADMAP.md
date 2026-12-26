@@ -226,8 +226,8 @@ is merged. Kick-off prompt: "Implement Phase N of `ROADMAP.md` following its Run
 
 Builds the process and the pipeline every later phase runs under. No product feature. Built in the
 planning session of 2026-12-04 from Project Icecrown's Phase 0, adapted to this project, and realigned
-the same day when the owner changed the project's direction. Process practices from Project Blackwing
-were ported the same day (owner, 2026-12-04; commit `e7d67a9`).
+the same day when the owner changed the project's direction. Process practices from another project
+were ported the same day (owner, 2026-12-04).
 
 | Commit | Content |
 |---|---|
