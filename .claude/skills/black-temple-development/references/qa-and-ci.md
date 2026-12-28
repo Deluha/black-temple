@@ -126,8 +126,9 @@ at the top of each workflow.
     crashes, or when `uv` itself fails (the commands end in `|| true`, because `uv` exits 2 on its
     own errors and Claude Code reads that as a block), they do nothing.
 
-- **Cloud sessions** run in the `black-temple-dev` environment: limited network with the package
-  registries allowed, no variables, and a setup script that installs a `uv` new enough for
+- **Cloud sessions** run in the `open-source-dev` environment, shared with the other open source
+  projects: limited network with the package registries and a few listed hosts allowed, no variables,
+  and a setup script that, when this repository is checked out, installs a `uv` new enough for
   `required-version` in `pyproject.toml`, syncs the locked environment, and caches the docs group and
   the pre-commit hook environments. `session-start.sh` then only confirms the sync (the docs group
   stays in uv's cache, for `uv run --group docs`) and installs the git hooks.

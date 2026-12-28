@@ -277,7 +277,7 @@ changes, to R3 and to the ask-first list:
   only `__init__`, `__main__` and declared entry points, whose functions stay short; C5 test files only
   under `tests/`; C6 format-version constants only in the versions registry; C7 `__all__` exists, is
   sorted, and every name in it has a docstring.
-- **Cloud environment.** Development sessions run in `black-temple-dev`; its network and setup script are
+- **Cloud environment.** Development sessions run in `open-source-dev`; its network and setup script are
   described in [qa-and-ci.md](.claude/skills/black-temple-development/references/qa-and-ci.md#hooks).
 
 Owner steps that no session can take, each needed before the phase that uses it:
