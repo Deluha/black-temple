@@ -508,15 +508,22 @@ def test_a_file_that_has_gone_since_is_an_error(root: Path, write: Write) -> Non
 
 
 def test_many_names_and_many_files_take_linear_time(root: Path, write: Write) -> None:
-    count = 3_000
-    write({f".claude/skills/s/{n}.md": f"`gone{n}.md` rule number {n}" for n in range(count)})
-    names = " ".join(f"`x/{n}.md` [x]({n}.md) `make t{n}`" for n in range(count))
-    write({"CLAUDE.md": names, "Makefile": "".join(f"t{n}:\n" for n in range(count))})
-    setup = load_setup(root)
-    start = time.process_time()
-    findings = survey(setup)
-    assert time.process_time() - start < 10
-    assert len(findings) == 3 * count
+    def seconds(folder: str, count: int) -> float:
+        write({f"{folder}/.claude/skills/s/{n}.md": f"`gone{n}.md` rule {n}" for n in range(count)})
+        names = " ".join(f"`x/{n}.md` [x]({n}.md) `make t{n}`" for n in range(count))
+        targets = "".join(f"t{n}:\n" for n in range(count))
+        write({f"{folder}/CLAUDE.md": names, f"{folder}/Makefile": targets})
+        setup = load_setup(root / folder)
+        start = time.process_time()
+        findings = survey(setup)
+        taken = time.process_time() - start
+        assert len(findings) == 3 * count
+        return taken
+
+    # A slow machine, or a run that measures coverage, may need longer than the limit. Then the
+    # growth decides: from a quarter of the names, linear work takes 4 times as long, quadratic 16.
+    whole = seconds("whole", 3_000)
+    assert whole < 10 or whole < 9 * seconds("quarter", 750)
 
 
 @pytest.mark.parametrize(
