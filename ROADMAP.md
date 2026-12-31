@@ -183,8 +183,8 @@ Set by the planning session of 2026-12-04, confirmed by the owner on 2026-12-23:
 | Phase | Status | Pull request |
 |---|---|---|
 | 0 — Temple of Karabor: foundation and guidance | Merged 2026-12-07; its *proposed* items confirmed 2026-12-23 | [#1](https://github.com/Deluha/black-temple/pull/1) |
-| 1 — High Warlord Naj'entus: the survey | In review; signed off 2026-12-23 | [#7](https://github.com/Deluha/black-temple/pull/7) |
-| 2 — Supremus: the proving ground | Not started | |
+| 1 — High Warlord Naj'entus: the survey | Merged 2026-12-25 | [#7](https://github.com/Deluha/black-temple/pull/7) |
+| 2 — Supremus: the proving ground | In progress; decided 2026-12-31 | |
 | 3 — Illidan Stormrage: spectral sight | Not started | |
 | 4 — Akama: betrayal rehearsal | Not started | |
 | 5 — Reliquary of Souls: verifiable records | Not started | |
@@ -418,6 +418,37 @@ Found since (2026-12-23), *proposed* for this phase's sign-off:
   `-- |` counts as the head of a table, whatever the number of cells.
 - **Colour.** `NO_COLOR` and `TERM=dumb` are not honoured, and from Python 3.14 on `survey --no-color --help`
   is still coloured. Settle the rule before a second command prints a report.
+
+Decided (2026-12-31). The owner delegated the sign-offs of Phases 2 to 7: the *proposed* defaults stand, the
+session chooses where there is none and records it here, and the owner can revise any of it before v0.1.0 is
+tagged. Under that delegation:
+
+- **Experiment file.** As its [reference](docs/reference/experiment-file.md) says, sample included. An unknown
+  key is an error. The ten judge kinds are listed there; none asks a model and none reads the agent's
+  answer, whose wording varies.
+- **Evals.** Mapped by hand, as the reference shows; no importer.
+- **What a trial may do.** A copy with no history and no remote; the permission mode the file names, which has
+  no default; no credential unless the file names its variable; a container or cloud session recommended.
+- **Authentication and environment.** The harness gets a short list of variables and those named in `env`. A
+  login kept in the user's home is found through `HOME`. The runner asks for project settings only and
+  switches off memory, account connectors, updates and telemetry; managed policy cannot be switched off and
+  is documented. The harness version and the model are recorded.
+- **Hooks run.** Said before the first trial. Whether `rehearse` requires a container is settled in Phase 4.
+- **Outcomes.** `passed`, `failed` and `error`; an error states a reason: `timeout`, `not-started`,
+  `unreadable`, `harness-error` or `budget`.
+- **Budget.** Trials and minutes are required, cost is optional; a trial lasts 300 seconds unless its task says
+  otherwise. Tasks take turns, so a budget that runs out leaves every task about equally tried.
+- **Command.** `black-temple run [FILE] [--task NAME]… [--dry-run] [-q | --quiet] [--no-color]`. Exit codes: 0
+  every trial passed, 1 at least one failed, 2 a trial ended in an error, 3 the budget ran out before every
+  planned trial had run. No new importable name.
+- **Records.** One JSON file per trial, one folder per run, in the folder the experiment file names. An unknown
+  field is ignored when reading and still covered by `verify`. Redacted before writing: the values of the
+  passed-on variables and of others that look secret, known token shapes, the copy's path, the home folder
+  and the user's name.
+- **Rule identifiers.** All the oddities above are fixed before the first record: a comment, a tag, an import or
+  a link definition alone is not a rule, a wrapped line keeps its number, a dash in a cell is kept, and a
+  table's head must have as many cells as its delimiter row.
+- **Colour.** Off with `--no-color`, a non-empty `NO_COLOR` or `TERM=dumb`, help included.
 
 ### Phase 3 — Illidan Stormrage: spectral sight
 

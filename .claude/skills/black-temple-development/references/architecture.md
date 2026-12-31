@@ -23,7 +23,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_cli.py` | — | The argument parser and the table of commands | 1 |
 | `_versions.py` | — | The format-version registry: experiment-format, record-format and report-schema versions | 2 |
 | `_task.py` | Supremus | Tasks: a prompt and the judges that score it | 2 |
-| `_judge.py` | Supremus | The judges; deterministic ones only is *proposed* (Phase 2 sign-off) | 2 |
+| `_judge.py` | Supremus | The judges; deterministic ones only | 2 |
 | `_exec.py` | Supremus | The program runner | 2 |
 | `_workspace.py` | Supremus | The disposable copy | 2 |
 | `_runner/contract.py` | Supremus | The runner contract and its events | 2 |

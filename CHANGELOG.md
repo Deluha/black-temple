@@ -9,6 +9,8 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 
 ### Added
 
+- Phase 2, Supremus: the experiment file, `black-temple.toml`, at format version 1.
+  See its [reference](docs/reference/experiment-file.md).
 - Phase 1, High Warlord Naj'entus: `black-temple survey` reads a repository's agent setup and reports
   links and imports that lead nowhere, hook scripts that are missing, names and commands the repository
   does not have, reference files nothing points to, repeated rules and an `AGENTS.md` that is not loaded.

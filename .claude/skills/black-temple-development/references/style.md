@@ -21,8 +21,8 @@ through [the verify command](qa-and-ci.md#verify).
 - A secret is never printed (R9): a message says that a value is missing or does not match, never
   what it is.
 - Use the [ROADMAP words](../../../../ROADMAP.md#words) and the outcome names its phases give, never
-  a synonym. The survey's finding kinds are settled (Phase 1). The other names are *proposed* until their
-  phase's sign-off: trial outcomes at Phase 2, the measurement's findings at Phase 3, betrayal results
+  a synonym. The survey's finding kinds and the trial outcomes are settled (Phases 1 and 2). The other names are
+  *proposed* until their phase's sign-off: the measurement's findings at Phase 3, betrayal results
   and the verdict rule at Phase 4 — including how an *undecided* betrayal counts toward the verdict.
 - *Inert* always reads as "no effect found on these tasks", never as "useless"; a finding names the
   trials behind it.
