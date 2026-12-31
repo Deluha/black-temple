@@ -174,12 +174,13 @@ class Snapshot:
 
     @classmethod
     @contextlib.contextmanager
-    def take(cls, root: Path) -> Iterator[Snapshot]:
+    def take(cls, root: Path, *, without: Collection[Path] = ()) -> Iterator[Snapshot]:
         """Copy the setup at ``root`` to a temporary folder, which is removed at the end.
 
         In a git repository these are the files git tracks or would track, elsewhere all of them.
         Left out: ``.git``, ``node_modules``, nested repositories, virtual environments, links that
-        are absolute or lead out of the setup, and outside git ``__pycache__``.
+        are absolute or lead out of the setup, outside git ``__pycache__``, and the files and
+        folders ``without``, as real paths below the root.
 
         Raises:
             WorkspaceError: A file cannot be copied, git is missing or fails, or the temporary
@@ -191,7 +192,7 @@ class Snapshot:
         listed = _tracked(root) if in_git else _scan(root)
         branch = _branch(root) if in_git else _DEFAULT_BRANCH
         with _temporary_folder() as copy:
-            copied = _copy(root, copy, _own(root, listed))
+            copied = _copy(root, copy, _own(root, listed, without))
             yield cls(copy, _hashes(copy, copied), branch)
 
     @contextlib.contextmanager
@@ -252,15 +253,19 @@ def _tracked(root: Path) -> list[str]:
     return paths
 
 
-def _own(root: Path, paths: Iterable[str]) -> list[str]:
+def _own(root: Path, paths: Iterable[str], without: Collection[Path]) -> list[str]:
     """Return those of the paths that belong into a copy, sorted."""
     paths = set(paths)
     own = {""}
     for folder in sorted(_folders(paths) - own):  # a folder comes after the one it is in
-        if posixpath.dirname(folder) in own and _is_own(root, folder):
+        if posixpath.dirname(folder) not in own or root / folder in without:
+            continue
+        if _is_own(root, folder):
             own.add(folder)
     return sorted(
-        path for path in paths if posixpath.dirname(path) in own and _is_wanted(root, path)
+        path
+        for path in paths
+        if posixpath.dirname(path) in own and root / path not in without and _is_wanted(root, path)
     )
 
 
@@ -460,7 +465,11 @@ def _remove(folder: Path) -> None:
         if not os.path.lexists(folder):
             break
     else:
-        message = f"The working copy {folder} cannot be removed: {reason}. Delete it by hand."
+        # The name apart from its place: together they are the path that a redactor takes out.
+        message = (
+            f"The working copy {folder.name} in {folder.parent} cannot be removed: {reason}. "
+            "Delete it by hand."
+        )
         if interrupt is None:
             raise WorkspaceError(message)
         interrupt.add_note(message)

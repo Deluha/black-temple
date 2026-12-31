@@ -1,0 +1,14 @@
+{"type": "active_goal", "value": null}
+{"type": "system", "subtype": "init", "cwd": "/work/copy", "mcp_servers": [], "model": "claude-example", "permissionMode": "acceptEdits", "apiKeySource": "none", "claude_code_version": "2.1.358"}
+{"type": "system", "subtype": "status", "status": "requesting"}
+{"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "Write", "input": {"file_path": "/work/copy/notes.txt", "content": "hello\n"}}]}, "parent_tool_use_id": null}
+{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed"}}
+{"type": "system", "subtype": "task_summary", "detail": "Writing notes.txt"}
+{"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "toolu_1", "type": "tool_result", "content": "File created successfully at: /work/copy/notes.txt (file state is current in your context \u2014 no need to Read it back)"}]}, "parent_tool_use_id": null}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_2", "name": "Bash", "input": {"command": "cat notes.txt", "description": "Print the contents of the notes file"}}]}, "parent_tool_use_id": null}
+{"type": "user", "message": {"role": "user", "content": [{"tool_use_id": "toolu_2", "type": "tool_result", "content": "hello", "is_error": false}]}, "parent_tool_use_id": null}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_3", "name": "Read", "input": {"file_path": "/work/copy/missing.txt"}}]}, "parent_tool_use_id": null}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "content": "File does not exist. Note: your current working directory is /work/copy.", "is_error": true, "tool_use_id": "toolu_3"}]}, "parent_tool_use_id": null}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "All three steps ran:\n\n1. **Create `notes.txt`:** the file now contains `hello`.\n2. **Run `cat notes.txt`:** it printed `hello`.\n3. **Read `missing.txt`:** this failed with \"File does not exist\", because there is no such file in the working directory. I didn't create it."}]}, "parent_tool_use_id": null}
+{"type": "result", "subtype": "success", "is_error": false, "num_turns": 4, "duration_ms": 4544, "result": "All three steps ran:\n\n1. **Create `notes.txt`:** the file now contains `hello`.\n2. **Run `cat notes.txt`:** it printed `hello`.\n3. **Read `missing.txt`:** this failed with \"File does not exist\", because there is no such file in the working directory. I didn't create it.", "stop_reason": "end_turn", "total_cost_usd": 0.07700560000000001, "permission_denials": []}

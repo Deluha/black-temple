@@ -59,6 +59,10 @@ judges = [
 |---|---|---|---|
 | `path` | text | `"."` | The root of the repository under test, relative to the experiment file |
 
+The setup is what git tracks there, and new files git does not ignore; outside git, every file but those in
+folders that tools fill. The experiment file itself and the [records folder](#records) are left out, even
+when they are committed: neither is copied into a trial, where the agent could read how it is judged.
+
 ## `[runner]`
 
 | Key | Type | Default | Meaning |
@@ -69,7 +73,7 @@ The other keys belong to the runner that is named.
 
 ### `claude-code`
 
-Starts Claude Code without a terminal in the disposable copy.
+Starts Claude Code without a terminal in the disposable copy. Tried with version 2.1.358.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -78,7 +82,20 @@ Starts Claude Code without a terminal in the disposable copy.
 | `env` | array of texts | `[]` | Names of further environment variables to pass on, such as the one that holds the credential or a proxy's address. Names only: a value never belongs in this file |
 
 The agent receives a short list of variables every program needs (`PATH`, `HOME`, the locale, the
-temporary folder and their Windows counterparts) and those named in `env`, nothing else.
+temporary folder and their Windows counterparts) and those named in `env`, nothing else. A variable that
+`env` names and that is not set is an error before the first trial. The runner itself sets a few variables
+that keep Claude Code's memory, updates and account connectors out of a trial; they win over `env`.
+Whatever `env` names can be read by the agent's commands, the setup's hooks and its connectors. Use a
+credential with narrow rights and a spending limit, and prefer a container or a cloud session.
+
+`manual` and `default` are two names of one mode. If Claude Code starts in another mode than the file asks
+for, because of a managed policy, a setting of the project or a variable, the trial ends in an error. That
+shows only once the trial has ended, so its cost is spent.
+
+Of your own Claude Code settings a trial uses none: only the project's settings and the connectors in its
+`.mcp.json` count. A managed policy still applies.
+
+The cost is the last total Claude Code reports. After a crash it can miss the last turn, or be unknown.
 
 ### `scripted`
 
@@ -122,7 +139,8 @@ A step is one of:
 | `minutes` | number | required | The longest a run lasts |
 | `cost` | number | no limit | The most a run spends, in US dollars, as the runner reports it |
 
-A run stops at the first limit it reaches. A trial that is still going when the time is up is stopped. The
+A run stops at the first limit it reaches. The minutes include the time copies take: a copy being made when
+the time is up is finished first, and removing it comes on top. A trial that is still going then is stopped. The
 cost is what the agent harness estimates, known only after a trial ends: the last trial may go over it. With a `cost`,
 a trial whose cost the runner cannot tell stops the run.
 
@@ -133,7 +151,8 @@ a trial whose cost the runner cannot tell stops the run.
 | `directory` | text | `".black-temple/records"` | Where the [records](record-format.md) go, relative to the experiment file |
 
 When Black Temple creates this folder it puts a `.gitignore` in it, so records stay out of version control
-unless you decide otherwise.
+unless you decide otherwise. Give the records a folder of their own: whatever is in it is
+[no part of the setup](#setup), and the root of the setup itself is refused.
 
 ## `[[task]]`
 
@@ -144,6 +163,10 @@ unless you decide otherwise.
 | `trials` | integer | `1` | How many times to run it |
 | `timeout` | number | `300` | Seconds after which a trial is stopped and counts as an error |
 | `judges` | array of tables | required | [What a good outcome is](#judges), at least one |
+
+A step reports what happened under the names Claude Code uses: a write as the tool `Write`, a deletion as
+`Delete`, a command as `Bash`. The text of a write may not be empty. A step the copy does not allow, such as
+a path that leads out of it, ends the trial in an error.
 
 ## Judges
 

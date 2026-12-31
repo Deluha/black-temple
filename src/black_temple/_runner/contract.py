@@ -45,6 +45,7 @@ class Action:
 
     tool: str
     input: Mapping[str, object]
+    """What the call was given, as JSON has it; a value from a TOML file may be a date or a time."""
     status: Status
     result: str = ""
     command: str | None = None

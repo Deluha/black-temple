@@ -134,8 +134,11 @@ class FailingStream(io.StringIO):
 def test_the_stream_of_a_closed_pipe_is_closed(code: int, monkeypatch: pytest.MonkeyPatch) -> None:
     stream = FailingStream(code)
     monkeypatch.setattr(sys, "stdout", stream)
-    Console(colour=False).lines([Line("x")])
+    console = Console(colour=False)
+    console.lines([Line("x")])
     assert stream.closed
+    assert console.unread
+    console.lines([Line("more")])  # a command that prints again does not fail either
 
 
 @pytest.mark.parametrize("code", [errno.ENOSPC, errno.EBADF])

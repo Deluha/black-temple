@@ -186,6 +186,14 @@ def test_the_place_of_an_error_is_named(
     assert "aaa" not in message
 
 
+def test_the_records_cannot_go_to_the_root_of_the_setup(
+    root: Path, refused: Callable[[str | bytes], str]
+) -> None:
+    (root / "it").mkdir()
+    message = refused(MINIMAL + "[setup]\npath = 'it'\n[records]\ndirectory = 'it'\n")
+    assert message.startswith("records.directory is the root of the setup")
+
+
 def test_a_loop_of_links_is_no_crash(
     root: Path,
     link: Callable[[str, str], None],

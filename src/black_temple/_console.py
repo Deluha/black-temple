@@ -72,6 +72,11 @@ class Console:
             raise BlackTempleError(message)
         _write(sys.stdout, "".join(f"{self._render(line)}\n" for line in report))
 
+    @property
+    def unread(self) -> bool:
+        """Whether the reader of the reports has gone away, as the last one has shown."""
+        return sys.stdout is not None and sys.stdout.closed
+
     def error(self, message: str) -> None:
         """Print an error message to stderr; where that is impossible, the exit code has to do."""
         if sys.stderr is not None:
@@ -94,6 +99,8 @@ def _printable(text: str, encoding: str) -> str:
 
 def _write(stream: TextIO, text: str) -> None:
     """Write and flush ``text``; a reader that has gone away (``| head``) is not an error."""
+    if stream.closed:  # by an earlier call, which found the reader gone
+        return
     try:
         stream.write(text)
         stream.flush()

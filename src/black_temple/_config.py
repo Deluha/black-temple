@@ -96,14 +96,15 @@ def _read(path: Path, table: Table) -> ExperimentFile:
         raise error
     folder = path.parent.resolve()
     runner_name = table.table("runner", required=True).text("name")
+    root = _read_root(table.table("setup"), folder)
     file = ExperimentFile(
         path=path,
-        root=_read_root(table.table("setup"), folder),
+        root=root,
         runner_name=runner_name,
         # The runner reads it later, outside this module: its messages need the file's name too.
         runner=Table(table.values("runner"), f"{path.name}: runner"),
         budget=_read_budget(table.table("budget", required=True)),
-        records=_read_records(table.table("records"), folder),
+        records=_read_records(table.table("records"), folder, root),
         tasks=_read_tasks(table),
     )
     table.done()
@@ -130,11 +131,15 @@ def _read_budget(table: Table) -> Budget:
     return budget
 
 
-def _read_records(table: Table, folder: Path) -> Path:
+def _read_records(table: Table, folder: Path, root: Path) -> Path:
     # Asked for, not looked up with "in", so that the table knows the key when another is misspelt.
     directory = table.path("directory") if table.optional_text("directory") else _RECORDS
     table.done()
-    return _resolved(table, "directory", folder / directory)
+    records = _resolved(table, "directory", folder / directory)
+    if records == root:  # the records are left out of a copy, so nothing would be tried
+        error = table.error("directory", "is the root of the setup. Name another folder")
+        raise error
+    return records
 
 
 def _is_folder(path: Path) -> bool:
