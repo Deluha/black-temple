@@ -26,7 +26,7 @@ MARKDOWN = st.lists(
 ).map("\n".join)
 
 
-def remove(text: str, number: int) -> str | None:
+def without_rule(text: str, number: int) -> str | None:
     """Remove the rule with this place in the file, counted from 0."""
     return REMOVE_RULE.apply(text, REMOVE_RULE.targets("a.md", text)[number])
 
@@ -47,7 +47,7 @@ def test_the_sample_of_the_reference_is_what_the_operator_does() -> None:
     before, after = re.findall(
         r"^```markdown\n(.*?)^```$", REFERENCE.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL
     )
-    assert remove(before, 1) == after
+    assert without_rule(before, 1) == after
 
 
 def test_every_rule_is_a_target_of_remove_rule() -> None:
@@ -86,7 +86,7 @@ def test_every_rule_is_a_target_of_remove_rule() -> None:
     ],
 )
 def test_a_rule_goes_with_its_lines(text: str, number: int, result: str) -> None:
-    assert remove(text, number) == result
+    assert without_rule(text, number) == result
 
 
 @pytest.mark.parametrize(
@@ -102,15 +102,15 @@ def test_a_rule_goes_with_its_lines(text: str, number: int, result: str) -> None
 def test_a_blank_line_stays_where_the_rule_kept_its_neighbours_apart(
     text: str, number: int, result: str
 ) -> None:
-    assert remove(text, number) == result
+    assert without_rule(text, number) == result
 
 
 def test_a_rule_that_alone_ends_an_open_block_is_not_removed() -> None:
-    assert remove("- ```\n- a\n\nb\n", 1) is None
+    assert without_rule("- ```\n- a\n\nb\n", 1) is None
 
 
 def test_a_rule_that_keeps_an_import_from_being_read_is_not_removed() -> None:
-    assert remove("<pre>\na\n\n@b.md\n</pre>\n", 0) is None
+    assert without_rule("<pre>\na\n\n@b.md\n</pre>\n", 0) is None
 
 
 @pytest.mark.parametrize("numbers", [(), (0, 1)], ids=["no-rule", "two-rules"])
