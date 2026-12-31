@@ -12,6 +12,7 @@ import pytest
 
 from black_temple import __version__, _cli
 from black_temple.__main__ import main
+from black_temple._commands import survey
 from black_temple._exit_codes import ExitCode
 from black_temple._setup import hooks
 
@@ -259,7 +260,7 @@ def test_an_interrupt_is_left_to_python(monkeypatch: pytest.MonkeyPatch) -> None
     def interrupt(_: str) -> None:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(_cli, "load_setup", interrupt)
+    monkeypatch.setattr(survey, "load_setup", interrupt)
     with pytest.raises(KeyboardInterrupt):
         main(["survey"])
 

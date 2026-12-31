@@ -1,9 +1,9 @@
 # User guide
 
 ```{note}
-This guide grows with each phase of the roadmap. Surveying a setup works today; writing an experiment
-file, measuring the guidance, rehearsing betrayals, verifying a record and gating a pipeline on the
-findings follow.
+This guide grows with each phase of the roadmap. Surveying a setup and running tasks against it work
+today; measuring the guidance, rehearsing betrayals, verifying a record and gating a pipeline on the findings
+follow.
 ```
 
 ## Installation
@@ -159,6 +159,103 @@ ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
   unless they hold a `$(...)`. Most scripts passed over are not listed either.
 - `make` is judged only when the command names exactly one target: `make sure that it runs` is prose.
   Makefiles whose targets cannot be read off (includes, pattern rules, variables) are not judged.
+
+## Run tasks against a setup
+
+A run gives an agent tasks in fresh copies of the setup, judges what it did, and leaves a
+[record](reference/record-format.md) of each trial. What to try stands in an
+[experiment file](reference/experiment-file.md). This one needs no model, because its runner replays a
+prepared session; save it as `black-temple.toml` in the root of a repository:
+
+```toml
+version = 1
+
+[runner]
+name = "scripted"
+
+[[runner.session]]
+task = "note"
+steps = [{ write = "notes.txt", text = "hello" }]
+
+[budget]
+trials = 10
+minutes = 5
+
+[[task]]
+name = "note"
+prompt = "Create notes.txt with one line that says hello."
+trials = 2
+judges = [{ kind = "file-contains", path = "notes.txt", text = "hello" }]
+```
+
+```bash
+black-temple run                       # black-temple.toml in the current directory
+black-temple run --dry-run             # only the plan
+black-temple run --task note other.toml
+```
+
+```text
+note: 2 trials
+At most 2 trials, 5 minutes.
+Runner: scripted.
+passed  note 1/2  0.0 s
+passed  note 2/2  0.0 s
+
+note: 2 of 2 passed
+Records: /home/you/project/.black-temple/records/20261231T140512Z-3f9a
+```
+
+For a real agent, name the runner `claude-code` and pass on the variable that holds its credential, as in the
+[sample](reference/experiment-file.md#sample). The plan is printed before the first trial and says how many
+trials there will be at most, and that they cost money. The run does not ask before it starts: look at the
+plan with `--dry-run` first.
+
+| Flag | Effect |
+|---|---|
+| `--task NAME` | Run only this task; may be given more than once |
+| `--dry-run` | Print the plan and run nothing |
+| `-q`, `--quiet` | Print the plan, the trials that did not pass and why a run stopped early, nothing else |
+| `--no-color` | Print without colour, as for the survey |
+
+### What a run gives back
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Every trial passed |
+| 1 | At least one trial failed: a judge said no |
+| 2 | At least one trial ended in an error, or the run could not start or go on |
+| 3 | The budget ran out before all planned trials had run, and those that ran passed |
+
+When several apply, 2 wins, then 1, then 3.
+
+A trial that could not be judged, because the agent ran out of time or its harness broke, is an *error*, never a
+failure. Tasks take turns, so a budget that runs out leaves every task with some trials. Three trials in a
+row in which the harness broke, or one in which it did not start, end the run: another one would only cost
+money.
+
+An interrupt (Ctrl-C, or a request to end the program) stops the agent, removes the copy and says where the
+records of the finished trials are. So does an error partway through. When the program reading the output
+goes away, as in `black-temple run | head`, no further trial starts and the exit code is 2.
+
+### What a trial can reach
+
+Each trial works in a copy of the setup in the system's temporary folder, a git repository without remotes.
+Your files are not touched by Black Temple. **The copy is not a sandbox**, though: the agent, the setup's
+hooks and its connectors are programs with your rights, held back only by the permission mode the experiment
+file names. Run trials in a container or a cloud session, with a credential that has narrow rights and a
+spending limit.
+
+- **Not copied:** what git ignores, so dependencies installed in the repository are missing; outside git,
+  folders such as `node_modules` and `__pycache__`; the experiment file and the records.
+- **Stopping:** at a time limit or an interrupt every process that descends from the agent is stopped, which
+  can take a few seconds more. A process that has detached itself, in its own session and with its parent gone,
+  is not found. After a trial that ends by itself, only the agent's own process group is stopped, and on
+  Windows nothing.
+- **Leftovers:** a copy that cannot be removed is named, and its trial is an error.
+- **Is the setup loaded?** Claude Code passes over the `CLAUDE.md` of a project in some temporary folders,
+  such as its own. Check it once with a task whose answer only the guidance gives, for instance a
+  rule that says how to name a file. If it is not loaded, set `TMPDIR` to another folder, which must lie
+  outside the setup.
 
 ## Use it from Python
 

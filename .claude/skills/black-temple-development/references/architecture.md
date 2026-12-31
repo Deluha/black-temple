@@ -21,6 +21,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_survey/` | High Warlord Naj'entus | The survey: findings about a setup without running a model | 1 |
 | `__main__.py` | — | The `black-temple` command (entry point, flow only) | 1 |
 | `_cli.py` | — | The argument parser and the table of commands | 1 |
+| `_commands/` | — | One module per command: its flow and what it prints | 2 |
 | `_versions.py` | — | The format-version registry: experiment-format, record-format and report-schema versions | 2 |
 | `_fields.py` | — | Reads a table of a TOML or JSON file strictly: every key known and typed, no value in a message | 2 |
 | `_config.py` | Supremus | The experiment file | 2 |
@@ -32,9 +33,11 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_runner/registry.py` | Supremus | The runners by name | 2 |
 | `_runner/scripted.py` | Supremus | The scripted runner, which replays a prepared session | 2 |
 | `_runner/claude_code.py` | Supremus | The Claude Code runner | 2 |
-| `_trial.py` | Supremus | One trial: copy, run, judge, record | 2 |
-| `_budget.py` | Supremus | The planned trials announced first; the stop at the budget | 2 |
-| `_record.py` | Reliquary of Souls | The record and its redaction | 2 |
+| `_trial.py` | Supremus | One trial: copy, run, judge | 2 |
+| `_budget.py` | Supremus | What a run has spent, and the stop at the budget | 2 |
+| `_run.py` | Supremus | The plan and the run: trials in turns, a record of each, when to stop | 2 |
+| `_record.py` | Reliquary of Souls | The record: writing it as text and reading it | 2 |
+| `_redact.py` | Reliquary of Souls | What is hidden before a record or a line of output is written | 2 |
 | `_output.py` | — | Writing records and reports | 2 |
 | `_mutate/` | Illidan Stormrage | The operators, one module per family | 3 |
 | `_experiment.py` | Warglaives of Azzinoth | The experiment: the unchanged setup against one variant, in an order that favours neither | 3 |

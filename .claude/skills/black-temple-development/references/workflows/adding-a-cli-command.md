@@ -5,7 +5,8 @@ results to output and exit codes. A new command, flag or exit code is an ask-fir
 
 1. **Ask first** with the command's usage line, flags, exit codes, sample output and any new public
    name ([decision format](../recipes.md#decision-format)).
-2. Put the logic in a private module, and the command's arguments and function in `_cli.py`;
+2. Put the logic in a private module, the command's arguments in `_cli.py`, and its flow and output in a
+   module under `_commands/`;
    `__main__.py` holds only the flow, within checker C4's line budget.
 3. Reuse the shared flags and their meaning ([style.md](../style.md#cli-flags)); no flag carries a
    secret.

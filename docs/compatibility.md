@@ -52,9 +52,9 @@ record-format version, and every JSON report its report-schema version.
   needs a release that knows it, and an older release refuses it by name.
 - A record-format or report-schema version changes only when a field is removed or renamed, a
   required field is added, or a field changes type or meaning; adding an optional field does not
-  change it. *Proposed* until the sign-offs of Phases 2 and 6: an older release that meets a record
-  or report field it does not know ignores it when reading and never refuses the file for it;
-  `black-temple verify` still covers the field when it checks the hashes.
+  change it. An older release that meets a record field it does not know ignores it when reading and
+  never refuses the file for it; `black-temple verify` still covers the field when it checks the
+  hashes. The same for a report field is *proposed* until the sign-off of Phase 6.
 
 ## Supported versions
 
@@ -72,8 +72,9 @@ record-format version, and every JSON report its report-schema version.
 - Black Temple itself never changes the setup under test: every trial runs in a disposable copy, and
   a mutation or a betrayal exists only there. The copy is not a sandbox: what the agent harness may
   do outside it is set by the permission mode the experiment file names, so running trials in a
-  container or a cloud session is recommended. What Black Temple writes and where (records, reports,
-  a cache) is settled in Phases 2, 3 and 5 of the roadmap.
+  container or a cloud session is recommended. Black Temple writes the records, in the folder the
+  experiment file names, and the copies, in the system's temporary folder, which it removes. Where a
+  cache and reports go is settled in Phases 3 and 6 of the roadmap.
 - Every trial ends: it has a timeout, and a trial that cannot be judged is an error, never a pass.
 - Nothing is spent or sent unannounced: a model is reached only through a runner, a run that uses
   one first says how many trials it plans, and it stops at its budget. The package itself opens no
