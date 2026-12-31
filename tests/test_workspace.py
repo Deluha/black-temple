@@ -684,6 +684,19 @@ def test_a_folder_that_may_only_be_listed_is_named(root: Path, write: Write) -> 
             workspace.changes()
 
 
+def test_no_file_has_a_name_that_windows_does_not_allow(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(_path: Path, **_options: bool) -> None:
+        err = OSError(22, "The filename, directory name, or volume label syntax is incorrect")
+        err.winerror = 123  # type: ignore[attr-defined,unused-ignore]
+        raise err
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "stat", refuse)
+        assert not Workspace(root).exists('a "b"')
+
+
 def test_a_folder_that_vanishes_during_the_scan_is_an_error(
     root: Path, write: Write, monkeypatch: pytest.MonkeyPatch
 ) -> None:

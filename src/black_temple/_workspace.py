@@ -243,12 +243,18 @@ def _failed(path: str, action: str, err: OSError) -> WorkspaceError:
     return WorkspaceError(f"{path or 'The folder'} cannot be {action}: {reason}.")
 
 
+_INVALID_NAME = 123
+"""The error of Windows for a name that no file can have there, so there is none."""
+
+
 def _status(place: Path, path: str) -> os.stat_result | None:
     try:
         return place.stat()
     except (FileNotFoundError, NotADirectoryError):
         return None
     except OSError as err:
+        if getattr(err, "winerror", None) == _INVALID_NAME:
+            return None
         raise _failed(path, "read", err) from err
 
 
