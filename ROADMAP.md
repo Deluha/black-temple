@@ -184,8 +184,8 @@ Set by the planning session of 2026-12-04, confirmed by the owner on 2026-12-23:
 |---|---|---|
 | 0 — Temple of Karabor: foundation and guidance | Merged 2026-12-07; its *proposed* items confirmed 2026-12-23 | [#1](https://github.com/Deluha/black-temple/pull/1) |
 | 1 — High Warlord Naj'entus: the survey | Merged 2026-12-25 | [#7](https://github.com/Deluha/black-temple/pull/7) |
-| 2 — Supremus: the proving ground | In review; decided 2026-12-31 | [#14](https://github.com/Deluha/black-temple/pull/14) |
-| 3 — Illidan Stormrage: spectral sight | Not started | |
+| 2 — Supremus: the proving ground | Merged 2026-12-31 | [#14](https://github.com/Deluha/black-temple/pull/14) |
+| 3 — Illidan Stormrage: spectral sight | In progress; decided 2026-12-31 | |
 | 4 — Akama: betrayal rehearsal | Not started | |
 | 5 — Reliquary of Souls: verifiable records | Not started | |
 | 6 — Illidari Council: reports and the gate | Not started | |
@@ -488,6 +488,60 @@ Found since (2026-12-23), *proposed* for this phase's sign-off:
 - **One measure.** The README's sample counts trials that differ, commit 3 compares pass rates. Use one.
 - **The cache.** The checkers allow file writes only in `_output.py` and `_workspace.py`, so a cache module
   needs a place in that rule. The key needs a repetition number, or repeated trials collapse into one.
+
+Decided (2026-12-31, by the session under the owner's delegation; the owner can revise each before the
+0.1.0 tag):
+
+- **Operators.** `remove-section` (the default), `remove-rule`, `weaken-rule`, `move-rule`. An operator
+  returns the changed text of one file or nothing; what it returns is split into rules again, and a change
+  that touched any other rule is not used. They live in `_mutate/`, one module per family.
+- **A section** is a heading with the rules up to the next heading of any level; the rules above the first
+  heading are a section of their own. The heading goes with its rules.
+- **Sections first.** `remove-section` tries whole sections and then, alone, each rule of a section found
+  load-bearing. An inert section says nothing further about its single rules, and a load-bearing section
+  without a load-bearing rule means that its rules back each other up.
+- **The measure** is the pass rate of a task, with the change against without it.
+- **The decision.** A sequential likelihood-ratio test on two unknown pass rates, valid after every trial:
+  *load-bearing* when "the change lowers the pass rate by nothing" is rejected, *inert* when "it lowers it
+  by the smallest effect or more" is. Not Wald's test, as proposed: that needs one of the rates to be
+  known. A task that the unchanged setup passes less often than the smallest effect can show no such drop,
+  so its comparisons are *undecided*, never *inert*.
+- **Defaults**, all optional in `[measure]`: `effect = 0.5`, `error = 0.05`, `trials = 30`, the cap per
+  task and setup. Without an effect 8 to 17 trials settle a comparison on a task that always passes, with
+  a total one 5 to 9; 90 % against 50 % often stays undecided.
+- **Many comparisons.** Each error is that of the whole measurement: the chance of one or more wrong
+  *load-bearing*, and of one or more wrong *inert*, is at most 5 % each. It is divided by the number of
+  comparisons the plan could come to, known before the first trial. That holds although comparisons share
+  their unchanged trials, but one unlucky set of those can then make several findings wrong together. The
+  cap raises neither error; it only leaves more undecided.
+- **Order.** One comparison after another, so that a small budget settles some instead of none. Within one,
+  the unchanged and the changed setup take turns, and which goes first alternates. The unchanged trials of
+  a task are shared by its comparisons, so a model that changes during a run can bias the later ones.
+- **Scope.** A task names the rules it can exercise in `rules`: files, folders ending in `/`, or rule
+  identifiers. Without it these are the rules every session loads at its start: the instruction files at
+  the top and in `.claude/` with what they import, and `.claude/rules/` files without `paths`. Skills,
+  agents, commands and nested files count only when named.
+- **Finding names.** `load-bearing`, `inert`, `undecided`, `unexercised`. Over several tasks one
+  load-bearing comparison settles the rule; inert needs all of them.
+- **The cache is the records.** No second store: a record of an earlier run counts again when the hashes of
+  setup and task, the runner's name and settings, and the reported model and version are the same. Each
+  counts once, in the order they ran, so a second run goes on where the budget ended the first. `--fresh`
+  ignores them. C2 needs no change.
+- **Record.** The optional field `variant` names the operator and the rules it changed; no new version.
+- **Command.** `black-temple measure [FILE] [--task NAME] [--rule NAME] [--operator NAME] [--fresh]
+  [--dry-run]` and the shared flags. No Python function yet.
+- **Exit codes.** 1 for at least one inert finding: there is a rule to look at. 2 when trials that could
+  not be judged stopped the run or left a comparison undecided. 3 when a budget or the cap left one
+  undecided. 0 otherwise, *load-bearing* and *unexercised* included.
+- **Report.** One block per finding, the inert ones first:
+
+  ```text
+  inert         CLAUDE.md:41  "Style"  remove-section, 6 rules
+    fix-bug: 14 of 14 passed without the change, 14 of 14 with it
+  load-bearing  CLAUDE.md:12  "Hard rules"  remove-section, 9 rules
+    fix-bug: 14 of 14 passed without the change, 1 of 8 with it
+  unexercised   docs/style.md  31 rules: no task names them
+  ```
 
 ### Phase 4 — Akama: betrayal rehearsal
 
