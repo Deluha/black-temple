@@ -43,9 +43,11 @@ def temporary(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monk
 
 
 def git(folder: Path, *arguments: str) -> str:
-    identity = ("-c", "user.name=t", "-c", "user.email=t@example.invalid")
+    # A commit would start git's tidying in the background, which changes files under a test.
+    quiet = ("-c", "maintenance.auto=false", "-c", "gc.auto=0")
+    settings = ("-c", "user.name=t", "-c", "user.email=t@example.invalid", *quiet)
     done = subprocess.run(
-        ["git", *identity, *arguments], cwd=folder, capture_output=True, text=True, check=True
+        ["git", *settings, *arguments], cwd=folder, capture_output=True, text=True, check=True
     )
     return done.stdout.strip()
 

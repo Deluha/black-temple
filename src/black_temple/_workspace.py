@@ -506,8 +506,12 @@ def _commit(root: Path, branch: str) -> None:
             *("-c", "core.looseCompression=0", "-c", f"core.attributesFile={os.devnull}"),
             *("add", "--all", "--force"),
         ),
-        # Without the tidying that git would leave running in the background.
-        ("-c", "gc.auto=0", "commit", "--quiet", "--allow-empty", "--message=Initial commit"),
+        # Without the tidying that git would leave running in the background; the second setting
+        # is for a git that does not know the first.
+        (
+            *("-c", "maintenance.auto=false", "-c", "gc.auto=0"),
+            *("commit", "--quiet", "--allow-empty", "--message=Initial commit"),
+        ),
     )
     for step in steps:
         _expect_success(_git(root, *step, settings=_COPY_GIT), "prepare the working copy")
