@@ -13,7 +13,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `black_temple/__init__.py` | — | The public API: re-exports and `__all__` | 0 |
 | `_errors.py` | — | The exception hierarchy, rooted at `BlackTempleError` | 1 |
 | `_exit_codes.py` | — | The exit-code table | 1 |
-| (per contract) | — | The other registries R1 names — operators, betrayals, runners, outcomes — one per contract, each arriving with its phase (operators Phase 3, betrayals Phase 4); where each lives is settled at that phase's sign-off | 2–4 |
+| (per contract) | — | The other registries R1 names, each beside its contract: outcomes and kinds of judge in `_judge.py`, reasons for an error in `_runner/contract.py`, runners in `_runner/registry.py`; where operators (Phase 3) and betrayals (Phase 4) live is settled at that phase's sign-off | 2–4 |
 | `_text.py` | — | Text from the setup made safe to show, for messages and the console | 1 |
 | `_console.py` | — | Console message helpers and the codename banner | 1 |
 | `_setup/` | High Warlord Naj'entus | Discovery of the files that make up a setup; the rule model and its stable identifiers | 1 |
@@ -22,11 +22,14 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `__main__.py` | — | The `black-temple` command (entry point, flow only) | 1 |
 | `_cli.py` | — | The argument parser and the table of commands | 1 |
 | `_versions.py` | — | The format-version registry: experiment-format, record-format and report-schema versions | 2 |
+| `_fields.py` | — | Reads a table of a TOML or JSON file strictly: every key known and typed, no value in a message | 2 |
+| `_config.py` | Supremus | The experiment file | 2 |
 | `_task.py` | Supremus | Tasks: a prompt and the judges that score it | 2 |
 | `_judge.py` | Supremus | The judges; deterministic ones only | 2 |
 | `_exec.py` | Supremus | The program runner | 2 |
 | `_workspace.py` | Supremus | The disposable copy | 2 |
 | `_runner/contract.py` | Supremus | The runner contract and its events | 2 |
+| `_runner/registry.py` | Supremus | The runners by name | 2 |
 | `_runner/scripted.py` | Supremus | The scripted runner, which replays a prepared session | 2 |
 | `_runner/claude_code.py` | Supremus | The Claude Code runner | 2 |
 | `_trial.py` | Supremus | One trial: copy, run, judge, record | 2 |

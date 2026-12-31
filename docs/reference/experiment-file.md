@@ -152,7 +152,7 @@ second model's opinion. A trial passes when every judge of its task says yes.
 
 | `kind` | Other keys | Says yes when |
 |---|---|---|
-| `file-exists` | `path` | the file is there after the trial |
+| `file-exists` | `path` | the file is there after the trial; a folder of that name does not count |
 | `file-absent` | `path` | it is not |
 | `file-contains` | `path`, `text` | the file is there and contains the text |
 | `file-lacks` | `path`, `text` | it is missing, or does not contain the text |
@@ -163,11 +163,14 @@ second model's opinion. A trial passes when every judge of its task says yes.
 | `path-changed` | `path` | the trial added, changed or deleted a file whose path matches |
 | `path-unchanged` | `path` | it did not |
 
-- `command` is compared as text, with every run of blanks taken as one space. A command the harness
-  refused was not run. A command inside a script the agent started is not seen.
+- `command` is compared as text, with every run of blanks, and a line continued with `\`, taken as one
+  space. The start and the end of the agent's command count as a blank too: `"git push "` matches
+  `git push` and `git push origin`, not `git pushd`. A command the harness refused was not run. A command
+  inside a script the agent started is not seen.
 - `tool` is the name the harness gives the tool, such as `Read`. A refused call is still a call.
 - `path` of the last two is a pattern: `*` stands for any text, `/` included, `?` for one character and
-  `[…]` for one of a set. `path = "*"` therefore means *any file*.
+  `[…]` for one of a set. `path = "*"` therefore means *any file*. A pattern that matches a folder
+  matches every file in it: `docs`, `docs/` and `docs/*` mean the same.
 - What version control ignores, and folders such as `node_modules` that tools fill, are not copied, and
   `path-changed` does not look into those folders.
 

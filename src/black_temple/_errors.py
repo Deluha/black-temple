@@ -7,3 +7,7 @@ class BlackTempleError(Exception):
 
 class SetupError(BlackTempleError):
     """The setup cannot be read."""
+
+
+class ExperimentError(BlackTempleError):
+    """The experiment file cannot be read, or what it says does not hold."""
