@@ -47,7 +47,6 @@ RULES = WORDS.map("- {}".format) | st.sampled_from(
         "- A\n  - Nested: [old](docs/gone.md), [older](docs/gone.md)\n    1. and `docs/gone.md`.",
         "1. Read [the guide](references/guide.md) and `tools/check.py`.",
         "See [a](%ff.md), [b](a%00.md) and [c](<docs/no file.md>)\nbefore you edit `src/gone.py`.",
-        "@docs/style.md",
         "@AGENTS.md and @docs/gone.md",
         "| Task | Command |\n|---|---|\n| Build | `npm run build` or `npm run gone` |",
         "Before a commit:\n\n```sh\nmake test && make gone\nuv run python tools/gone.py\n```",
@@ -59,6 +58,7 @@ NO_RULES = st.sampled_from(
         "---\nname: s\ndescription: A skill\n---",
         "<!-- a comment\n\n- [not a link](docs/gone.md) -->",
         "```\nnever closed",
+        "@docs/style.md",
     ]
 )
 MARKDOWN = st.builds(

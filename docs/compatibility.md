@@ -21,7 +21,7 @@ it is announced.
 
 Everything else is private and may change in any release: every module or name that starts with an
 underscore, the wording and layout of the console report, the messages of findings and errors, and the
-banner. A rule's identifier becomes public with the record format, in Phase 2 of the roadmap.
+banner.
 
 ## Version numbers
 

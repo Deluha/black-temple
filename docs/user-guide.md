@@ -108,14 +108,15 @@ default from version 2.1.277 on; a user can set it to read both files.
 
 A rule is a list item with everything nested in it, a row of a table's body, or a paragraph outside a
 list. A code block belongs to the rule before it; in a section with no rule before it, it is a rule of
-its own. Text wrapped in a tag counts like any other. Headings, table headers, front matter and HTML
-comments are not rules. A paragraph that only introduces a list counts as one, a known weakness.
+its own. Text wrapped in a tag counts like any other. Headings, table headers, front matter, HTML
+comments and link definitions are not rules, nor is a paragraph, list item or table row that holds nothing
+but comments, tags such as `<important>` and `@path` imports; of a row, each cell is judged by itself. A
+paragraph that only introduces a list counts as one, a known weakness.
 
 Every rule has an identifier made of its file and a hash of its text, such as `CLAUDE.md#af818af190`. It
 stays the same when the heading above it is renamed, when a different rule changes, or when the text is
 only re-wrapped or re-emphasised; editing the text makes a new rule. A second identical rule in one file
-ends in `-2`, a third in `-3`, so removing one of them renumbers those after it. Before records exist
-(Phase 2 of the roadmap) the identifier may still change between versions.
+ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
 
 ### Known limits
 
@@ -141,8 +142,8 @@ ends in `-2`, a third in `-3`, so removing one of them renumbers those after it.
 - A name of more than 100 characters is cut in the report.
 - `unmatched-name` knows a file name by its extension: `md`, `py`, `toml`, `json`, `yaml`, `yml`, `sh`,
   `js`, `ts`, `cfg`, `txt` or `lock`. A name like `main.go` is never reported.
-- An `@path` import, a link definition (`[name]: address`) or a tag such as `<important>` on a line of its
-  own counts as a rule, and so does a list item that holds only a comment.
+- Text behind a comment that starts its line (`<!-- why --> Run the tests.`) is taken as part of the
+  comment, as CommonMark has it. Behind a comment that opens a list item it does count.
 - A directory that cannot be read is passed over without a message.
 - On Windows, looking at a symbolic link to a network path may contact that host.
 - `CLAUDE.local.md` is left out, although Claude Code also lets it take the place of an `AGENTS.md`.

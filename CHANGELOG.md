@@ -28,4 +28,11 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   The project is an assurance toolkit for AI agent setups: guidance mutation, betrayal rehearsal
   and verifiable records.
 
+### Changed
+
+- What counts as a rule, now that a rule's identifier is about to be written into records: a paragraph,
+  list item or table row that holds nothing but comments, tags, imports or link definitions is none any
+  more, text behind a multi-line comment that opens a list item is one, and a wrapped line that starts
+  with a number no longer starts a list.
+
 [Unreleased]: https://github.com/Deluha/black-temple/commits/main

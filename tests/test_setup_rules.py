@@ -118,16 +118,85 @@ def test_a_list_item_is_a_rule_with_everything_in_it(text: str, rules: list[str]
     [
         (
             "<important>\n- a\n  - b\n- c\n</important>",
-            ["<important>", "a\n- b", "c\n</important>"],
+            ["a\n- b", "c\n</important>"],
         ),
-        ("<important>\n\n- a\n\n</important>\n- b", ["<important>", "a", "</important>", "b"]),
-        ("<div>\n# h\n| a |\n|---|\n| 1 |\n</div>", ["<div>", "1", "</div>"]),
+        ("<important>\n\n- a\n\n</important>\n- b", ["a", "b"]),
+        ("<div>\n# h\n| a |\n|---|\n| 1 |\n</div>", ["1"]),
         ("<pre>\na\n\nb\n</pre>", ["<pre>\na", "b\n</pre>"]),
     ],
     ids=["items", "blank-lines", "heading-and-table", "raw"],
 )
 def test_text_wrapped_in_a_tag_is_split_like_any_other(text: str, rules: list[str]) -> None:
     assert texts(text) == rules
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("- <!-- x -->", "- <!-- x\n  y\n\n  z -->", "- a -->\n- <!-- <!-- x -->"),
+        *("- <!-->", "- <b> <!-- x\n  y -->"),
+        *("<b>", "</b>", "<br/>", "<!-- x -->\n<b>\n\n</b>", "<a b=\"> c\"\n d='e'>"),
+        *("@a.md", "- @a\\ b.md,\n- @c.md", "1. @~/a.md @b.md"),
+        *("[a]: b.md", "- [a b]: <c d> 'e'", '[a]:\n  /b(c)\n  "d\n  e"\n[f]: g (h)', "[a]: <>"),
+        *("> <b>\n> @a.md", "- <b>\n  - <!-- x -->\n\n  2. @a.md", "- <b> @a.md\n  [a]: b"),
+        *("| a | b |\n|---|---|\n| <!-- x --> | <br> |", "a |\n-- |\n@a.md |"),
+        *("<details\n  open\n>", '- <div class="x"\n  >', "> <b\n> a>", "<img\n a='b'\n/>"),
+        *("- <!-- x\n  y --> <b>", "- <!-- x\n  y --> @a.md\n  </b>"),
+    ],
+)
+def test_a_comment_a_tag_an_import_or_a_link_definition_alone_is_no_rule(text: str) -> None:
+    assert [rule for rule in texts(text) if rule != "a -->"] == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        *("<!--> b", "<b> b", "b\n</b>", "<b>\nb\n</b>", "a <!-- x -->"),
+        *("<a_b>", "< b>", "<https://a.b>", "`<b>`", r"\<b>", "<b", '<a b="c>', "<!DOCTYPE html>"),
+        *("@a.md b", "See @a.md", "`@a.md`", "a@b.c", "<b>@a.md", "@", "@!"),
+        *("[a]: b c", '[a]: b "c" d', '[a]: b\n"c" d', "[a]: b\nc", "c\n[a]: b", "<b> [a]: b"),
+        *("[a]:", "[ ]: b", "[a] : b", "[a[b]: c", r"[a\]: b", "[a]: b(c", "[^1]: b", "[a](b)"),
+        *("[!NOTE]", "`[a]: b`", ">", "<!-- x -->\n- a", "<b>\n\nb", "[a]: b\n- c"),
+    ],
+)
+def test_anything_beside_them_is_a_rule_as_written(text: str) -> None:
+    assert texts("- " + text.replace("\n", "\n  ")) == [text]
+
+
+def test_markup_alone_is_a_rule_with_its_code_and_ends_none() -> None:
+    assert texts("<b>\n```\n@a.md\n```\n</b>") == ["<b>\n```\n@a.md\n```"]
+    assert texts("- @a.md\n\n      <b>") == ["@a.md\n\n      <b>"]
+    assert texts("- a\n- <!-- x\n  y -->\n  b <!-- z -->") == ["a", "<!-- x\n\nb <!-- z -->"]
+    assert texts("- <!-- x\n\nb") == ["b"]
+    assert texts("a\n\n@b.md\n\nc") == ["a", "c"]
+
+
+@pytest.mark.parametrize(
+    ("text", "rules"),
+    [
+        ("- <!-- x\n  y --> Run.", ["<!-- x\nRun."]),
+        ("- <!-- x\n  y\n\n  z --> Run.\n  b\n- c", ["<!-- x\n\n\nRun.\nb", "c"]),
+        ("- a\n\t- b\n\t\t- <!-- x\n\t\t\t--> c", ["a\n- b\n- <!-- x\nc"]),
+        ("1. a\n\t2. <!-- x\n\t--> b\n3. c", ["a\n2. <!-- x\n--> b", "c"]),
+        ("- <!-- x\n  --> a <!-- y -->\n  <!-- z\n  --> b", ["<!-- x\na <!-- y -->"]),
+        ("- <!-- x\ny --> a", ["<!-- x\ny --> a"]),
+        ("- <!-- x -->\n  <!-- y --> a\n- b", ["b"]),
+    ],
+    ids=["item", "lines", "tabs", "end-of-the-item", "next-comment", "lazy-line", "one-line"],
+)
+def test_text_behind_the_comment_that_starts_an_item_is_kept(text: str, rules: list[str]) -> None:
+    assert texts(text) == rules
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        *("[WARN]: | retry", "[FAQ]: | docs/faq.md", "1. | @docs/a.md", "- | @c.md", "@c.md | -"),
+        *("<!-- TODO | text", "text | <!-- TODO", "@a.md | b"),
+    ],
+)
+def test_each_cell_of_a_row_is_judged_on_its_own(row: str) -> None:
+    assert texts(f"| a | b |\n|---|---|\n| {row} |") == [row]
 
 
 def test_a_numbered_marker_interrupts_a_paragraph_only_with_one() -> None:
@@ -150,10 +219,23 @@ def test_a_numbered_marker_interrupts_a_paragraph_only_with_one() -> None:
         ("a | b\n\nc", ["a | b", "c"]),
         ("a | b\n---", []),
         ("- x\n| a |\n|---|\n| 1 |", ["x\n| a |\n|---|\n| 1 |"]),
+        ("a | b\n-- |", ["a | b\n-- |"]),
+        ("| a |\n|---|---|\n| 1 | 2 |", ["| a |\n|---|---|\n| 1 | 2 |"]),
+        ("| a | b\n---|---\n1 | 2", ["1 | 2"]),
+        ("a | b |\n|---|---\n1 | 2", ["1 | 2"]),
+        ("a \\| b | c\n--|--\n1 | 2", ["1 | 2"]),
+        ("a \\| b\n--|--", ["a \\| b\n--|--"]),
+        ("| `a \\| b` |\n|--|\n| 1 |", ["1"]),
+        ("a | | b\n--|--|--\n1", ["1"]),
+        ("a |\n|", ["a |\n|"]),
+        ("a | b\n-- |\n-- |\n1", ["a | b", "1"]),
     ],
     ids=[
         *("outer-pipes", "without", "blank-line-ends", "block-ends", "after-text"),
         *("no-delimiter", "setext-instead", "lazy-in-an-item"),
+        *("fewer-delimiters", "more-delimiters", "pipe-before", "pipe-behind"),
+        *("escaped-pipe", "only-an-escaped-pipe", "escaped-in-code", "empty-head-cell"),
+        *("lone-pipe", "head-below-prose"),
     ],
 )
 def test_a_table_row_is_a_rule(text: str, rules: list[str]) -> None:
@@ -196,6 +278,15 @@ def test_a_code_block_belongs_to_the_rule_before_it(text: str, rules: list[str])
         ("a\n- b\n* c\n+ - d", "a b c d"),
         ("a\n1. b\n2. c\n\n10) d", "a b c d"),
         ("released in\n2024. Next", "released in 2024. Next"),
+        ("a\n1. released in\n2024. Next\n2. b", "a released in 2024. Next b"),
+        ("a\n1. b\n\nreleased in\n2024. Next", "a b released in 2024. Next"),
+        ("a\n1. b\n- released in\n2024. Next", "a b released in 2024. Next"),
+        ("a\n1. b\n- c\n2. d\n1. e\n2. f\n3. g", "a b c d e f g"),
+        ("a\n\n4) b\n5) c\n5) d", "a b c d"),
+        ("a\n- 1. b\n2. c", "a b c"),
+        ("- | - | a", "- | - | a"),
+        ("1. | a", "1. | a"),
+        ("a\n- | b | c |", "a | b | c |"),
         ("*a\n- b* c", "*a b* c"),
         ("a\n```\n- **b**  c\n```\n- d", "a ``` - **b** c ``` d"),
         ("a\n\n    - **b**\n\n**c**", "a - **b** c"),
@@ -209,6 +300,15 @@ def test_a_code_block_belongs_to_the_rule_before_it(text: str, rules: list[str])
         "bullets",
         "numbers",
         "wrapped-number",
+        "wrapped-in-a-list",
+        "wrapped-after-a-list",
+        "wrapped-in-a-bullet",
+        "outer-list-goes-on",
+        "any-start-and-repeated",
+        "number-behind-a-bullet",
+        "dash-cell",
+        "number-cell",
+        "table-in-an-item",
         "per-item",
         "fence",
         "indented-code",
@@ -235,6 +335,12 @@ def test_normalise(text: str, normal: str) -> None:
 )
 def test_the_identifier_survives_a_change_of_form(text: str) -> None:
     assert identifier(text) == "CLAUDE.md#af818af190"
+
+
+def test_a_dash_in_the_first_cell_is_part_of_the_identifier() -> None:
+    dash, empty = (split("a.md", f"|a|b|\n|-|-|\n| {cell} | x |") for cell in ("-", ""))
+    assert dash[0].text == "- | x"
+    assert dash[0].id != empty[0].id
 
 
 def test_the_marker_before_a_fence_is_no_part_of_the_identifier() -> None:
@@ -292,10 +398,14 @@ def test_editing_one_rule_leaves_the_others_alone(
         *("a", "- ", "1. ", "|", "| ", "-", "- |", "*", "`", "[", "\t", " x", "#", "> ", "<!--"),
         *("a\n", "- a\n", "  - a\n", "-\n", "\n", "a\n\n", "|a|\n|-|\n", "```\n", "a|\n", "=\n"),
         *("- a\n\n  b\n\n", "a\n\n    b\n\n", "2. a\n", "- same rule\n"),
+        *("<b>", "<b ", '<b "', "@a ", "@", "  - <!--\n", "<!-- -->", "[a]: b\n", "[a]: b '\n"),
+        *("[a", "(", "[a]:\n", "\\|", "  1. a\n"),
+        *("@a\\ <b> ", "@a\\ <!--> ", "<!--> ", "<b\n>\n  ", "- <!--\n  --> @a\n"),
     ],
 )
 def test_a_hostile_file_takes_linear_time(unit: str) -> None:
-    text = "- " + unit * (200_000 // len(unit))
+    # What stands at the end keeps it from being markup alone, after all of it was read as such.
+    text = "- " + unit * (200_000 // len(unit)) + "x"
     start = time.process_time()
     split("a.md", text)
     # Quadratic work on 200 kB takes far longer. Processor time leaves out what else is running.

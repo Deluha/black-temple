@@ -1,7 +1,8 @@
 """The one Markdown reader: regions, code, links, imports, anchors and emphasis.
 
-It understands what guidance files use, not all of CommonMark; reference-style link definitions are
-not read. The text comes from the setup under survey, so every scan takes time linear in its length.
+It understands what guidance files use, not all of CommonMark; a link reference definition is known
+as one, but its target is not read. The text comes from the setup under survey, so every scan takes
+time linear in its length.
 """
 
 from __future__ import annotations
@@ -40,12 +41,15 @@ _BLOCK_TAG = re.compile(
 )
 _WHOLE_TAG = re.compile(r"""</?[A-Za-z][A-Za-z0-9-]*(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?/?>""")
 _NOT_NEWLINE = re.compile(r"[^\n]")
+_NOT_SPACE = re.compile(r"\S")
 _SPAN_START = re.compile(r"`+|<!--")
 _BRACKET = re.compile(r"\\.|!?\[|\]|\n", re.DOTALL)
+_BARE_TARGET = r"(?:[^\s()\\<]|\\.|\([^\s()]*\))+"
+_LINK_TITLE = r"""(?:"[^"]*"|'[^']*'|\([^()]*\))"""
 _TARGET = re.compile(
-    r"""\(\s*
-    (?: <(?P<angled>[^<>\n]*)> | (?P<bare>(?:[^\s()\\<]|\\.|\([^\s()]*\))+) )
-    (?: \s+ (?:"[^"]*"|'[^']*'|\([^()]*\)) )?
+    rf"""\(\s*
+    (?: <(?P<angled>[^<>\n]*)> | (?P<bare>{_BARE_TARGET}) )
+    (?: \s+ {_LINK_TITLE} )?
     \s*\)""",
     re.VERBOSE,
 )
@@ -53,6 +57,27 @@ _TARGET = re.compile(
 _ENTITY = re.compile(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});")
 _ESCAPED = re.compile(rf"\\([!-/:-@\[-`{{-~])|{_ENTITY.pattern}")
 _IMPORT = re.compile(r"(?<!\S)@((?:\\ |[^\s@])+)")
+_BEHIND_IMPORT = ".,;:!?)"  # punctuation that is no part of the path
+# Not that of a footnote, "[^1]: text", whose text is on the page.
+_LINK_LABEL = r"\[(?!\^|\s*\])(?:[^\[\]\\]|\\.)+\]"
+_OUTER_MARKS = re.compile(rf"^(?:[ \t>]|{MARKER}(?!\S))+", re.MULTILINE)
+# One piece of what a reader of the page does not see. A text may be cut in several ways: "@a\ <b>"
+# is one import, or the import "@a\" and a tag. So the pieces are matched one by one and never taken
+# back; a repeat in the pattern would try every combination.
+_BARE_PIECE = re.compile(
+    "|".join(
+        (
+            r"\s+",
+            # Never closed on its line: the rest of the comment was no text, so it is not here.
+            r"^<!--(?!-?>|.*-->).*$",
+            r"<!--(?:-?>|(?s:.*?)-->)",
+            _WHOLE_TAG.pattern,
+            rf"(?!@[{_BEHIND_IMPORT}]+(?!\S)){_IMPORT.pattern}(?!\S)",
+            rf"^{_LINK_LABEL}:\s*(?:<[^<>\n]*>|{_BARE_TARGET})(?:\s+{_LINK_TITLE})?[ \t]*$",
+        )
+    ),
+    re.MULTILINE,
+)
 _YAML_KEY = re.compile(r"\s*[\w-]+:\s")
 _ATX = re.compile(r"#{1,6}(?:[ \t]+(.*))?")
 # Starts prose, not a title: "#92](address)" of a wrapped line, "#[test]", "#{name}", "#!/bin/sh".
@@ -135,10 +160,23 @@ def classify(text: str) -> Iterator[tuple[int, str, Region]]:
     """Yield each line with its number and region.
 
     A line that opens or closes a fence is code. A line that starts a list item is text, whatever
-    block starts behind the marker.
+    block starts behind the marker. When that is a comment, so is what stands behind its end, and
+    the rest of that line is blanked.
     """
+    in_item_comment = False
     for number, line in enumerate(_scan(text), start=1):
-        yield number, line.text, Region.TEXT if line.opens_item else line.region
+        shown, region = line.text, line.region
+        if line.opens_item:
+            in_item_comment = region is Region.COMMENT and line.is_fence  # still open
+            region = Region.TEXT
+        elif in_item_comment:
+            comment, end, behind = shown.partition("-->")
+            if region is Region.COMMENT and behind.strip():
+                # The indentation stays: it tells that the text belongs to the item.
+                shown = _NOT_SPACE.sub(" ", comment + end) + behind
+                region = Region.TEXT
+            in_item_comment = region is Region.COMMENT and not end
+        yield number, shown, region
 
 
 def masked(text: str, *, code_spans: bool, html: bool = False) -> str:
@@ -192,7 +230,7 @@ def imports(text: str) -> list[tuple[int, str]]:
         # Blanked inline code looks like a space: `pkg`@latest is not an import.
         if match.start() == 0 or text[match.start() - 1].isspace()
     ]
-    targets = (match[1].replace("\\ ", " ").rstrip(".,;:!?)") for match in found)
+    targets = (match[1].replace("\\ ", " ").rstrip(_BEHIND_IMPORT) for match in found)
     lines = _lines_at(text, (match.start() for match in found))
     return [(line, target) for line, target in zip(lines, targets, strict=True) if target]
 
@@ -259,6 +297,18 @@ def heading(content: str) -> str | None:
     title = match[1] or ""
     bare = title.rstrip("#")  # closing hashes count as such only after a space
     return bare.rstrip() if not bare or bare[-1] in " \t" else title
+
+
+def is_bare_markup(text: str) -> bool:
+    """Return whether a rule's text holds only comments, tags, imports and link definitions.
+
+    The markers of nested items and quotations around them do not count, but do not suffice either.
+    """
+    unmarked = _OUTER_MARKS.sub("", text).strip()
+    # As written too: a ">" at the start of a line may also be the end of a tag.
+    return unmarked != "" and any(
+        all(map(_holds_only_markup, re.split(r"\n{2,}", form))) for form in (unmarked, text.strip())
+    )
 
 
 def strip_emphasis(text: str) -> str:
@@ -528,6 +578,13 @@ def _spans(block: str) -> Iterator[tuple[int, int, int]]:
         if candidates:
             position = candidates[-1] + width
             yield opening, position, width
+
+
+def _holds_only_markup(paragraph: str) -> bool:
+    position = 0
+    while piece := _BARE_PIECE.match(paragraph, position):
+        position = piece.end()
+    return position == len(paragraph)
 
 
 def _is_escaped(text: str, position: int) -> bool:

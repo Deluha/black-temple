@@ -21,6 +21,7 @@ from black_temple._setup.markdown import (
     classify,
     fence_end,
     heading,
+    is_bare_markup,
     may_interrupt,
     strip_emphasis,
 )
@@ -30,7 +31,9 @@ if TYPE_CHECKING:
 
 _ITEM = re.compile(rf"({MARKER})(?:[ \t]+(.*))?")
 _MARKERS = re.compile(rf"(?:{MARKER}[ \t]+)+(?=\S)")
+_NUMBER = re.compile(r"[0-9]+")
 _DELIMITER_CELL = re.compile(r"\s*:?-+:?\s*")
+_CELL_END = re.compile(r"(?<!\\)\|")  # an escaped pipe belongs to its cell, even in code
 _WRITTEN = frozenset((Region.TEXT, Region.HTML))  # instructions wrapped in a tag are still rules
 
 
@@ -66,14 +69,14 @@ def split(path: str, text: str) -> list[Rule]:
         elif region not in _WRITTEN or not line.strip():
             splitter.gap()
         else:
-            header = "|" in line and region_below in _WRITTEN and _is_delimiter_row(below)
+            header = "|" in line and region_below in _WRITTEN and _is_delimiter_row(below, line)
             splitter.text(number, line, header=header)
     seen: Counter[str] = Counter()
     rules = []
     for draft in splitter.drafts:
-        if not draft.lines:  # an empty list item
-            continue
         content = "\n".join(draft.lines)
+        if not draft.lines or (not draft.is_kept and is_bare_markup(content)):
+            continue
         digest = hashlib.sha256(normalise(content).encode()).hexdigest()[:10]
         seen[digest] += 1
         suffix = f"-{seen[digest]}" if seen[digest] > 1 else ""
@@ -98,13 +101,24 @@ def _blocks(text: str) -> Iterator[tuple[str, bool]]:
     # A rule's text is no Markdown file: only its code kept the indentation. So a fence counts at
     # any depth, and any other line that is indented as far as code is code.
     prose: list[str] = []
-    numbered = in_quotation = False
+    in_quotation = False
+    next_numbers: set[int] = set()  # what may stand before the next item of an open list
     end: re.Pattern[str] | None = None  # of the open fence
-    for line in text.split("\n"):
+    for number, line in enumerate(text.split("\n")):
         content = line.strip()
         marker = None if end else _MARKERS.match(content)
-        # "... released in\n2024. Next" is a wrapped line, not item 2024, unless a list is open.
-        if marker and prose and not numbered and not may_interrupt(marker[0]):
+        # The first line has lost its own marker, so before a pipe stands the first cell of a row.
+        if marker and number == 0 and content.startswith("|", marker.end()):
+            marker = None
+        numbers = [int(digits) for digits in _NUMBER.findall(marker[0])] if marker else []
+        # "... released in\n2024. Next" is a wrapped line, not item 2024, unless a list got so far.
+        # Without its indentation nothing else tells the two apart.
+        if (
+            marker
+            and prose
+            and not may_interrupt(marker[0])
+            and next_numbers.isdisjoint(numbers[:1])
+        ):
             marker = None
         body = content[marker.end() :] if marker else content
         is_code = end is not None or line.expandtabs(4).startswith(" " * CODE_INDENT)
@@ -123,7 +137,8 @@ def _blocks(text: str) -> Iterator[tuple[str, bool]]:
             yield line, True
         elif content:
             prose.append(body)
-            numbered = numbered or (marker is not None and any(c.isdigit() for c in marker[0]))
+            if marker:  # some lists repeat one number
+                next_numbers.update(n + step for n in numbers for step in (0, 1))
     yield " ".join(prose), False
 
 
@@ -132,6 +147,7 @@ class _Draft:
     line: int
     heading: str
     lines: list[str]
+    is_kept: bool = False  # it has code, or is a table row: its cells were judged one by one
 
 
 class _Open(enum.Enum):
@@ -167,6 +183,7 @@ class _Splitter:
             self._extend(line)
         else:
             self._start(number, [line], _Open.NOTHING)
+        self.drafts[-1].is_kept = True
         self._end_paragraph()
 
     def text(self, number: int, line: str, *, header: bool) -> None:
@@ -187,8 +204,10 @@ class _Splitter:
             self._extend(content)
         elif self._open is _Open.TABLE:
             row = content.removeprefix("|").removesuffix("|").strip()
-            if row.strip("| \t"):  # empty cells say as little as an empty item
+            # Each cell on its own: "[WARN]:" beside "retry" is no link definition.
+            if any(cell.strip() and not is_bare_markup(cell) for cell in _cells(content)):
                 self._start(number, [row], _Open.TABLE)
+                self.drafts[-1].is_kept = True
         elif header:
             self._open = _Open.TABLE_HEADER
         elif self._open is _Open.PARAGRAPH:
@@ -239,6 +258,18 @@ class _Splitter:
             self._open = _Open.NOTHING
 
 
-def _is_delimiter_row(line: str) -> bool:
-    cells = line.strip().strip("|").split("|")
-    return "|" in line and all(_DELIMITER_CELL.fullmatch(cell) for cell in cells)
+def _is_delimiter_row(line: str, head: str) -> bool:
+    """Return whether ``line`` makes a table of the line above it, ``head``."""
+    cells = _cells(line)
+    return (
+        "|" in line
+        and cells != []
+        and all(map(_DELIMITER_CELL.fullmatch, cells))
+        and len(cells) == len(_cells(head))
+    )
+
+
+def _cells(row: str) -> list[str]:
+    """Return the cells of a table row, whose outer pipes are optional."""
+    cells = _CELL_END.split(row.strip())
+    return cells[not cells[0] : len(cells) - (not cells[-1])]
