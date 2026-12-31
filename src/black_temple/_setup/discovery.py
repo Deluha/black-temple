@@ -32,8 +32,8 @@ _DIRECTORY_KINDS = {
     "output-styles": "output-style",
 }
 _MARKDOWN_KINDS = frozenset((INSTRUCTIONS, *_DIRECTORY_KINDS.values()))
-_SKIPPED_DIRECTORIES = frozenset((".git", "node_modules"))
-_FOREIGN_MARKS = frozenset((".git", "pyvenv.cfg"))  # another repository, a virtual environment
+SKIPPED_DIRECTORIES = frozenset((".git", "node_modules"))
+FOREIGN_MARKS = frozenset((".git", "pyvenv.cfg"))  # another repository, a virtual environment
 _JUNCTION = 0xA0000003  # stat.IO_REPARSE_TAG_MOUNT_POINT, which only Windows defines
 _MAX_HOPS = 4  # Claude Code follows imports no further
 
@@ -123,25 +123,25 @@ def walk(root: Path) -> list[str]:
     while pending:
         folder = pending.pop()
         try:
-            if folder and _is_junction(root / folder):
+            if folder and is_junction(root / folder):
                 continue
             with os.scandir(root / folder) as entries:
                 listing = list(entries)
         except OSError:
             continue
-        if folder and not _FOREIGN_MARKS.isdisjoint(entry.name for entry in listing):
+        if folder and not FOREIGN_MARKS.isdisjoint(entry.name for entry in listing):
             continue
         for entry in listing:
             path = folder + entry.name
             if entry.is_dir(follow_symlinks=False):
-                if entry.name not in _SKIPPED_DIRECTORIES:
+                if entry.name not in SKIPPED_DIRECTORIES:
                     pending.append(f"{path}/")
             elif entry.is_file(follow_symlinks=False) or is_file_inside(root, path):
                 found.append(path)
     return sorted(found)
 
 
-def _is_junction(folder: Path) -> bool:
+def is_junction(folder: Path) -> bool:
     """Return whether a directory is a Windows junction, which leads elsewhere but is no link."""
     # Path.is_junction needs Python 3.12; resolving every directory is slow in a deep tree.
     return getattr(folder.lstat(), "st_reparse_tag", 0) == _JUNCTION

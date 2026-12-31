@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-from black_temple._console import Console, Line, Style
+from black_temple._console import Console, Line, Style, wants_colour
 from black_temple._errors import BlackTempleError
 
 REPORT = [Line("broken", Style.ERROR), Line("odd", Style.NOTE), Line("plain")]
@@ -67,6 +67,27 @@ def test_colour_can_be_turned_off_on_a_terminal(
     assert capsys.readouterr().out == "broken\nodd\nplain\n"
 
 
+@pytest.mark.parametrize(
+    ("argv", "environment", "wanted"),
+    [
+        (["survey"], {}, True),
+        (["survey"], {"NO_COLOR": "", "TERM": "xterm"}, True),
+        (["survey", "--no-color", "--help"], {}, False),
+        (["survey"], {"NO_COLOR": "0"}, False),
+        (["survey"], {"TERM": "dumb"}, False),
+    ],
+    ids=["default", "empty", "flag", "no-color", "dumb"],
+)
+def test_who_turns_colour_off(
+    argv: list[str], environment: dict[str, str], wanted: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("NO_COLOR", "TERM"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    assert wants_colour(argv) is wanted
+
+
 def test_anything_but_a_terminal_gets_plain_lines_only(capsys: pytest.CaptureFixture[str]) -> None:
     console = Console(colour=True)
     console.banner("Supremus", "the trial")
@@ -113,8 +134,11 @@ class FailingStream(io.StringIO):
 def test_the_stream_of_a_closed_pipe_is_closed(code: int, monkeypatch: pytest.MonkeyPatch) -> None:
     stream = FailingStream(code)
     monkeypatch.setattr(sys, "stdout", stream)
-    Console(colour=False).lines([Line("x")])
+    console = Console(colour=False)
+    console.lines([Line("x")])
     assert stream.closed
+    assert console.unread
+    console.lines([Line("more")])  # a command that prints again does not fail either
 
 
 @pytest.mark.parametrize("code", [errno.ENOSPC, errno.EBADF])

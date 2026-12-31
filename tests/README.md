@@ -9,7 +9,8 @@ Every test lives here (hard rule R4). The rules for writing them are in
 |---|---|
 | `tests/test_<module>.py` | The package, one file per module it covers |
 | `tests/test_properties.py` | Properties of the whole survey, over generated setups |
-| `tests/test_docs.py` | The tables of the user guide that repeat a registry of the package |
+| `tests/test_docs.py` | The user guide: its tables that repeat a registry of the package, and its sample run |
+| `tests/data/` | Files the tests read, such as an event stream of Claude Code with made-up content |
 | `tests/tools/` | The checkers, the verify command, the release-notes tool and the Claude Code hooks |
 | `tests/conftest.py` | Shared configuration: the Hypothesis profiles, the fixtures of the hook tests, and those that build a setup (`root`, `write`, `link`) |
 

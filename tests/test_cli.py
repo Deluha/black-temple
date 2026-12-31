@@ -12,6 +12,8 @@ import pytest
 
 from black_temple import __version__, _cli
 from black_temple.__main__ import main
+from black_temple._commands import survey
+from black_temple._errors import SetupError
 from black_temple._exit_codes import ExitCode
 from black_temple._setup import hooks
 
@@ -27,8 +29,13 @@ SEVEN_ERRORS = {"CLAUDE.md": "\n".join(f"- [x]({n}.md)" for n in range(1, 8)) + 
 
 @pytest.fixture(autouse=True)
 def _no_colour_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep argparse's own colours out, from Python 3.14 on; CI sets ``FORCE_COLOR``."""
+    """Keep argparse's own colours out, from Python 3.14 on; CI sets ``FORCE_COLOR``.
+
+    Nor does the environment turn off those of the report.
+    """
     monkeypatch.setenv("PYTHON_COLORS", "0")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm")
 
 
 def test_the_whole_report(root: Path, write: Write, capsys: pytest.CaptureFixture[str]) -> None:
@@ -137,6 +144,55 @@ def test_a_terminal_gets_the_banner_and_colour(
     assert capsys.readouterr().out.startswith("error  dead-link  1\n  CLAUDE.md:1  ")
 
 
+@pytest.mark.parametrize(("name", "value"), [("NO_COLOR", "1"), ("TERM", "dumb")])
+def test_the_environment_turns_the_colour_of_a_report_off(
+    root: Path,
+    write: Write,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    value: str,
+) -> None:
+    write({"CLAUDE.md": "[x](a.md)"})
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setenv(name, value)
+    main(["survey", str(root)])
+    output = capsys.readouterr().out
+    assert output.startswith("High Warlord Naj'entus: the survey\n")
+    assert "\x1b" not in output
+
+
+def help_text(capsys: pytest.CaptureFixture[str], *arguments: str) -> str:
+    with pytest.raises(SystemExit):
+        main(arguments)
+    return capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", [[], ["survey"]])
+def test_help_follows_the_same_colour_rule(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, command: list[str]
+) -> None:
+    monkeypatch.setenv("PYTHON_COLORS", "1")  # argparse would colour even without a terminal
+    has_colour = "\x1b" in help_text(capsys, *command, "--help")
+    assert has_colour == (sys.version_info >= (3, 14))
+    assert "\x1b" not in help_text(capsys, *command, "--help", "--no-color")
+    monkeypatch.setenv("TERM", "dumb")
+    assert "\x1b" not in help_text(capsys, *command, "--help")
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert "\x1b" not in help_text(capsys, *command, "--help")
+
+
+def test_the_arguments_of_the_process_decide_too(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYTHON_COLORS", "1")
+    monkeypatch.setattr(sys, "argv", ["black-temple", "survey", "--no-color", "--help"])
+    with pytest.raises(SystemExit):
+        main()
+    assert "\x1b" not in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("path", ["absent", "CLAUDE.md", "empty"])
 def test_a_path_without_a_setup_is_an_error(
     root: Path, write: Write, capsys: pytest.CaptureFixture[str], path: str
@@ -180,6 +236,21 @@ def test_version_and_help_end_the_program(
     assert capsys.readouterr().out.startswith(start)
 
 
+def test_an_error_is_printed_with_its_notes(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_: str) -> None:
+        error = SetupError("No space left.")
+        error.add_note("The working copy x cannot be removed.")
+        raise error
+
+    monkeypatch.setattr(survey, "load_setup", fail)
+    assert main(["survey"]) == ExitCode.ERROR
+    assert capsys.readouterr().err == (
+        "black-temple: No space left.\nblack-temple: The working copy x cannot be removed.\n"
+    )
+
+
 def test_a_crash_names_its_place_but_not_its_message(
     root: Path, write: Write, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -205,7 +276,7 @@ def test_an_interrupt_is_left_to_python(monkeypatch: pytest.MonkeyPatch) -> None
     def interrupt(_: str) -> None:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(_cli, "load_setup", interrupt)
+    monkeypatch.setattr(survey, "load_setup", interrupt)
     with pytest.raises(KeyboardInterrupt):
         main(["survey"])
 

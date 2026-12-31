@@ -3,8 +3,8 @@
 **Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether your
 setup survives a betrayal, and back the answer with a record someone else can check.
 
-> **Status: in development.** The survey works; measuring, rehearsing and recording are planned. The
-> scope, the build order and each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
+> **Status: in development.** The survey and running tasks against a setup work, each trial leaving a
+> record; measuring, rehearsing and verifying records are planned. The scope, the build order and each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
 
 ## What it does
 
@@ -54,7 +54,8 @@ error  dead-link  1
 ...
 ```
 
-What it finds and what the exit codes mean is in the
+`black-temple run` gives an agent the tasks of an experiment file in disposable copies of the setup and
+judges what it did. Both commands, what they find and their exit codes are in the
 [user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).
 
 The planned shape of the next two commands — a sketch, final at each phase's sign-off:

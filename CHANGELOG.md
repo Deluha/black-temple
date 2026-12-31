@@ -9,6 +9,13 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 
 ### Added
 
+- Phase 2, Supremus: `black-temple run` gives an agent the tasks of an experiment file in disposable
+  copies of the setup, judges what it did without asking a model, and stops at a budget. What it does not
+  copy, and a copy it cannot remove, it names. Runners: Claude Code without a terminal, and a scripted one
+  that replays a prepared session. Each trial leaves a redacted record. See the [user guide](docs/user-guide.md#run-tasks-against-a-setup), and the
+  references of the [experiment file](docs/reference/experiment-file.md) and the
+  [record](docs/reference/record-format.md), both at format version 1.
+- `--no-color`, `NO_COLOR` and `TERM=dumb` also take the colour out of the help and of errors.
 - Phase 1, High Warlord Naj'entus: `black-temple survey` reads a repository's agent setup and reports
   links and imports that lead nowhere, hook scripts that are missing, names and commands the repository
   does not have, reference files nothing points to, repeated rules and an `AGENTS.md` that is not loaded.
@@ -25,5 +32,12 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   promise and placeholders for the three format references (experiment file, record, JSON report).
   The project is an assurance toolkit for AI agent setups: guidance mutation, betrayal rehearsal
   and verifiable records.
+
+### Changed
+
+- What counts as a rule, now that a rule's identifier is about to be written into records: a paragraph,
+  list item or table row that holds nothing but comments, tags, imports or link definitions is none any
+  more, text behind a multi-line comment that opens a list item is one, and a wrapped line that starts
+  with a number no longer starts a list.
 
 [Unreleased]: https://github.com/Deluha/black-temple/commits/main
