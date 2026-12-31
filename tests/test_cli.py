@@ -27,8 +27,13 @@ SEVEN_ERRORS = {"CLAUDE.md": "\n".join(f"- [x]({n}.md)" for n in range(1, 8)) + 
 
 @pytest.fixture(autouse=True)
 def _no_colour_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep argparse's own colours out, from Python 3.14 on; CI sets ``FORCE_COLOR``."""
+    """Keep argparse's own colours out, from Python 3.14 on; CI sets ``FORCE_COLOR``.
+
+    Nor does the environment turn off those of the report.
+    """
     monkeypatch.setenv("PYTHON_COLORS", "0")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TERM", "xterm")
 
 
 def test_the_whole_report(root: Path, write: Write, capsys: pytest.CaptureFixture[str]) -> None:
@@ -135,6 +140,55 @@ def test_a_terminal_gets_the_banner_and_colour(
     assert "\x1b" not in plain
     main(["survey", "--quiet", str(root)])
     assert capsys.readouterr().out.startswith("error  dead-link  1\n  CLAUDE.md:1  ")
+
+
+@pytest.mark.parametrize(("name", "value"), [("NO_COLOR", "1"), ("TERM", "dumb")])
+def test_the_environment_turns_the_colour_of_a_report_off(
+    root: Path,
+    write: Write,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    value: str,
+) -> None:
+    write({"CLAUDE.md": "[x](a.md)"})
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setenv(name, value)
+    main(["survey", str(root)])
+    output = capsys.readouterr().out
+    assert output.startswith("High Warlord Naj'entus: the survey\n")
+    assert "\x1b" not in output
+
+
+def help_text(capsys: pytest.CaptureFixture[str], *arguments: str) -> str:
+    with pytest.raises(SystemExit):
+        main(arguments)
+    return capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", [[], ["survey"]])
+def test_help_follows_the_same_colour_rule(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, command: list[str]
+) -> None:
+    monkeypatch.setenv("PYTHON_COLORS", "1")  # argparse would colour even without a terminal
+    has_colour = "\x1b" in help_text(capsys, *command, "--help")
+    assert has_colour == (sys.version_info >= (3, 14))
+    assert "\x1b" not in help_text(capsys, *command, "--help", "--no-color")
+    monkeypatch.setenv("TERM", "dumb")
+    assert "\x1b" not in help_text(capsys, *command, "--help")
+    monkeypatch.setenv("TERM", "xterm")
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert "\x1b" not in help_text(capsys, *command, "--help")
+
+
+def test_the_arguments_of_the_process_decide_too(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PYTHON_COLORS", "1")
+    monkeypatch.setattr(sys, "argv", ["black-temple", "survey", "--no-color", "--help"])
+    with pytest.raises(SystemExit):
+        main()
+    assert "\x1b" not in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("path", ["absent", "CLAUDE.md", "empty"])

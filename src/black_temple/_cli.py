@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -27,11 +28,16 @@ _STYLES = {ERROR: Style.ERROR, NOTE: Style.NOTE}
 _LISTED = 5  # findings of one kind, unless --all
 
 
-def parser() -> argparse.ArgumentParser:
-    """Return the parser; ``run`` in its result is the function of the chosen command."""
+def parser(*, colour: bool) -> argparse.ArgumentParser:
+    """Return the parser; ``run`` in its result is the function of the chosen command.
+
+    Without ``colour`` its help is plain; with it, ``argparse`` decides, from Python 3.14 on.
+    """
     top = argparse.ArgumentParser(
         prog="black-temple", description="Assurance for AI agent setups.", allow_abbrev=False
     )
+    if sys.version_info >= (3, 14):
+        top.color = colour  # set before the commands are added, because they take it over
     top.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     commands = top.add_subparsers(title="commands", metavar="COMMAND", required=True)
     command = commands.add_parser(

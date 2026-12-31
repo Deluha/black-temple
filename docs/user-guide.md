@@ -56,7 +56,7 @@ then lists its first five places.
 |---|---|
 | `--all` | List every finding, not only the first five of each kind |
 | `-q`, `--quiet` | Print errors only, without colour, and nothing at all when there is none |
-| `--no-color` | Print without colour; output that does not go to a terminal is always plain |
+| `--no-color` | Print without colour, also in the help and in errors; so does setting `NO_COLOR` or `TERM=dumb`. Output that does not go to a terminal is always plain |
 
 ### What it finds
 

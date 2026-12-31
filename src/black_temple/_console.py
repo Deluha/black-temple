@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import enum
 import errno
+import os
 import sys
 from typing import TYPE_CHECKING, NamedTuple, TextIO
 
@@ -12,7 +13,7 @@ from black_temple._errors import BlackTempleError
 from black_temple._text import printable
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Sequence
 
 _RESET = "\x1b[0m"
 # Windows reports a pipe closed by its reader as EINVAL.
@@ -20,6 +21,16 @@ _CLOSED_PIPE = frozenset({errno.EPIPE, errno.EINVAL})
 _UNWRITABLE = (
     "standard output cannot be written to: {}. Send it to a terminal or a file and run again."
 )
+
+
+def wants_colour(argv: Sequence[str]) -> bool:
+    """Return whether the arguments and the environment leave colour on, for help and reports alike.
+
+    It takes the arguments as given, because ``--help`` is printed while they are parsed.
+    """
+    return not (
+        "--no-color" in argv or os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb"
+    )
 
 
 class Style(enum.Enum):
