@@ -6,6 +6,7 @@ import pytest
 
 from black_temple._budget import Spending
 from black_temple._config import Budget
+from black_temple._text import dollars
 
 
 class Clock:
@@ -71,3 +72,42 @@ def test_a_cost_that_is_not_known_stops_a_run_with_a_limit(clock: Clock) -> None
     spending.add(None)
     spending.add(0.1)  # what comes after does not make the sum known again
     assert "not known" in (spending.over() or "")
+
+
+def test_a_limit_below_a_cent_step_is_told_as_it_is(clock: Clock) -> None:
+    spending = Spending(Budget(trials=9, minutes=1, cost=0.015), clock)
+    spending.add(0.01)
+    assert spending.over() is None
+    spending.add(0.01)
+    assert "$0.02 of $0.015" in (spending.over() or "")
+
+
+@pytest.mark.parametrize(
+    ("amount", "shown"),
+    [
+        (0, "$0.00"),
+        (0.01, "$0.01"),
+        (1.5, "$1.50"),
+        (1200, "$1200.00"),
+        (0.015, "$0.015"),
+        (0.125, "$0.125"),
+        (0.1 + 0.2, "$0.30"),
+        (sum([0.1] * 10), "$1.00"),
+        (0.0770056, "$0.0771"),
+        (0.12341, "$0.1235"),  # never less than it is
+        (0.99999, "$1.00"),
+        (0.0042, "$0.0042"),
+        (0.0000121, "$0.000013"),
+    ],
+)
+def test_an_amount_is_never_shown_lower_than_it_is(amount: float, shown: str) -> None:
+    assert dollars(amount) == shown
+
+
+@pytest.mark.parametrize("amount", [5e-324, 1e300])
+def test_an_absurd_amount_can_be_shown(amount: float) -> None:
+    assert float(dollars(amount)[1:]) == pytest.approx(amount)
+
+
+def test_a_sum_beyond_every_number_can_be_shown() -> None:
+    assert dollars(float("inf")) == "$inf"

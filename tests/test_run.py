@@ -185,6 +185,43 @@ def test_the_experiment_file_is_no_part_of_the_setup(prepare: Prepare, root: Pat
     assert run.trials[0].setup_files == 1  # only CLAUDE.md, which the fixture puts there
 
 
+def test_the_experiment_file_is_left_out_with_the_link_that_was_named(
+    prepare: Prepare, root: Path, link: Callable[[str, str], None]
+) -> None:
+    run = prepare(task("a"), session("a", OK))
+    text = run.experiment.path.read_text(encoding="utf-8")
+    (root / "real.toml").write_text(text, encoding="utf-8")
+    link("black-temple.toml", "real.toml")
+    file = root / "black-temple.toml"
+    run.experiment = dataclasses.replace(run.experiment, path=file)
+    finish(run)
+    assert run.trials[0].setup_files == 1
+    assert run.omitted == ()
+
+
+def test_what_no_copy_has_is_known_before_the_first_trial(prepare: Prepare, root: Path) -> None:
+    (root / "env").mkdir()
+    (root / "env" / "pyvenv.cfg").touch()
+    run = prepare(task("a"), session("a", OK))
+    seen = []
+
+    def ready() -> None:
+        seen.append((run.omitted, run.folder, len(run.trials)))
+
+    with closing(run.start(ready)) as trials:
+        assert len(list(trials)) == 1
+    assert seen == [(("env",), None, 0)]
+
+
+@pytest.mark.parametrize("pattern", ["*", "env", "env/*"])
+def test_a_new_environment_is_a_change(prepare: Prepare, pattern: str) -> None:
+    judges = f'{{ kind = "path-unchanged", path = "{pattern}" }}'
+    asked = task("a").replace('{ kind = "file-exists", path = "ok.txt" }', judges)
+    run = prepare(asked, session("a", '{ write = "env/pyvenv.cfg", text = "x" }'))
+    finish(run)
+    assert [trial.outcome for trial in run.trials] == [Outcome.FAILED]
+
+
 def test_leaving_early_removes_the_copy(prepare: Prepare, temporary: Path) -> None:
     run = prepare(task("a", 3), session("a", OK))
     with closing(run.start()) as trials:
@@ -268,6 +305,7 @@ def test_a_record_that_cannot_be_written_ends_the_run(
     with pytest.raises(OutputError):
         finish(run)
     assert len(run.trials) == 1  # it ran, and may have cost money
+    assert run.recorded == 0
     assert list(temporary.iterdir()) == []
 
 

@@ -207,14 +207,15 @@ Records: /home/you/project/.black-temple/records/20261231T140512Z-3f9a
 
 For a real agent, name the runner `claude-code` and pass on the variable that holds its credential, as in the
 [sample](reference/experiment-file.md#sample). The plan is printed before the first trial and says how many
-trials there will be at most, and that they cost money. The run does not ask before it starts: look at the
-plan with `--dry-run` first.
+trials there will be at most, and that they cost money. A cost is never shown lower than it is: it is rounded
+up, and shows more than two decimals only where cents are not enough. The run does not ask before it
+starts: look at the plan with `--dry-run` first.
 
 | Flag | Effect |
 |---|---|
 | `--task NAME` | Run only this task; may be given more than once |
 | `--dry-run` | Print the plan and run nothing |
-| `-q`, `--quiet` | Print the plan, the trials that did not pass and why a run stopped early, nothing else |
+| `-q`, `--quiet` | Print the plan, what is not copied, the trials that did not pass and why a run stopped early, nothing else |
 | `--no-color` | Print without colour, as for the survey |
 
 ### What a run gives back
@@ -223,15 +224,15 @@ plan with `--dry-run` first.
 |---|---|
 | 0 | Every trial passed |
 | 1 | At least one trial failed: a judge said no |
-| 2 | At least one trial ended in an error, or the run could not start or go on |
-| 3 | The budget ran out before all planned trials had run, and those that ran passed |
+| 2 | At least one trial ended in an error other than the budget's, or the run could not start or go on |
+| 3 | The budget ran out before all planned trials had finished, and those that did passed |
 
 When several apply, 2 wins, then 1, then 3.
 
 A trial that could not be judged, because the agent ran out of time or its harness broke, is an *error*, never a
-failure. Tasks take turns, so a budget that runs out leaves every task with some trials. Three trials in a
-row in which the harness broke, or one in which it did not start, end the run: another one would only cost
-money.
+failure. A harness that ends without a result counts as broken. Tasks take turns, so a budget that runs out
+leaves every task with some trials. Three trials in a row in which the harness broke, or one in which it did
+not start, end the run: another one would only cost money.
 
 An interrupt (Ctrl-C, or a request to end the program) stops the agent, removes the copy and says where the
 records of the finished trials are. So does an error partway through. When the program reading the output
@@ -246,7 +247,9 @@ file names. Run trials in a container or a cloud session, with a credential that
 spending limit.
 
 - **Not copied:** what git ignores, so dependencies installed in the repository are missing; outside git,
-  folders such as `node_modules` and `__pycache__`; the experiment file and the records.
+  folders such as `node_modules` and `__pycache__`; the experiment file and the records. Nested
+  repositories, virtual environments and links that lead out are left out as well, and the run
+  [names them](reference/experiment-file.md#setup) before the first trial.
 - **Stopping:** at a time limit or an interrupt every process that descends from the agent is stopped, which
   can take a few seconds more. A process that has detached itself, in its own session and with its parent gone,
   is not found. After a trial that ends by itself, only the agent's own process group is stopped, and on

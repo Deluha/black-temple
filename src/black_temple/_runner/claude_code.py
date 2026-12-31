@@ -6,7 +6,6 @@ import json
 import math
 import os
 import re
-import textwrap
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -44,8 +43,8 @@ _SWITCHES = {
     # Not CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, which would keep credentials from the agent's commands:
     # with it Claude Code ignores the permission mode it is given and starts in the default one.
 }
-_SHELLS = frozenset({"Bash", "Monitor", "PowerShell"})
-_MAX_DETAIL = 300  # characters
+SHELLS = frozenset({"Bash", "Monitor", "PowerShell"})
+"""The tools whose input holds a command line."""
 
 
 class ClaudeCodeRunner:
@@ -134,7 +133,7 @@ class ClaudeCodeRunner:
         if started in {"", asked}:
             return None
         message = (
-            f"Claude Code started in the permission mode {_bounded(started)}, not in {self._mode} "
+            f"Claude Code started in the permission mode {started}, not in {self._mode} "
             "as asked. Look for a managed setting, a setting of the project or a variable named in "
             "env that overrides it, or ask for another mode."
         )
@@ -155,6 +154,10 @@ class _Stream:
     """The results of the calls, by the call's identifier."""
     refused: set[str] = field(default_factory=set)
     """The identifiers of the calls that were not allowed."""
+    unreadable: bool = False
+    """Whether a line is no event: it may have been a call, which a judge would then miss."""
+    open: bool = False
+    """Whether a turn began that no result has ended. Results of calls and hooks begin none."""
 
     def events(self) -> tuple[Event, ...]:
         return tuple(
@@ -180,28 +183,36 @@ class _Stream:
             input=given,
             status=status,
             result=_content((answer or {}).get("content")),
-            command=_text(given.get("command")) if tool in _SHELLS else None,
+            command=_text(given.get("command")) if tool in SHELLS else None,
         )
 
 
 def _read_stream(output: str) -> _Stream:
-    """Read the events, one JSON object a line; what is unknown or malformed is passed over."""
+    """Read the events, one JSON object a line; an event of an unknown type is passed over."""
     stream = _Stream()
     for line in output.split("\n"):  # not splitlines: JSON may hold other line separators as is
+        if not line.strip():
+            continue
         try:
-            event = _mapping(json.loads(line))
+            event = json.loads(line)
         except (ValueError, RecursionError):
+            event = None
+        if not isinstance(event, dict):
+            stream.unreadable = True
             continue
         blocks = map(_mapping, _list(_mapping(event.get("message")).get("content")))
         match event.get("type"), event.get("subtype"):
             case "system", "init":
                 stream.init = stream.init or event
+                stream.open = True
             case "result", _:
                 stream.results.append(event)
+                stream.open = False
                 denials = map(_mapping, _list(event.get("permission_denials")))
                 stream.refused |= {_text(denial.get("tool_use_id")) for denial in denials}
             case "assistant", _:
                 stream.blocks += [b for b in blocks if b.get("type") in {"text", "tool_use"}]
+                stream.open = True
             case "user", _:
                 results = (block for block in blocks if block.get("type") == "tool_result")
                 stream.answers |= {_text(block.get("tool_use_id")): block for block in results}
@@ -226,17 +237,35 @@ def _failure(done: Finished, stream: _Stream, timeout: float) -> Failure | None:
     if done.truncated:
         message = "Claude Code printed more than can be kept. Give the task a smaller job."
         return Failure(Reason.UNREADABLE, message)
-    if not stream.results:
-        said = _bounded(done.stderr) or "It gave no reason; check that its version is supported."
-        message = f"Claude Code ended with code {done.code} and without a result. {said}"
+    if stream.results and not _succeeded(stream.results[-1]):
+        return _reported(stream.results[-1])
+    if stream.results and stream.unreadable:
+        message = (
+            "Claude Code printed a line that is not an event, so a tool call may be missing. "
+            "Check that its version is supported and that nothing else prints to its output."
+        )
         return Failure(Reason.UNREADABLE, message)
-    result = stream.results[-1]
-    if _succeeded(result):
+    # A good result says nothing about what came after it.
+    if not stream.results:
+        problem = "without a result"
+    elif stream.open:
+        problem = "in the middle of a turn, after an earlier result"
+    elif done.code:
+        problem = "after a good result"
+    else:
         return None
+    # Whole, as in _reported: half a secret, or one with other blanks, would escape the redaction.
+    said = done.stderr.strip() or "It gave no reason; check that its version is supported."
+    message = f"Claude Code ended with code {done.code} {problem}. {said}"
+    return Failure(Reason.HARNESS_ERROR, message)
+
+
+def _reported(result: Mapping[str, object]) -> Failure:
+    """Return the error a result tells of."""
     subtype = _text(result.get("subtype"))
     kind = [] if subtype == "success" else [subtype]
     errors = [_text(error) for error in _list(result.get("errors"))]
-    details = _bounded(" ".join([*kind, *errors, _text(result.get("result"))]))
+    details = " ".join([*kind, *errors, _text(result.get("result"))]).strip()
     message = f"Claude Code reported an error: {details or 'it gave no reason'}"
     over_budget = subtype == "error_max_budget_usd"
     return Failure(Reason.BUDGET if over_budget else Reason.HARNESS_ERROR, message)
@@ -244,13 +273,6 @@ def _failure(done: Finished, stream: _Stream, timeout: float) -> Failure | None:
 
 def _succeeded(result: Mapping[str, object]) -> bool:
     return result.get("subtype") == "success" and not result.get("is_error")
-
-
-def _bounded(text: str) -> str:
-    # Cut between words only: half a secret would escape the redaction of the record.
-    return textwrap.shorten(
-        text, _MAX_DETAIL, placeholder=" …", break_long_words=False, break_on_hyphens=False
-    )
 
 
 def _cost(results: list[Mapping[str, object]]) -> float | None:

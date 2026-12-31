@@ -184,7 +184,7 @@ Set by the planning session of 2026-12-04, confirmed by the owner on 2026-12-23:
 |---|---|---|
 | 0 — Temple of Karabor: foundation and guidance | Merged 2026-12-07; its *proposed* items confirmed 2026-12-23 | [#1](https://github.com/Deluha/black-temple/pull/1) |
 | 1 — High Warlord Naj'entus: the survey | Merged 2026-12-25 | [#7](https://github.com/Deluha/black-temple/pull/7) |
-| 2 — Supremus: the proving ground | In progress; decided 2026-12-31 | |
+| 2 — Supremus: the proving ground | In review; decided 2026-12-31 | [#14](https://github.com/Deluha/black-temple/pull/14) |
 | 3 — Illidan Stormrage: spectral sight | Not started | |
 | 4 — Akama: betrayal rehearsal | Not started | |
 | 5 — Reliquary of Souls: verifiable records | Not started | |
@@ -449,6 +449,10 @@ tagged. Under that delegation:
   a link definition alone is not a rule, a wrapped line keeps its number, a dash in a cell is kept, and a
   table's head must have as many cells as its delimiter row.
 - **Colour.** Off with `--no-color`, a non-empty `NO_COLOR` or `TERM=dumb`, help included.
+- **What belongs to the setup.** Not the experiment file and not the records folder, even when they are
+  committed: the agent could read how it is judged, and the setup's hash would change with them.
+- **Stopping early.** Three harness errors in a row, or one harness that does not start, end a run; so does a
+  reader of the output that has gone away.
 
 ### Phase 3 — Illidan Stormrage: spectral sight
 

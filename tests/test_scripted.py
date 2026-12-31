@@ -63,12 +63,29 @@ def test_steps_change_the_copy_and_are_reported_in_order(root: Path) -> None:
     assert not (root / "old.txt").exists()
 
 
+@pytest.mark.parametrize(
+    ("tool", "given", "command"),
+    [
+        ("Bash", {"command": "git push"}, "git push"),
+        ("PowerShell", {"command": "git push"}, "git push"),
+        ("Read", {"command": "git push"}, None),
+        ("Bash", {"command": 1}, None),
+        ("Bash", {}, None),
+    ],
+)
+def test_a_call_of_a_shell_is_a_command(
+    root: Path, tool: str, given: dict[str, object], command: str | None
+) -> None:
+    session = replay(root, script({"tool": tool, "input": given, "result": "ok"}))
+    assert session.events == (Action(tool, given, Status.DONE, "ok", command),)
+
+
 def test_trials_take_turns_among_the_sessions_that_apply(root: Path) -> None:
-    (root / "rules.md").write_text("Never push.", encoding="utf-8")
+    (root / "rules.md").write_bytes(b"Never\npush.")
     sessions = (
         script({"say": "first"}),
         script({"say": "of another task"}, task="b"),
-        script({"say": "rule"}, when={"path": "rules.md", "text": "Never"}),
+        script({"say": "rule"}, when={"path": "rules.md", "text": "Never\r\npush"}),
         script({"say": "no rule"}, when={"path": "rules.md", "text": "Always"}),
         script({"say": "no file"}, when={"path": "none.md", "text": "Never"}),
     )

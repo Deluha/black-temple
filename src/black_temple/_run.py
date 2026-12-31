@@ -16,7 +16,7 @@ from black_temple._trial import run_trial
 from black_temple._workspace import Snapshot
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterator, Sequence
+    from collections.abc import Callable, Generator, Iterator, Sequence
     from pathlib import Path
 
     from black_temple._config import Budget, ExperimentFile
@@ -65,13 +65,19 @@ class Run:
     plan: Plan
     trials: list[Trial] = field(default_factory=list)
     """The trials that have ended, in the order they ran."""
+    recorded: int = 0
+    """How many of them have a record: the last one has none if it could not be written."""
+    omitted: tuple[str, ...] = ()
+    """The paths of the setup that no copy has, known once the setup is frozen."""
     folder: Path | None = None
     """Where the records are, once there is such a folder."""
     stopped: str | None = None
     """Why it stopped before every planned trial had run, and what to do about it."""
 
-    def start(self) -> Generator[Ended, None, None]:
+    def start(self, ready: Callable[[], None] | None = None) -> Generator[Ended, None, None]:
         """Run the trials, and yield each as soon as it has ended and its record is written.
+
+        ``ready`` is called once, when the setup is frozen and nothing has been spent yet.
 
         Close the iterator (``contextlib.closing``) where it may be left early: the frozen copy of
         the setup exists until then.
@@ -83,9 +89,11 @@ class Run:
         spending = Spending(self.plan.budget)
         # The experiment file and the records of earlier runs are no part of the setup: with them
         # the same setup would get another hash, and the agent could read how it is judged.
-        file = self.experiment.path
-        without = (file.parent.resolve() / file.name, self.experiment.records)
+        without = (self.experiment.path, self.experiment.records)
         with Snapshot.take(self.experiment.root, without=without) as snapshot:
+            self.omitted = snapshot.omitted
+            if ready is not None:
+                ready()
             directory = RunDirectory.create(self.experiment.records, datetime.now(UTC))
             self.folder = directory.path
             for task, number in self.plan.turns():
@@ -103,6 +111,7 @@ class Run:
                 self.trials.append(ended.trial)  # first, because it counts even without a record
                 text = record_text(record(ended.trial, ended.redactor))
                 directory.write(f"{task.name}-{number}.json", text)
+                self.recorded += 1
                 spending.add(ended.trial.session.cost)
                 yield ended
 

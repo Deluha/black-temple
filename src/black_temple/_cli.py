@@ -71,7 +71,9 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
         help="run only this task; may be given more than once",
     )
     command.add_argument("--dry-run", action="store_true", help="print the plan and run nothing")
-    _add_shared(command, quiet="print the plan and the trials that did not pass, nothing else")
+    _add_shared(
+        command, quiet="print the plan, what is not copied and what did not pass, nothing else"
+    )
     command.set_defaults(run=run_tasks)
     return top
 

@@ -34,7 +34,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         code: ExitCode = arguments.run(arguments, console)
     except BlackTempleError as err:
-        console.error(str(err))
+        # A note names what a failed clean-up has left behind.
+        for message in (str(err), *getattr(err, "__notes__", ())):
+            console.error(message)
         return ExitCode.ERROR
     except Exception as err:  # noqa: BLE001  # a traceback would show the message, and so content
         console.error(crash_report(err))

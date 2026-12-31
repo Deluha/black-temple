@@ -2,7 +2,7 @@
 
 A runner is the adapter that drives one agent harness and turns what the agent did into the events of
 the runner contract (Supremus, `_runner/contract.py`). The engine knows the contract, never a vendor.
-The contract is fixed in Phase 2 and documented under `docs/`.
+The contract is documented in that module.
 
 1. **Ask first** for the harness, how the runner starts it and in which permission mode: the runner's
    name appears in experiment files, and a runner that needs a runtime dependency is a second
@@ -17,7 +17,7 @@ The contract is fixed in Phase 2 and documented under `docs/`.
 5. Stay within the budget: report a trial's cost where the harness gives it (R5). A trial that times
    out or whose output cannot be read is an `error`, never a pass.
 6. Turn the harness's output into contract events; nothing reaches a record before it is redacted,
-   and no credential is passed on or recorded (R9).
+   and a credential is passed on only where the experiment file names its variable, and never recorded (R9).
 7. Test offline on recorded output of the harness, never by starting it (R5); every other test keeps
    using the scripted runner.
 8. Document the runner, the harness versions it supports and its permission mode under `docs/`, and

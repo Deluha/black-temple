@@ -29,7 +29,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 
 _PREFIX = "black-temple-"
-_GENERATED_DIRECTORIES = SKIPPED_DIRECTORIES | {"__pycache__"}
+_CACHE = "__pycache__"
+_NUL = "\0"
+_GENERATED_DIRECTORIES = SKIPPED_DIRECTORIES | {_CACHE}
+_ENVIRONMENT_MARKS = FOREIGN_MARKS - SKIPPED_DIRECTORIES  # of a virtual environment
 _GIT_TIMEOUT = 120.0
 _REMOVAL_ATTEMPTS = 10
 _REMOVAL_PAUSE = 0.2  # seconds; a process that is just ending may still hold or write a file
@@ -66,6 +69,7 @@ class Change:
     """One file that differs from the start of the trial."""
 
     path: str
+    """With a slash at the end it is a new virtual environment, which counts as one."""
     kind: ChangeKind
 
 
@@ -81,19 +85,29 @@ class Workspace:
     def read(self, path: str) -> str | None:
         """Return the text of a file, or None where there is no such file.
 
-        Every line break is a newline, and what is not UTF-8 is replaced.
+        Every line break is a newline.
 
         Raises:
-            WorkspaceError: The path leads out of the copy, or the file cannot be read.
+            WorkspaceError: The path leads out of the copy, or the file cannot be read or is no
+                text in UTF-8: a judge that looked for a text in it would find none.
         """
         place = self._place(path)
         found = _status(place, path)
         if found is None or not stat.S_ISREG(found.st_mode):  # opening a named pipe would hang
             return None
         try:
-            return place.read_text(encoding="utf-8", errors="replace")
+            text = place.read_text(encoding="utf-8")
         except OSError as err:
             raise _failed(path, "read", err) from err
+        except UnicodeDecodeError:
+            text = _NUL  # not chained below, because the original error carries the content
+        if _NUL in text:  # as in UTF-16, of which much is valid UTF-8
+            message = (
+                f"{path} is not UTF-8 text, so it cannot be searched. Save it as UTF-8, or judge "
+                "only whether it is there or has changed."
+            )
+            raise WorkspaceError(message)
+        return text
 
     def exists(self, path: str) -> bool:
         """Return whether there is a file or folder at the path.
@@ -131,12 +145,13 @@ class Workspace:
     def changes(self) -> tuple[Change, ...]:
         """Return what was added, changed or deleted since the start, sorted by path.
 
-        Folders that tools fill, virtual environments and nested repositories are not looked into.
+        Folders that tools fill are not looked into. A repository the trial made is, but for its
+        ``.git``. Of a virtual environment it made only the folder is added, as ``env/``.
 
         Raises:
             WorkspaceError: A file or folder cannot be read.
         """
-        # A trial can turn a folder of the setup into a repository; its files still count.
+        # A trial can turn a folder of the setup into an environment; its files still count.
         now = _hashes(self.root, _scan(self.root, _folders(self.baseline)))
         found = [Change(path, ChangeKind.ADDED) for path in now.keys() - self.baseline.keys()]
         found += [Change(path, ChangeKind.DELETED) for path in self.baseline.keys() - now.keys()]
@@ -165,6 +180,8 @@ class Snapshot:
     files: Mapping[str, str]
     """The SHA-256 of every file's content by path; for a link, of ``link:`` and its target."""
     branch: str
+    omitted: tuple[str, ...]
+    """What belongs to the setup but not into a copy, sorted; of a whole folder only its path."""
 
     @property
     def digest(self) -> str:
@@ -178,9 +195,10 @@ class Snapshot:
         """Copy the setup at ``root`` to a temporary folder, which is removed at the end.
 
         In a git repository these are the files git tracks or would track, elsewhere all of them.
-        Left out: ``.git``, ``node_modules``, nested repositories, virtual environments, links that
-        are absolute or lead out of the setup, outside git ``__pycache__``, and the files and
-        folders ``without``, as real paths below the root.
+        Left out and named in ``omitted``: nested repositories, virtual environments, links that are
+        absolute, lead out of the setup or cannot be made here, and in git ``node_modules``. Left
+        out without a word: ``.git``, ``__pycache__``, outside git ``node_modules``, and the files
+        and folders ``without``, under whatever name or link they are found.
 
         Raises:
             WorkspaceError: A file cannot be copied, git is missing or fails, or the temporary
@@ -189,11 +207,13 @@ class Snapshot:
         root = _real(root)
         _expect_outside(root)
         in_git = any((place / ".git").exists() for place in (root, *root.parents))
-        listed = _tracked(root) if in_git else _scan(root)
+        listed = _tracked(root) if in_git else _scan(root, closed=FOREIGN_MARKS)
         branch = _branch(root) if in_git else _DEFAULT_BRANCH
         with _temporary_folder() as copy:
-            copied = _copy(root, copy, _own(root, listed, without))
-            yield cls(copy, _hashes(copy, copied), branch)
+            own, omitted = _own(root, listed, without)
+            copied = _copy(root, copy, own)
+            omitted.update(set(own).difference(copied))
+            yield cls(copy, _hashes(copy, copied), branch, tuple(sorted(omitted)))
 
     @contextlib.contextmanager
     def workspace(self, change: Callable[[Workspace], None] | None = None) -> Iterator[Workspace]:
@@ -210,7 +230,7 @@ class Snapshot:
             if change is not None:
                 change(Workspace(root))
             _commit(root, self.branch)
-            yield Workspace(root, _hashes(root, _scan(root)))
+            yield Workspace(root, _hashes(root, _scan(root, _folders(self.files))))
 
 
 def _real(path: Path) -> Path:
@@ -253,20 +273,55 @@ def _tracked(root: Path) -> list[str]:
     return paths
 
 
-def _own(root: Path, paths: Iterable[str], without: Collection[Path]) -> list[str]:
-    """Return those of the paths that belong into a copy, sorted."""
-    paths = set(paths)
+def _own(root: Path, paths: Iterable[str], without: Collection[Path]) -> tuple[list[str], set[str]]:
+    """Return those of the paths that belong into a copy, sorted, and what is there but does not.
+
+    Not among the latter: what is ``without``, and caches.
+    """
+    paths = {path.rstrip("/") for path in paths}  # a nested repository is listed with a slash
+    # Not by path alone: another spelling, on some disks, or a hard link is the same file.
+    excluded = {_identity(place) for place in without} - {None}
+    # A link may lead to records that are not there yet, and the hash must not change with them.
+    targets = {_real(place) for place in without}
+
+    def is_excluded(place: Path) -> bool:
+        return _identity(place) in excluded or (place.is_symlink() and _real(place) in targets)
+
     own = {""}
+    foreign: dict[str, str] = {}  # each folder left out, with the topmost one it is in
     for folder in sorted(_folders(paths) - own):  # a folder comes after the one it is in
-        if posixpath.dirname(folder) not in own or root / folder in without:
+        place, parent = root / folder, posixpath.dirname(folder)
+        if parent in foreign:
+            foreign[folder] = foreign[parent]
+        elif parent not in own or is_excluded(place):
             continue
-        if _is_own(root, folder):
+        elif _is_own(root, folder):
             own.add(folder)
-    return sorted(
-        path
-        for path in paths
-        if posixpath.dirname(path) in own and root / path not in without and _is_wanted(root, path)
-    )
+        # What git lists below a link was deleted: the link has taken the place of the folder.
+        elif posixpath.basename(folder) != _CACHE and not place.is_symlink():
+            foreign[folder] = folder
+    wanted, omitted = [], set()
+    for path in sorted(paths):
+        place, folder = root / path, posixpath.dirname(path)
+        if folder in foreign:
+            if foreign[folder] not in omitted and os.path.lexists(place):
+                omitted.add(foreign[folder])
+        elif folder not in own or is_excluded(place):
+            continue
+        elif _is_wanted(root, path):
+            wanted.append(path)
+        elif os.path.lexists(place) and not (place.is_dir() and _is_own(root, path)):
+            omitted.add(path)  # an own folder has only taken the place of a deleted file
+    return wanted, omitted
+
+
+def _identity(place: Path) -> tuple[int, int] | None:
+    """Return what tells a file or folder from every other, or None. Links are followed."""
+    try:
+        found = place.stat()
+    except OSError:
+        return None
+    return found.st_dev, found.st_ino
 
 
 def _is_own(root: Path, folder: str) -> bool:
@@ -274,7 +329,7 @@ def _is_own(root: Path, folder: str) -> bool:
     place = root / folder
     try:
         return (
-            posixpath.basename(folder) not in SKIPPED_DIRECTORIES
+            posixpath.basename(folder) not in _GENERATED_DIRECTORIES
             and place.is_dir()
             and not place.is_symlink()
             and not is_junction(place)
@@ -301,21 +356,29 @@ def _stays_inside(root: Path, link: Path) -> bool:
 
 
 def _folders(paths: Iterable[str]) -> set[str]:
-    """Return every folder the paths are in, the root as an empty text."""
+    """Return every folder the paths are in, the root as an empty text.
+
+    A path that ends in a slash is a folder that is not looked into, and so not one of them.
+    """
     found = {""}
     for path in paths:
-        folder = posixpath.dirname(path)
+        folder = posixpath.dirname(path.rstrip("/"))
         while folder not in found:
             found.add(folder)
             folder = posixpath.dirname(folder)
     return found
 
 
-def _scan(root: Path, known: Collection[str] = frozenset()) -> Iterator[str]:
+def _scan(
+    root: Path,
+    known: Collection[str] = frozenset(),
+    *,
+    closed: Collection[str] = _ENVIRONMENT_MARKS,
+) -> Iterator[str]:
     """Yield every file and link below the root, whether or not a link leads anywhere.
 
-    Left out: folders that tools fill, and nested repositories and virtual environments unless the
-    folder is ``known``.
+    Left out: every ``.git``, and folders that tools fill. A folder that holds one of the ``closed``
+    names and is not ``known`` is not looked into: its own path is yielded, with a slash at the end.
     """
     pending = [""]
     while pending:
@@ -323,10 +386,12 @@ def _scan(root: Path, known: Collection[str] = frozenset()) -> Iterator[str]:
         try:
             with os.scandir(root / folder) as entries:
                 listing = list(entries)
-            foreign = not FOREIGN_MARKS.isdisjoint(entry.name for entry in listing)
-            if folder and foreign and folder not in known:
+            if folder and folder not in known and any(entry.name in closed for entry in listing):
+                yield f"{folder}/"
                 continue
             for entry in listing:
+                if entry.name == ".git":  # a file in a worktree or a submodule
+                    continue
                 path = posixpath.join(folder, entry.name)
                 if entry.is_dir(follow_symlinks=False):
                     if entry.name not in _GENERATED_DIRECTORIES and not is_junction(root / path):
@@ -342,6 +407,8 @@ def _hashes(root: Path, paths: Iterable[str]) -> dict[str, str]:
 
 
 def _hash(root: Path, path: str) -> str:
+    if path.endswith("/"):
+        return hashlib.sha256(b"folder").hexdigest()  # the same always: nobody looked into it
     place = root / path
     try:
         if place.is_symlink():
@@ -434,6 +501,8 @@ def _temporary_folder() -> Iterator[Path]:
         try:
             _remove(folder)
         except WorkspaceError as left:
+            if isinstance(err, GeneratorExit):  # which nobody sees
+                raise
             err.add_note(str(left))  # what went wrong first matters more
         raise
     _remove(folder)

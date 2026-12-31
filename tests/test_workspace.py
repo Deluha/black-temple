@@ -105,6 +105,7 @@ def test_git_decides_what_is_copied(root: Path, write: Write) -> None:
             "node_modules/m/i.js": "",
             "venv/pyvenv.cfg": "",
             "venv/x": "",
+            "pack/node_modules/m/i.js": "",
         }
     )
     write({"nested/file.txt": "", "nested/deep/file.txt": ""})
@@ -113,12 +114,62 @@ def test_git_decides_what_is_copied(root: Path, write: Write) -> None:
         assert sorted(snapshot.files) == sorted(
             [".gitignore", "forced.log", "tracked.txt", "Wächter und so.txt"]
         )
+        # Neither the deleted file nor the ignored ones: those are no part of the setup.
+        assert snapshot.omitted == ("nested", "node_modules", "pack/node_modules", "venv")
         with snapshot.workspace() as workspace:
             assert workspace.exists("forced.log")
             assert not workspace.exists(".env")
             # The copy's own commit holds all of it, ignored or not.
             assert git(workspace.root, "status", "--porcelain") == ""
             assert "forced.log" in git(workspace.root, "ls-files").split("\n")
+
+
+def test_a_submodule_is_named_and_what_was_deleted_is_not(root: Path, write: Write) -> None:
+    write({"a.txt": "", "file": "", "was": "", "node_modules/m.js": "", "sub/b.txt": ""})
+    git(root / "sub", "init", "-q")
+    git(root / "sub", "add", "-A")
+    git(root / "sub", "commit", "-qm", "x")
+    git(root, "init", "-q")
+    git(root, "add", "-A")
+    (root / "node_modules/m.js").unlink()  # its folder stays
+    (root / "file").unlink()
+    (root / "was").unlink()
+    write({"file/new.txt": "", "was/private.txt": "", ".git/info/exclude": "was/private.txt"})
+    with Snapshot.take(root) as snapshot:
+        assert sorted(snapshot.files) == ["a.txt", "file/new.txt"]
+        assert snapshot.omitted == ("sub",)
+
+
+def test_the_start_of_a_trial_covers_every_file_of_the_copy(root: Path, write: Write) -> None:
+    write({"p/a.py": "", "p/__pycache__/a.pyc": "", "p/__pycache__/deep/b.pyc": ""})
+    git(root, "init", "-q")
+    git(root, "add", "-f", "-A")
+    with Snapshot.take(root) as snapshot, snapshot.workspace() as workspace:
+        assert git(workspace.root, "ls-files").split("\n") == ["p/a.py"]
+        assert workspace.baseline == snapshot.files
+        assert list(snapshot.files) == ["p/a.py"]
+        assert snapshot.omitted == ()
+
+
+@pytest.mark.parametrize("in_git", [True, False])
+@pytest.mark.parametrize("given", ["e.toml", "conf/real.toml", "folder/real.toml"])
+def test_what_is_left_out_is_so_under_every_name(
+    root: Path, write: Write, link: Link, in_git: bool, given: str
+) -> None:
+    write({"a.txt": "", "conf/real.toml": "", "conf/b.txt": "", "kept/records/r.json": ""})
+    link("e.toml", "conf/real.toml")
+    link("folder", "conf")
+    link("records", "kept/records")
+    link("early", "missing")  # which the first run will make
+    link("dangling", "later")
+    # On a disk that ignores case another spelling is the same file, as a hard link is on any.
+    (root / "E2.toml").hardlink_to(root / "conf/real.toml")
+    if in_git:
+        git(root, "init", "-q")
+    without = (root / given, root / "records", root / "missing")
+    with Snapshot.take(root, without=without) as snapshot:
+        assert sorted(snapshot.files) == ["a.txt", "conf/b.txt", "dangling", "folder"]
+        assert snapshot.omitted == ()
 
 
 def test_the_users_own_ignore_list_counts(root: Path, write: Write) -> None:
@@ -144,6 +195,7 @@ def test_without_git_every_file_is_copied(root: Path, write: Write) -> None:
     write({"a/__pycache__/b.pyc": "", "venv/pyvenv.cfg": ""})
     with Snapshot.take(root) as snapshot, snapshot.workspace() as workspace:
         assert sorted(snapshot.files) == ["CLAUDE.md", "a/b.log"]
+        assert snapshot.omitted == ("nested", "venv")
         assert git(workspace.root, "branch", "--show-current") == "main"
 
 
@@ -180,7 +232,8 @@ def test_links_that_stay_inside_are_kept(
         assert (workspace.root / "CLAUDE.md").is_symlink()
         assert workspace.read("CLAUDE.md") == "agents"
         assert workspace.read(".claude/skills/s/SKILL.md") == "s"
-        for path in ("absolute", "outside", "chained", "around"):
+        assert set(snapshot.omitted) - {"loop"} == {"absolute", "outside", "chained", "around"}
+        for path in snapshot.omitted:
             assert not os.path.lexists(workspace.root / path)
 
 
@@ -194,6 +247,7 @@ def test_a_folder_replaced_by_a_link_is_copied_as_the_link(
     link("old", "new")
     with Snapshot.take(root) as snapshot:
         assert sorted(snapshot.files) == ["new/a.txt", "old"]
+        assert snapshot.omitted == ()
 
 
 def test_where_links_cannot_be_made_the_file_is_copied(
@@ -210,6 +264,7 @@ def test_where_links_cannot_be_made_the_file_is_copied(
     with Snapshot.take(root) as snapshot, snapshot.workspace() as workspace:
         assert sorted(snapshot.files) == ["AGENTS.md", "CLAUDE.md", "skills/s.md"]
         assert snapshot.files["CLAUDE.md"] == snapshot.files["AGENTS.md"]
+        assert snapshot.omitted == ("linked",)
         assert workspace.read("CLAUDE.md") == "agents"
 
 
@@ -319,6 +374,19 @@ def test_a_prepared_change_is_part_of_the_start(root: Path, write: Write) -> Non
             assert workspace.read("CLAUDE.md") == "one\ntwo\n"
 
 
+def test_an_environment_that_was_prepared_is_part_of_the_start(root: Path, write: Write) -> None:
+    write({"src/a.py": ""})
+
+    def change(workspace: Workspace) -> None:
+        workspace.write("src/pyvenv.cfg", "")
+        workspace.write("env/pyvenv.cfg", "")
+
+    with Snapshot.take(root) as snapshot, snapshot.workspace(change) as workspace:
+        assert workspace.changes() == ()
+        workspace.write("src/a.py", "changed")
+        assert changed(workspace) == {"src/a.py": "changed"}
+
+
 def test_changes_are_found_and_sorted(root: Path, write: Write) -> None:
     write({"a.txt": "a", "b/b.txt": "b", "c.txt": "c", "same.txt": "s"})
     with Snapshot.take(root) as snapshot, snapshot.workspace() as workspace:
@@ -329,11 +397,29 @@ def test_changes_are_found_and_sorted(root: Path, write: Write) -> None:
         (workspace.root / "same.txt").chmod(0o755)
         workspace.delete("a.txt")
         shutil.rmtree(workspace.root / "b")
-        for path in (".git/x", "node_modules/x", "p/__pycache__/x", "venv/pyvenv.cfg", "n/.git/x"):
+        for path in (".git/x", "node_modules/x", "p/__pycache__/x"):
             workspace.write(path, "")
         kinds = {"a.txt": "deleted", "b/b.txt": "deleted", "c.txt": "changed", "d/new.txt": "added"}
         assert changed(workspace) == kinds
         assert [change.path for change in workspace.changes()] == sorted(kinds)
+
+
+def test_what_the_trial_puts_into_a_new_repository_or_environment_is_seen(
+    root: Path, write: Write
+) -> None:
+    write({".gitignore": "*.log\n"})
+    with Snapshot.take(root) as snapshot, snapshot.workspace() as workspace:
+        workspace.write("app/.git/HEAD", "")
+        workspace.write("app/src/main.py", "")
+        workspace.write("app/node_modules/x.js", "")
+        workspace.write("tree/.git", "gitdir: elsewhere")
+        workspace.write("tree/a.txt", "")
+        workspace.write("tree/env/pyvenv.cfg", "")
+        workspace.write("tree/env/lib/x.py", "")
+        workspace.write("a.log", "ignored, but new")
+        assert changed(workspace) == dict.fromkeys(
+            ("app/src/main.py", "tree/a.txt", "tree/env/", "a.log"), "added"
+        )
 
 
 def test_a_folder_made_a_repository_does_not_look_deleted(root: Path, write: Write) -> None:
@@ -368,9 +454,9 @@ def test_a_named_pipe_does_not_hang(root: Path, write: Write) -> None:
 def test_reading_and_looking(root: Path, write: Write) -> None:
     write({"folder/a.txt": "one\ntwo"})
     with Snapshot.take(root) as snapshot, snapshot.workspace() as workspace:
-        (workspace.root / "crlf.txt").write_bytes(b"one\r\n\xff")
+        (workspace.root / "crlf.txt").write_bytes(b"one\r\n")
         assert workspace.root == workspace.root.resolve()
-        assert workspace.read("crlf.txt") == "one\n\ufffd"
+        assert workspace.read("crlf.txt") == "one\n"
         assert workspace.read("folder/../folder/a.txt") == "one\ntwo"
         for path in ("folder", "missing", "folder/a.txt/below"):
             assert workspace.read(path) is None

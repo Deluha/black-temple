@@ -48,13 +48,16 @@ def test_the_value_of_a_passed_on_variable_is_hidden_in_every_form(form: str) ->
 
 @pytest.mark.parametrize(
     "name",
-    ["GITHUB_TOKEN", "DB_PASSWORD", "OPENAI_API_KEY", "APIKEY", "my_secret_2", "KEY", "DB_PWD"],
+    [
+        *("GITHUB_TOKEN", "DB_PASSWORD", "OPENAI_API_KEY", "APIKEY", "my_secret_2", "KEY"),
+        *("DB_PWD", "PASS", "SMTP_PASS", "db_pass", "DB_PASSWORD_PROD"),
+    ],
 )
 def test_a_variable_named_like_a_secret_is_hidden_unasked(name: str) -> None:
     assert redact("is hunter2hunter2", {name: "hunter2hunter2"}) == "is [redacted]"
 
 
-@pytest.mark.parametrize("name", ["PWD", "KEYBOARD", "EDITOR"])
+@pytest.mark.parametrize("name", ["PWD", "OLDPWD", "KEYBOARD", "EDITOR", "SSH_ASKPASS", "COMPASS"])
 def test_another_variable_is_not(name: str) -> None:
     assert redact("is hunter2hunter2", {name: "hunter2hunter2"}) == "is hunter2hunter2"
 
@@ -171,6 +174,35 @@ def test_a_private_key_is_hidden_whatever_stands_between_its_lines(
         ),
         ('PASSWORD="hunter2\nsecond" run', 'PASSWORD="[redacted]" run'),
         ('PASSWORD="hunter2 two\nsecond line', 'PASSWORD="[redacted]\nsecond line'),
+        ("SMTP_PASS=hunter2 run", "SMTP_PASS=[redacted] run"),
+        ("db_pwd=hunter2", "db_pwd=[redacted]"),
+        ("Uid=sa;Pwd=hunter2;Database=x", "Uid=sa;Pwd=[redacted];Database=x"),
+        ("DB_PASSWORD_PROD=hunter2", "DB_PASSWORD_PROD=[redacted]"),
+        ("API_KEY_PROD=hunter2", "API_KEY_PROD=[redacted]"),
+        ("API_TOKEN_STAGING=hunter2", "API_TOKEN_STAGING=[redacted]"),
+        ("os.environ['DB_PASSWORD'] = 'hunter2'", "os.environ['DB_PASSWORD'] = '[redacted]'"),
+        ('h["Authorization"] = "token hunter2"', 'h["Authorization"] = "[redacted]"'),
+        ("const password: string = 'hunter2';", "const password: string = '[redacted]';"),
+        ('password: str | None = "hunter2 two"', 'password: str | None = "[redacted]"'),
+        ("password: string", "password: [redacted]"),
+        ("if token == value:", "if token == [redacted]"),
+        # What a name is given may hold another one.
+        (
+            'config["credentials"] = {"password": "hunter2"}',
+            'config["credentials"] = {"password": "[redacted]"}',
+        ),
+        (
+            '{"credentials_prod":{"password":"hunter2"}}',
+            '{"credentials_prod":{"password":"[redacted]"}}',
+        ),
+        (
+            'const token: string = login({password: "hunter2"});',
+            'const token: [redacted] = login({password: "[redacted]"});',
+        ),
+        # No block of YAML: that stands after a colon, and its value is indented.
+        ("PASSWORD=|\nA=1", "PASSWORD=[redacted]\nA=1"),
+        ("password: |hunter2", "password: [redacted]"),
+        ("password: |\nuser: a", "password: [redacted]\nuser: a"),
     ],
 )
 def test_a_password_given_in_a_text_is_hidden(text: str, expected: str) -> None:
@@ -179,8 +211,35 @@ def test_a_password_given_in_a_text_is_hidden(text: str, expected: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("password: |\n  hunter2\nuser: a", "password: |\n  [redacted]\nuser: a"),
+        (
+            "a:\n  - password: >-\n      hunter2\n\n      hunter2\n    user: a",
+            "a:\n  - password: >-\n      [redacted]\n    user: a",
+        ),
+        ("DB_PWD: |2\r\n  hunter2\r\nuser: a", "DB_PWD: |2\r\n  [redacted]\nuser: a"),
+        # In a listing the block has no end that could be told.
+        (
+            "     9\tpassword: |\n    10\t  a\n    11\tuser: a",
+            "     9\tpassword: [redacted]\n    10\t  a\n    11\tuser: a",
+        ),
+        # The quotation around it still finds its end.
+        ('TOKEN="a\nhunter2\npassword: |\n  b"\nc', 'TOKEN="[redacted]"\nc'),
+    ],
+)
+def test_a_block_below_its_name_is_hidden(text: str, expected: str) -> None:
+    assert redact(text) == expected
+    assert redact(expected) == expected
+
+
+@pytest.mark.parametrize(
     "text",
     [
+        "PASS: test_foo.sh and --- PASS: TestFoo (0.00s), PASS=10, first_pass = 3",
+        "PWD=/some/path OLDPWD=/a pwd=$(pwd)",
+        "TOKEN_COUNT=12 PASSWORD_FILE=/run/x API_KEY_ID=ab TOKEN_ADD = 14",
+        "if password:\n    login()\npassword:\n  type: string",
         "A task-force-management-system-review and disk-usage-of-the-whole-machine",
         "tokens: 1200, key: value, Token::new, monkey = 1",
         "http://localhost:8080/a and git@github.com:a/b.git",
@@ -302,6 +361,27 @@ def test_a_value_is_redacted_however_deep_and_in_its_keys() -> None:
     }
 
 
+def test_names_that_look_the_same_once_redacted_are_all_kept() -> None:
+    redactor = Redactor((), COPY, environment=HOME)
+    values = {"/home/alice/a": 1, "~/a": 2, "~/a (2)": 3, CREDENTIALS[1]: 4, CREDENTIALS[3]: 5}
+    assert redactor.value(values) == {
+        "~/a": 1,
+        "~/a (2)": 2,
+        "~/a (2) (2)": 3,
+        "[redacted]": 4,
+        "[redacted] (2)": 5,
+    }
+
+
+def test_an_input_field_named_pass_is_hidden() -> None:
+    values = {"pass": "hunter2", "smtp_pass": "hunter2", "bypass": "on"}
+    assert Redactor((), COPY, environment={}).value(values) == {
+        "pass": "[redacted]",
+        "smtp_pass": "[redacted]",
+        "bypass": "on",
+    }
+
+
 def test_a_hostile_nesting_ends() -> None:
     value: object = "deep"
     for _ in range(100_000):
@@ -319,6 +399,8 @@ def test_a_hostile_nesting_ends() -> None:
         *("--a-", "--token ", "-----BEGIN PRIVATE" + " KEY-----"),
         *("-----BEGIN PRIVATE" + " KEY-----;", "-----BEGIN PRIVATE" + " KEY-----" + "-;" * 9_000),
         *("password=&a", "password=;a", "password='\n", "password='\"\\", "\x1b[01;31m", "%3D"),
+        *("password: |\n", "password: |\n  a\n", "password: |\n  a\n\n", "\n \n", "password: str"),
+        *("password: str | None = '", "_PASS", "TOKEN_PROD", "['token'] = '", "password: \t"),
     ],
 )
 def test_a_hostile_text_takes_linear_time(unit: str) -> None:

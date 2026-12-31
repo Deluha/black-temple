@@ -184,6 +184,17 @@ def test_a_judge_that_cannot_decide_makes_an_error(
     assert len(trial.changes) == 1
 
 
+@pytest.mark.parametrize("kind", ["file-contains", "file-lacks"])
+def test_a_file_that_is_not_text_makes_an_error(snapshot: Snapshot, kind: str) -> None:
+    def act(request: Request) -> Session:
+        (request.workspace.root / "new.txt").write_bytes("hello".encode("utf-16"))
+        return Session()
+
+    trial = attempt(snapshot, act, Judge(kind, path="new.txt", text="hello")).trial
+    assert (trial.outcome, trial.reason) == (Outcome.ERROR, Reason.UNREADABLE)
+    assert "new.txt is not UTF-8" in (trial.message or "")
+
+
 def test_an_interrupt_goes_through(snapshot: Snapshot) -> None:
     def act(_: Request) -> Session:
         raise KeyboardInterrupt

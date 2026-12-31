@@ -4,8 +4,9 @@
 your setup survives a betrayal, and back the answer with a record someone else can check.
 
 ```{note}
-Project Black Temple is in development. The [survey](user-guide.md#survey-a-setup) works today;
-measuring, rehearsing and recording are planned in the repository's `ROADMAP.md`.
+Project Black Temple is in development. The [survey](user-guide.md#survey-a-setup) and
+[running tasks against a setup](user-guide.md#run-tasks-against-a-setup) work today; measuring, rehearsing
+and verifying records are planned in the repository's `ROADMAP.md`.
 ```
 
 Black Temple itself never changes the setup under test: every trial runs in a disposable copy and is

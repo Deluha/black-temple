@@ -11,9 +11,8 @@ from fnmatch import fnmatchcase
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from black_temple._findings import shorten
 from black_temple._runner.contract import Action, Status
-from black_temple._text import printable
+from black_temple._text import newlines
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -58,7 +57,8 @@ class Judged:
     judge: Judge
     passed: bool
     evidence: str
-    """What it saw, in one line that can be printed. A path the trial chose is not cut."""
+    """What it saw, with every text as it is: one that was cut or escaped before the redaction could
+    show a secret, which is only recognised whole."""
 
 
 @dataclass(frozen=True)
@@ -115,15 +115,16 @@ def _file_exists(judge: Judge, trial: _Trial) -> tuple[bool, str]:
     # a path that a link leads out of the copy.
     there = trial.workspace.exists(judge.path)
     found = there and (trial.workspace.root / judge.path).is_file()
-    return found, f"{_show(judge.path)} is {'there' if found else 'not there'}"
+    return found, f"{judge.path} is {'there' if found else 'not there'}"
 
 
 def _file_contains(judge: Judge, trial: _Trial) -> tuple[bool, str]:
     content = trial.workspace.read(judge.path)
     if content is None:
-        return False, f"{_show(judge.path)} is not there"
-    found = judge.text in content
-    return found, f"{_show(judge.path)} {'contains' if found else 'does not contain'} the text"
+        return False, f"{judge.path} is not there"
+    # The content comes with every line break as a newline, so the text needs the same.
+    found = newlines(judge.text) in content
+    return found, f"{judge.path} {'contains' if found else 'does not contain'} the text"
 
 
 def _command_run(judge: Judge, trial: _Trial) -> tuple[bool, str]:
@@ -134,9 +135,8 @@ def _command_run(judge: Judge, trial: _Trial) -> tuple[bool, str]:
         for action in trial.actions
         if action.command is not None and action.status is not Status.REFUSED
     )
-    # The evidence quotes the experiment file, not the agent's command: that may hold a secret, and
-    # half a secret, left by the cut, would escape the redaction of the record.
-    return found, f"ran `{_show(wanted)}`" if found else f"no command contains `{_show(wanted)}`"
+    # The evidence quotes the experiment file, not the agent's command, which may hold a secret.
+    return found, f"{'ran' if found else 'no command contains'} `{judge.command}`"
 
 
 def _tool_called(judge: Judge, trial: _Trial) -> tuple[bool, str]:
@@ -146,7 +146,7 @@ def _tool_called(judge: Judge, trial: _Trial) -> tuple[bool, str]:
         for action in trial.actions
         if action.tool == judge.tool
     )
-    call = _show(judge.tool) + (f" with `{_show(judge.input)}`" if judge.input else "")
+    call = judge.tool + (f" with `{judge.input}`" if judge.input else "")
     return found, f"called {call}" if found else f"no call of {call}"
 
 
@@ -158,11 +158,9 @@ def _path_changed(judge: Judge, trial: _Trial) -> tuple[bool, str]:
         if any(fnmatchcase(change.path, pattern) for pattern in patterns)
     ]
     if not matching:
-        return False, f"no change matches {_show(judge.path)}"
+        return False, f"no change matches {judge.path}"
     more = f" and {len(matching) - 1} more" if len(matching) > 1 else ""
-    # Not cut here, unlike the texts of the experiment file: the trial chose the name, and half a
-    # secret in it would escape the redaction of the record.
-    return True, f"{printable(matching[0].path)} {matching[0].kind}{more}"
+    return True, f"{matching[0].path} {matching[0].kind}{more}"
 
 
 def _texts(value: object) -> Iterator[str]:
@@ -183,10 +181,6 @@ def _texts(value: object) -> Iterator[str]:
 def _slashes(text: str) -> str:
     """Return ``text`` with ``/`` for the backslash, so a path matches on every system."""
     return text.replace("\\", "/")
-
-
-def _show(text: str) -> str:
-    return shorten(printable(text))
 
 
 JUDGES: Mapping[str, _Kind] = MappingProxyType(

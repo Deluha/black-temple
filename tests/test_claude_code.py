@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from black_temple.__main__ import main
 from black_temple._errors import ExperimentError
 from black_temple._exec import Finished, ProgramError
 from black_temple._fields import Table
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 RECORDED = (Path(__file__).parent / "data" / "claude-code-stream.jsonl").read_text("utf-8")
 SECRET = "sk-hunter2"  # noqa: S105  # planted, to prove that no message repeats it
 SUCCESS = {"type": "result", "subtype": "success", "is_error": False}
+INIT = {"type": "system", "subtype": "init"}
 
 
 def create(**settings: object) -> ClaudeCodeRunner:
@@ -56,11 +58,15 @@ def harness(monkeypatch: pytest.MonkeyPatch) -> Harness:
 
 
 def finished(
-    *lines: object, stderr: str = "", timed_out: bool = False, truncated: bool = False
+    *lines: object,
+    code: int = 0,
+    stderr: str = "",
+    timed_out: bool = False,
+    truncated: bool = False,
 ) -> Finished:
     """Return a program's end; a text is a line as it is, anything else becomes JSON."""
     texts = [x if isinstance(x, str) else json.dumps(x, ensure_ascii=False) for x in lines]
-    return Finished(None if timed_out else 0, "\n".join(texts), stderr, timed_out, truncated)
+    return Finished(None if timed_out else code, "\n".join(texts), stderr, timed_out, truncated)
 
 
 def run(root: Path, runner: ClaudeCodeRunner | None = None, cost: float | None = None) -> Session:
@@ -226,8 +232,8 @@ def test_a_line_separator_inside_a_text_ends_no_line(root: Path, harness: Harnes
 def test_malformed_events_are_passed_over(root: Path, harness: Harness) -> None:
     blocks = [None, 1, {"type": "tool_use", "id": 1, "name": [], "input": "x"}, {"type": "text"}]
     harness.answer = finished(
-        *("not JSON", "[" * 100_000, "", "7", []),
-        *({"type": []}, {"type": "user", "message": {"content": "text"}}),
+        *("", " \r", {"type": []}, {"type": "unheard-of"}),
+        {"type": "user", "message": {"content": "text"}},
         *(
             {"type": "assistant", "message": 1},
             {"type": "assistant", "message": {"content": blocks}},
@@ -288,8 +294,7 @@ def test_the_cost_is_the_last_one_known(
 def test_a_session_in_another_mode_is_an_error(
     root: Path, harness: Harness, asked: str, started: list[object], *, judged: bool
 ) -> None:
-    init = {"type": "system", "subtype": "init"}
-    harness.answer = finished(*({**init, "permissionMode": mode} for mode in started), SUCCESS)
+    harness.answer = finished(*({**INIT, "permissionMode": mode} for mode in started), SUCCESS)
     failure = run(root, create(**{"permission-mode": asked})).failure
     if judged:
         assert failure is None
@@ -305,8 +310,18 @@ def test_a_session_in_another_mode_is_an_error(
     [
         (finished(call(1), timed_out=True), Reason.TIMEOUT, "9 seconds"),
         (finished(call(1), SUCCESS, truncated=True), Reason.UNREADABLE, ""),
-        (finished(call(1)), Reason.UNREADABLE, "gave no reason"),
-        (finished(call(1), "{", stderr="unknown option"), Reason.UNREADABLE, "unknown option"),
+        (finished(call(1), "{", timed_out=True), Reason.TIMEOUT, "9 seconds"),
+        (finished(call(1), "{", SUCCESS, truncated=True), Reason.UNREADABLE, "more than"),
+        (finished(call(1)), Reason.HARNESS_ERROR, "gave no reason"),
+        (
+            finished(call(1), "{", code=1, stderr="unknown option"),
+            *(Reason.HARNESS_ERROR, "code 1 without a result. unknown option"),
+        ),
+        (finished(call(1), SUCCESS, code=1, stderr="lost"), Reason.HARNESS_ERROR, "code 1"),
+        (finished(call(1), SUCCESS, code=-9), Reason.HARNESS_ERROR, "code -9"),
+        (finished(SUCCESS, INIT, call(1), code=-9), Reason.HARNESS_ERROR, "middle of a turn"),
+        (finished(SUCCESS, call(1)), Reason.HARNESS_ERROR, "middle of a turn"),
+        (finished(call(1), SUCCESS, INIT), Reason.HARNESS_ERROR, "middle of a turn"),
         (
             finished(call(1), {**SUCCESS, "is_error": True, "result": "Not logged in"}),
             *(Reason.HARNESS_ERROR, "Not logged in"),
@@ -318,6 +333,15 @@ def test_a_session_in_another_mode_is_an_error(
         (
             finished(call(1), {"type": "result", "subtype": "error_max_budget_usd"}),
             *(Reason.BUDGET, "error_max_budget_usd"),
+        ),
+        # A line that cannot be read hides no reason that the harness gave.
+        (
+            finished(call(1), "{", {"type": "result", "subtype": "error_max_budget_usd"}),
+            *(Reason.BUDGET, "error_max_budget_usd"),
+        ),
+        (
+            finished(call(1), "{", {**SUCCESS, "is_error": True, "result": "Not logged in"}),
+            *(Reason.HARNESS_ERROR, "Not logged in"),
         ),
         (finished(call(1), {**SUCCESS, "is_error": True}), Reason.HARNESS_ERROR, "no reason"),
         (finished(call(1), {"type": "result"}), Reason.HARNESS_ERROR, "no reason"),
@@ -334,13 +358,72 @@ def test_a_session_without_a_good_end_is_an_error(
     assert statuses(session) == [Status.UNFINISHED]  # what happened until then is kept
 
 
-def test_a_long_error_is_cut_between_words(root: Path, harness: Harness) -> None:
-    secret = "-".join([SECRET] * 40)  # half of it would escape a redaction that knows all of it
-    harness.answer = finished({"type": "result", "subtype": "x", "result": f"failed {secret}"})
+def test_what_belongs_to_an_ended_turn_may_follow_its_result(root: Path, harness: Harness) -> None:
+    hook = {"type": "system", "subtype": "hook_response"}
+    harness.answer = finished(INIT, call(1), SUCCESS, INIT, call(2), SUCCESS, answer(1, 2), hook)
+    session = run(root)
+    assert session.failure is None
+    assert statuses(session) == [Status.DONE, Status.DONE]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [f"warn: {json.dumps(call(1))}", "{", "7", "[]", "null", '{"a":' * 100_000],
+    ids=["prefix", "half", "number", "list", "null", "deep"],
+)
+def test_a_line_that_is_no_event_is_an_error(root: Path, harness: Harness, line: str) -> None:
+    """It may have been a call, whose loss would let a judge say that nothing was run."""
+    harness.answer = finished(line, SUCCESS)
     failure = run(root).failure
     assert failure is not None
-    assert "failed" in failure.message
-    assert "hunter2" not in failure.message
+    assert failure.reason is Reason.UNREADABLE
+    assert line not in failure.message
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        "X-One: alpha-value-1111\nX-Two: beta-value-2222",
+        '{\n\t"one": "alpha-value-1111",\n\t"two": "beta-value-2222"\n}',
+        "alpha-value-1111  beta-value-2222 " * 20 + "end",
+    ],
+    ids=["two lines", "quotes", "long"],
+)
+@pytest.mark.parametrize("place", ["stderr", "errors", "evidence"])
+def test_a_secret_with_blanks_is_hidden_everywhere(
+    root: Path,
+    harness: Harness,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    place: str,
+    secret: str,
+) -> None:
+    said = f"{'x' * 90} {secret}"  # a cut before the redaction would leave a part of it
+    harness.answer = {
+        "stderr": finished(code=1, stderr=said),
+        "errors": finished({"type": "result", "subtype": "x", "errors": [said]}),
+        "evidence": finished(SUCCESS),
+    }[place]
+    monkeypatch.setenv("BT_GIVEN", secret)
+    monkeypatch.chdir(root)
+    (root / "black-temple.toml").write_text(
+        f"""\
+version = 1
+runner = {{ name = "claude-code", permission-mode = "plan", env = ["BT_GIVEN"] }}
+budget = {{ trials = 1, minutes = 1 }}
+[[task]]
+name = "a"
+prompt = "b"
+judges = [{{ kind = "command-run", command = {json.dumps(said)} }}]
+""",
+        encoding="utf-8",
+    )
+    main(["run"])
+    (record,) = (root / ".black-temple" / "records").rglob("a-1.json")
+    printed = capsys.readouterr().out
+    for text in (printed, record.read_text(encoding="utf-8")):
+        assert "[redacted]" in text
+        assert "value" not in text
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="needs a script that starts by its first line")

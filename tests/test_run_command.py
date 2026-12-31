@@ -11,12 +11,14 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from black_temple import BlackTempleError, _workspace
 from black_temple.__main__ import main
 from black_temple._exit_codes import ExitCode
+from black_temple._output import OutputError, RunDirectory
 from black_temple._runner.scripted import ScriptedRunner
 from black_temple._workspace import Snapshot, WorkspaceError
 
@@ -213,6 +215,74 @@ def test_the_plan_comes_before_the_first_trial(
     assert before == [PLAN]
 
 
+@pytest.mark.parametrize("flags", [[], ["--quiet"]])
+def test_what_is_not_copied_is_said_once_before_the_first_trial(
+    write: Write,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    flags: list[str],
+) -> None:
+    write({f"env{number}/pyvenv.cfg": "" for number in range(5)})
+    before = []
+    run = ScriptedRunner.run
+
+    def spy(runner: ScriptedRunner, request: Request) -> object:
+        before.append(capsys.readouterr().out)
+        return run(runner, request)
+
+    monkeypatch.setattr(ScriptedRunner, "run", spy)
+    main(["run", *flags])
+    assert before[0].startswith(f"{PLAN}Not copied: env0, env1, env2 and 2 more. ")
+    assert before[0].count("\n") == PLAN.count("\n") + 1
+    assert "Not copied" not in "".join(before[1:]) + capsys.readouterr().out
+
+
+@posix_only
+def test_a_path_that_is_not_copied_cannot_steer_the_terminal(
+    write: Write, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write({"a\x1b[2J\nb/pyvenv.cfg": ""})
+    main(["run"])
+    assert "Not copied: a\\x1b[2J\\nb. " in capsys.readouterr().out
+
+
+def test_a_run_whose_notice_nobody_reads_starts_no_trial(
+    root: Path, write: Write, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write({"env/pyvenv.cfg": ""})
+    take = Snapshot.take
+
+    def leave(*arguments: Any, **options: Any) -> object:
+        sys.stdout.close()  # as the console does it when the pipe is closed
+        return take(*arguments, **options)
+
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(io.BytesIO(), encoding="utf-8"))
+    monkeypatch.setattr(Snapshot, "take", leave)
+    assert main(["run"]) == ExitCode.ERROR
+    assert capsys.readouterr().err.startswith("black-temple: nobody reads the output any more")
+    assert not (root / ".black-temple").exists()
+
+
+def test_a_copy_that_stays_behind_is_named_when_the_output_fails(
+    write: Write, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: object, **__: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    def leave(_: object) -> list[object]:
+        monkeypatch.setattr("shutil.rmtree", refuse)
+        message = "the output is gone"
+        raise BlackTempleError(message)
+
+    write({"a.txt": ""})
+    monkeypatch.setattr(_workspace, "_REMOVAL_PAUSE", 0)
+    monkeypatch.setattr("black_temple._commands.run._report", leave)
+    assert main(["run"]) == ExitCode.ERROR
+    error = capsys.readouterr().err
+    assert "the output is gone" in error
+    assert "cannot be removed" in error
+
+
 def test_a_run_that_stops_early_says_why(write: Write, capsys: pytest.CaptureFixture[str]) -> None:
     write({"black-temple.toml": SCRIPTED.replace("trials = 20", "trials = 1")})
     assert main(["run"]) == ExitCode.BUDGET
@@ -300,8 +370,28 @@ def test_an_error_that_ends_the_run_says_what_has_run(
     first, second = capsys.readouterr().err.splitlines()
     (folder,) = (root / ".black-temple" / "records").glob("2*")
     assert first.startswith("black-temple: stopped after 2 of 3 trials.")
-    assert str(folder) in first
+    assert f"2 records are in {folder}." in first
     assert second == "black-temple: CLAUDE.md cannot be copied."
+
+
+@pytest.mark.parametrize(("written", "kept"), [(0, ""), (1, " 1 record is in ")])
+def test_a_record_that_was_not_written_is_not_counted(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, written: int, kept: str
+) -> None:
+    write = RunDirectory.write
+
+    def fail(folder: RunDirectory, name: str, text: str) -> Path:
+        if len(list(folder.path.iterdir())) == written:
+            message = "The disk is full."
+            raise OutputError(message)
+        return write(folder, name, text)
+
+    monkeypatch.setattr(RunDirectory, "write", fail)
+    assert main(["run", "--quiet", "--task", "note"]) == ExitCode.ERROR
+    first, second = capsys.readouterr().err.splitlines()
+    assert first.startswith(f"black-temple: stopped after {written + 1} of 3 trials.{kept}")
+    assert ("record" in first) == bool(written)
+    assert second == "black-temple: The disk is full."
 
 
 def test_an_error_before_the_first_trial_stands_alone(
@@ -381,7 +471,7 @@ def test_an_interrupt_leaves_no_copy_and_is_passed_on(
     monkeypatch.setattr(ScriptedRunner, "run", interrupt)
     with pytest.raises(KeyboardInterrupt):
         main(["run"])
-    assert "interrupted after 1 of 4 trials. Their records are in " in capsys.readouterr().err
+    assert "interrupted after 1 of 4 trials. 1 record is in " in capsys.readouterr().err
     assert len(list((root / ".black-temple" / "records").glob("*/note-1.json"))) == 1
     assert list(temporary.iterdir()) == []
     assert handlers != [before]

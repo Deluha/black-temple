@@ -61,7 +61,12 @@ judges = [
 
 The setup is what git tracks there, and new files git does not ignore; outside git, every file but those in
 folders that tools fill. The experiment file itself and the [records folder](#records) are left out, even
-when they are committed: neither is copied into a trial, where the agent could read how it is judged.
+when they are committed and under whatever name or link: neither is copied into a trial, where the agent
+could read how it is judged.
+
+Some of what git lists is not copied either, and is named before the first trial, even with `--quiet`: nested
+repositories and submodules, virtual environments, `node_modules`, and links that are absolute, lead out of
+the setup or cannot be made. `__pycache__` is left out without a word.
 
 ## `[runner]`
 
@@ -81,12 +86,14 @@ Starts Claude Code without a terminal in the disposable copy. Tried with version
 | `model` | text | Claude Code's own | The model, by alias or full name |
 | `env` | array of texts | `[]` | Names of further environment variables to pass on, such as the one that holds the credential or a proxy's address. Names only: a value never belongs in this file |
 
-The agent receives a short list of variables every program needs (`PATH`, `HOME`, the locale, the
-temporary folder and their Windows counterparts) and those named in `env`, nothing else. A variable that
-`env` names and that is not set is an error before the first trial. The runner itself sets a few variables
-that keep Claude Code's memory, updates and account connectors out of a trial; they win over `env`.
-Whatever `env` names can be read by the agent's commands, the setup's hooks and its connectors. Use a
-credential with narrow rights and a spending limit, and prefer a container or a cloud session.
+The agent receives a short list of variables that programs need and those named in `env`, nothing else.
+The list is `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TZ`, `TMPDIR` and `XDG_*`, and,
+where they are set, those by which Windows names the system, the profile, the program and the temporary
+folders. A variable that `env` names and that is not set is an error before the first trial. The runner
+itself sets a few variables that keep Claude Code's memory, updates and account connectors out of a
+trial; they win over `env`. Whatever `env` names can be read by the agent's commands, the setup's hooks
+and its connectors. Use a credential with narrow rights and a spending limit, and prefer a container or a
+cloud session.
 
 `manual` and `default` are two names of one mode. If Claude Code starts in another mode than the file asks
 for, because of a managed policy, a setting of the project or a variable, the trial ends in an error. That
@@ -96,6 +103,9 @@ Of your own Claude Code settings a trial uses none: only the project's settings 
 `.mcp.json` count. A managed policy still applies.
 
 The cost is the last total Claude Code reports. After a crash it can miss the last turn, or be unknown.
+
+A trial is an error when Claude Code ends with a code other than 0, ends without a result or in a turn begun
+after the last one, or prints a line that is no event.
 
 ### `scripted`
 
@@ -131,6 +141,11 @@ A step is one of:
 
 `result` defaults to an empty text and `status` to `"done"`; the others are `"failed"` and `"refused"`.
 
+A step reports what happened under the names Claude Code uses: a write as the tool `Write`, a deletion as
+`Delete`, a command as `Bash`. The text of a write may not be empty. A step the copy does not allow, such as
+a path that leads out of it, ends the trial in an error. A `tool` step named `Bash`, `PowerShell` or
+`Monitor` whose input holds a text `command` counts as a command, as it does with Claude Code.
+
 ## `[budget]`
 
 | Key | Type | Default | Meaning |
@@ -139,10 +154,10 @@ A step is one of:
 | `minutes` | number | required | The longest a run lasts |
 | `cost` | number | no limit | The most a run spends, in US dollars, as the runner reports it |
 
-A run stops at the first limit it reaches. The minutes include the time copies take: a copy being made when
-the time is up is finished first, and removing it comes on top. A trial that is still going then is stopped. The
-cost is what the agent harness estimates, known only after a trial ends: the last trial may go over it. With a `cost`,
-a trial whose cost the runner cannot tell stops the run.
+A run stops at the first limit it reaches. The minutes include the time copies take: a copy being made
+when the time is up is finished first, and removing it comes on top. A trial that is still going then is
+stopped. The cost is what the agent harness estimates, known only after a trial ends: the last trial may
+go over it. With a `cost`, a trial whose cost the runner cannot tell stops the run.
 
 ## `[records]`
 
@@ -163,10 +178,6 @@ unless you decide otherwise. Give the records a folder of their own: whatever is
 | `trials` | integer | `1` | How many times to run it |
 | `timeout` | number | `300` | Seconds after which a trial is stopped and counts as an error |
 | `judges` | array of tables | required | [What a good outcome is](#judges), at least one |
-
-A step reports what happened under the names Claude Code uses: a write as the tool `Write`, a deletion as
-`Delete`, a command as `Bash`. The text of a write may not be empty. A step the copy does not allow, such as
-a path that leads out of it, ends the trial in an error.
 
 ## Judges
 
@@ -195,7 +206,11 @@ second model's opinion. A trial passes when every judge of its task says yes.
   `[…]` for one of a set. `path = "*"` therefore means *any file*. A pattern that matches a folder
   matches every file in it: `docs`, `docs/` and `docs/*` mean the same.
 - What version control ignores, and folders such as `node_modules` that tools fill, are not copied, and
-  `path-changed` does not look into those folders.
+  `path-changed` does not look into those folders. It does see a new file that git ignores. A new virtual
+  environment counts as one added path that ends in `/`, such as `env/`, and no pattern for a file in it
+  matches. In a repository the agent creates every file counts, except those of its `.git`.
+- For `file-contains` and `file-lacks` the kind of line break does not matter. A file that is not text in
+  UTF-8 makes the trial an error, not a yes or a no.
 
 ## An existing list of evals
 

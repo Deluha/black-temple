@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from black_temple._runner.claude_code import SHELLS
 from black_temple._runner.contract import Action, Failure, Message, Reason, Session, Status
+from black_temple._text import newlines
 from black_temple._workspace import WorkspaceError
 
 if TYPE_CHECKING:
@@ -43,7 +45,7 @@ class _Script:
         if self.when is None:
             return True
         path, text = self.when
-        return text in (request.workspace.read(path) or "")
+        return newlines(text) in (request.workspace.read(path) or "")
 
 
 class ScriptedRunner:
@@ -153,7 +155,10 @@ def _read_command(table: Table) -> _Step:
 
 def _read_tool(table: Table) -> _Step:
     tool, given = table.text("tool"), table.values("input")
-    return _Step(Action(tool, given, *_read_end(table)))
+    line = given.get("command")
+    # As the Claude Code runner tells it, or a judge of commands would miss this one.
+    command = line if tool in SHELLS and isinstance(line, str) else None
+    return _Step(Action(tool, given, *_read_end(table), command))
 
 
 def _read_say(table: Table) -> _Step:

@@ -145,6 +145,22 @@ def test_a_file(
     assert both(Judge("file-contains", path="a.txt", text="x"), trial) is contains
 
 
+@pytest.mark.parametrize("text", ["a\nb\n", "a\r\nb\r\n", "a\rb\r"])
+@pytest.mark.parametrize("content", [b"a\nb\n", b"a\r\nb\r\n", b"a\rb\r"])
+def test_the_kind_of_line_break_does_not_decide(root: Path, content: bytes, text: str) -> None:
+    (root / "a.txt").write_bytes(content)
+    assert both(Judge("file-contains", path="a.txt", text=text), Trial(root=root))
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le"])  # the second is valid UTF-8
+@pytest.mark.parametrize("kind", ["file-contains", "file-lacks"])
+def test_a_file_that_is_not_utf_8_is_not_judged(root: Path, kind: str, encoding: str) -> None:
+    (root / "a.txt").write_bytes("hunter2".encode(encoding))
+    with pytest.raises(WorkspaceError, match=r"^a\.txt is not UTF-8") as caught:
+        Trial(root=root).judged(Judge(kind, path="a.txt", text="hunter2"))
+    assert "hunter2" not in str(caught.value)
+
+
 def test_a_folder_is_not_the_file(root: Path) -> None:
     (root / "a.txt").mkdir()
     trial = Trial(root=root)
@@ -261,27 +277,24 @@ def test_the_evidence_names_what_was_seen() -> None:
 @pytest.mark.parametrize(
     ("kind", "found"),
     [
+        ("file-exists", False),
+        ("file-contains", False),
         ("command-run", True),
         ("command-run", False),
         ("tool-called", True),
         ("tool-called", False),
+        ("path-changed", True),
         ("path-changed", False),
     ],
 )
-def test_the_evidence_is_one_short_line(kind: str, found: bool) -> None:
-    long = "a\n\x1b[31m" * 200
-    trial = Trial(events=(Action(long, {"a": long}, Status.DONE, command=long),) if found else ())
-    said = trial.judged(Judge(kind, path=long, command=long, tool=long, input=long))
+def test_the_evidence_holds_every_text_as_it_is(root: Path, kind: str, found: bool) -> None:
+    """A secret in it that was cut or escaped here would escape the redaction of the record."""
+    text = 'a "b"\n\tc  d' * 5
+    action = Action(text, {"a": text}, Status.DONE, command=text)
+    trial = Trial((action,), root, changed(text).changes) if found else Trial(root=root)
+    said = trial.judged(Judge(kind, path=text, command=text, tool=text, input=text))
     assert said.passed is found
-    assert said.evidence.isprintable()
-    assert len(said.evidence) < 250
-
-
-def test_a_changed_path_is_whole_in_the_evidence() -> None:
-    """A secret in it, cut in half here, would escape the redaction of the record."""
-    path = f"{'a' * 90}\n?token=hunter2hunter2"
-    said = changed(path).judged(Judge("path-changed", path="*"))
-    assert said.evidence == f"{'a' * 90}\\n?token=hunter2hunter2 added"
+    assert text in said.evidence
 
 
 def test_the_evidence_does_not_repeat_the_agents_command() -> None:

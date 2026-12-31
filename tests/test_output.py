@@ -47,7 +47,8 @@ def test_the_search_for_a_free_name_ends(tmp_path: Path, monkeypatch: pytest.Mon
 
 def test_a_file_is_written_as_utf_8_with_plain_newlines(tmp_path: Path) -> None:
     run = RunDirectory(tmp_path)
-    assert run.write("note-1.json", "old") == tmp_path / "note-1.json"
+    written = run.write("note-1.json", "old")
+    assert written == tmp_path / "note-1.json"
     run.write("note-1.json", "é\nb\n")
     assert (tmp_path / "note-1.json").read_bytes() == "é\nb\n".encode()
     assert [path.name for path in tmp_path.iterdir()] == ["note-1.json"]

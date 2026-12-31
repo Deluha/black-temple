@@ -13,6 +13,7 @@ import pytest
 from black_temple import __version__, _cli
 from black_temple.__main__ import main
 from black_temple._commands import survey
+from black_temple._errors import SetupError
 from black_temple._exit_codes import ExitCode
 from black_temple._setup import hooks
 
@@ -233,6 +234,21 @@ def test_version_and_help_end_the_program(
         main(arguments)
     assert caught.value.code == ExitCode.NOTHING
     assert capsys.readouterr().out.startswith(start)
+
+
+def test_an_error_is_printed_with_its_notes(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_: str) -> None:
+        error = SetupError("No space left.")
+        error.add_note("The working copy x cannot be removed.")
+        raise error
+
+    monkeypatch.setattr(survey, "load_setup", fail)
+    assert main(["survey"]) == ExitCode.ERROR
+    assert capsys.readouterr().err == (
+        "black-temple: No space left.\nblack-temple: The working copy x cannot be removed.\n"
+    )
 
 
 def test_a_crash_names_its_place_but_not_its_message(

@@ -79,7 +79,7 @@ def _parse(path: Path) -> dict[str, object]:
     except UnicodeDecodeError:
         message = "it is not UTF-8. Save it as UTF-8 and run again."
         raise ExperimentError(message) from None
-    except ValueError as err:  # a TOMLDecodeError, or a number with too many digits
+    except (ValueError, RecursionError) as err:  # also a number too long, or tables too deep
         # Only the position is taken over: the parser's own words may quote the file.
         position = _POSITION.search(str(err))
         where = f" {position[1]}" if position else ""

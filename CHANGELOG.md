@@ -10,9 +10,9 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 ### Added
 
 - Phase 2, Supremus: `black-temple run` gives an agent the tasks of an experiment file in disposable
-  copies of the setup, judges what it did without asking a model, and stops at a budget. Runners: Claude
-  Code without a terminal, and a scripted one that replays a prepared session. Each trial leaves a
-  redacted record. See the [user guide](docs/user-guide.md#run-tasks-against-a-setup), and the
+  copies of the setup, judges what it did without asking a model, and stops at a budget. What it does not
+  copy, and a copy it cannot remove, it names. Runners: Claude Code without a terminal, and a scripted one
+  that replays a prepared session. Each trial leaves a redacted record. See the [user guide](docs/user-guide.md#run-tasks-against-a-setup), and the
   references of the [experiment file](docs/reference/experiment-file.md) and the
   [record](docs/reference/record-format.md), both at format version 1.
 - `--no-color`, `NO_COLOR` and `TERM=dumb` also take the colour out of the help and of errors.

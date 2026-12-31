@@ -40,7 +40,7 @@ PASSED = Trial(
     ),
     changes=(Change("notes.txt", ChangeKind.ADDED),),
     outcome=Outcome.PASSED,
-    judged=(Judged(CONTAINS, passed=True, evidence="notes.txt contains it"),),
+    judged=(Judged(CONTAINS, passed=True, evidence="notes.txt contains the text"),),
     reason=None,
     message=None,
     started=dt.datetime(2026, 12, 31, 15, 5, 12, 999, tzinfo=dt.timezone(dt.timedelta(hours=1))),
@@ -85,7 +85,7 @@ def test_a_record_has_the_layout_of_the_reference(redactor: Redactor) -> None:
             {"text": "I created notes.txt.", "type": "message"},
         ],
         "judgement": {
-            "judges": [{"evidence": "notes.txt contains it", "judge": judge, "passed": True}],
+            "judges": [{"evidence": "notes.txt contains the text", "judge": judge, "passed": True}],
             "message": None,
             "outcome": "passed",
             "reason": None,

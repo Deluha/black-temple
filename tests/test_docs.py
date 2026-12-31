@@ -1,4 +1,4 @@
-"""The user guide's tables say what the code does."""
+"""The user guide says what the code does: its tables, and the output of its sample run."""
 
 import re
 from pathlib import Path

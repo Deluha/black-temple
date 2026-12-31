@@ -11,6 +11,7 @@ from black_temple._config import load_experiment_file
 from black_temple._console import Line, Style
 from black_temple._errors import BlackTempleError, ExperimentError
 from black_temple._exit_codes import ExitCode
+from black_temple._findings import shorten
 from black_temple._judge import Outcome
 from black_temple._run import Plan, Run
 from black_temple._runner.registry import create_runner
@@ -18,7 +19,7 @@ from black_temple._text import count, dollars
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Generator, Iterator, Sequence
     from types import FrameType
 
     from black_temple._config import ExperimentFile
@@ -29,6 +30,7 @@ if TYPE_CHECKING:
 
 _DETAILS = 20  # lines under one trial
 _MAX_DETAIL = 500  # characters
+_OMITTED = 3  # paths that are named
 
 
 def run_tasks(arguments: argparse.Namespace, console: Console) -> ExitCode:
@@ -49,9 +51,15 @@ def run_tasks(arguments: argparse.Namespace, console: Console) -> ExitCode:
         if arguments.dry_run:
             return ExitCode.NOTHING
         run = Run(experiment, runner, plan)
+
+        def ready() -> None:
+            if run.omitted:  # also when quiet, because it changes what is measured
+                console.lines([_not_copied(run.omitted)])
+                _expect_reader(console, run)
+
         try:
             _expect_reader(console, run)
-            with contextlib.closing(run.start()) as trials:
+            with _closing(run.start(ready)) as trials:
                 for ended in trials:
                     if not arguments.quiet or ended.trial.outcome is not Outcome.PASSED:
                         console.lines(_report(ended))
@@ -60,7 +68,10 @@ def run_tasks(arguments: argparse.Namespace, console: Console) -> ExitCode:
             # What has run may have cost money, so say where it is; the error itself is told later.
             interrupted = isinstance(err, KeyboardInterrupt)
             if interrupted or run.trials:
-                kept = f" Their records are in {run.folder}." if run.trials else ""
+                kept = ""
+                if run.recorded:  # the last trial has no record if it could not be written
+                    verb = "is" if run.recorded == 1 else "are"
+                    kept = f" {count(run.recorded, 'record')} {verb} in {run.folder}."
                 what = "interrupted" if interrupted else "stopped"
                 console.error(f"{what} after {_ran(run)}.{kept}")
             raise
@@ -93,6 +104,20 @@ def _requests_to_end_interrupt() -> Iterator[None]:
     finally:
         for number, handler in before.items():
             signal.signal(number, handler)
+
+
+@contextlib.contextmanager
+def _closing(trials: Generator[Ended, None, None]) -> Iterator[Iterator[Ended]]:
+    """Remove the copies on the way out; a failure to do so becomes a note of what went wrong."""
+    try:
+        yield trials
+    except BaseException as err:
+        try:
+            trials.close()
+        except BlackTempleError as left:
+            for message in (str(left), *getattr(left, "__notes__", ())):
+                err.add_note(message)
+        raise
 
 
 def _expect_reader(console: Console, run: Run) -> None:
@@ -140,6 +165,18 @@ def _describe(plan: Plan, runner: Runner) -> Iterator[Line]:
             "The setup's hooks and connectors run too. Each trial works in a copy of the setup, "
             "which is not a sandbox."
         )
+
+
+def _not_copied(omitted: Sequence[str]) -> Line:
+    """Return what the trials lack of the setup, why, and what to do about it."""
+    # Made printable by the console; cut, because a name can be very long.
+    named = ", ".join(shorten(path) for path in omitted[:_OMITTED])
+    more = f" and {len(omitted) - _OMITTED} more" if len(omitted) > _OMITTED else ""
+    return Line(
+        f"Not copied: {named}{more}. Nested repositories, virtual environments, folders that tools "
+        "fill, and links that are absolute, lead out of the setup or cannot be made here are no "
+        "part of a trial. If a task needs them, put the files into the setup."
+    )
 
 
 def _report(ended: Ended) -> Iterator[Line]:

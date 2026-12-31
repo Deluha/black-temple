@@ -133,6 +133,7 @@ def test_a_file_that_is_not_utf_8(refused: Callable[[str | bytes], str]) -> None
         ("a = { hunter2 = 1, hunter2 = 2 }", ""),
         ("a = [", "at end of document"),
         (f"a = {'4711' * 2000}", ""),
+        (f"hunter2 = {'[' * 3_000}", ""),
     ],
 )
 def test_a_file_that_is_not_toml_is_not_quoted(

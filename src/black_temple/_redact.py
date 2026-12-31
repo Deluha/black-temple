@@ -41,7 +41,8 @@ _COMMON_NAMES = frozenset(
 
 _SECRET_NAME = re.compile(
     r"token|secret|passw(?:or)?d|passphrase|passcode|credential|authorization"
-    r"|(?<![a-z])keys?(?![a-z])|(?:api|access|private)key|key$|[_-](?:auth|pat|pwd)$",
+    r"|(?<![a-z])keys?(?![a-z])|(?:api|access|private)key|key$|^pass$"
+    r"|[_-](?:auth|pass|pat|pwd)$",
     re.IGNORECASE,
 )
 """The name of an environment variable or an input field that holds a secret."""
@@ -94,24 +95,55 @@ _HEADER = re.compile(
     r"(?:(?:basic|bearer|digest|token)[ \t]{1,8})?[^\s\"']{1,4096}",
     re.IGNORECASE,
 )
-_ASSIGNED = (
+_NAME = (
     r"(?:token|secrets?|passw(?:or)?d|passphrase|passcode|credentials?"
     r"|(?:api|access|account|auth|encryption|master|private|secret|signing)[_-]?key"
     r"|(?-i:_KEY|_PAT|_PWD))(?:_?\d{1,3})?"
 )
 """The end of a name that is given a secret in a text: narrower than for a field, whose value is
 known to be one; in prose and code ``key:`` and ``tokens:`` mostly are something else."""
+_RARER_NAME = (
+    rf"(?:(?:{_NAME}|(?-i:_PASS)|_pwd|(?<=;)pwd)"
+    r"(?:_(?:dev|live|local|prod|production|staging|test))?"
+    r"|authorization(?=\\{0,7}[\"']\]))(?:\\{0,7}[\"']\])?"  # as in environ["TOKEN"]
+)
+_BLOCK = (
+    # In YAML the value may be in the lines below. In a listing with numbers the blanks before a
+    # number are no indentation, and the block would have no end.
+    r"[ \t]{0,8}[|>][-+\d]{0,2}[ \t]{0,8}\r?\n(?=[ \t])(?![ \t]*+\d+(?:\t|→))"
+)
+_BELOW = re.compile(
+    # The lines that are indented as far as the first one, and empty ones between them.
+    rf"({_RARER_NAME}{_CLOSE}:{_BLOCK}([ \t]++))[^\n]*(?:\n(?:\2[^\n]*|[ \t\r]*(?=\n)))*+",
+    re.IGNORECASE,
+)
+# A type between a name and its value. Only these: any other word there may be the secret.
+_TYPE = (
+    r"[ \t]{0,8}(?:str|string)(?:[ \t]?\|[ \t]?(?:None|null|undefined))?"
+    r"[ \t]{0,8}=(?=[ \t]{0,8}[\"'])"
+)
 _NEXT = r"[&;](?:\s|$|[a-z_][\w.-]{0,64}=)"  # the next part of a query or a command
 # The end of a quotation that the whole assignment stands in; another quote is a part of the value.
 _QUOTE_ENDS = r"(?:\\{0,7}[\"']){1,3}(?:[\s,;:)\]}>\\]|$)"
 _CLOSING = r"(?<!\\)\2"  # as many backslashes as before the opening quote: more belong to the value
-_ASSIGNMENT = re.compile(
-    rf"({_ASSIGNED}{_CLOSE}(?:=>|:=|={{1,3}}|:(?!:))[ \t]{{0,8}}"
-    rf"|--(?:[a-z]{{1,20}}-){{0,3}}{_ASSIGNED}[ \t]{{1,8}}(?!-))"
-    rf"(?:(\\{{0,7}}[\"'])(?:(?:(?!{_CLOSING})[\s\S]){{1,1024}}+(?={_CLOSING})"  # may span lines
-    rf"|(?:(?!{_CLOSING})[^\n]){{1,4096}})"  # never closed, or long
-    rf"|(?:(?!{_NEXT}|{_QUOTE_ENDS})\S){{1,4096}})",
-    re.IGNORECASE,
+
+
+def _assignment(name: str, *, start: str = "") -> re.Pattern[str]:
+    """Return the pattern of an assignment to such a name; ``start`` limits an unquoted value."""
+    return re.compile(
+        rf"({name}{_CLOSE}(?>=>|:=|={{1,3}}|:(?!:|{_BLOCK})(?:{_TYPE})?)[ \t]{{0,8}}"
+        rf"|--(?:[a-z]{{1,20}}-){{0,3}}{name}[ \t]{{1,8}}(?!-))"
+        rf"(?:(\\{{0,7}}[\"'])(?:(?:(?!{_CLOSING})[\s\S]){{1,1024}}+(?={_CLOSING})"  # over lines
+        rf"|(?:(?!{_CLOSING})[^\n]){{1,4096}})"  # never closed, or long
+        rf"|{start}(?:(?!{_NEXT}|{_QUOTE_ENDS})\S){{1,4096}})",
+        re.IGNORECASE,
+    )
+
+
+_ASSIGNMENTS = (
+    _assignment(_NAME),
+    # Only in what the first has left: such a name may be given an object with a secret inside.
+    _assignment(_RARER_NAME, start=r"(?![\[{(])"),
 )
 
 
@@ -167,7 +199,9 @@ class Redactor:
         text = _URL.sub(rf"\1{REDACTED}@", text)
         text = _TOKEN.sub(REDACTED, text)
         text = _BEARER.sub(rf"\1{REDACTED}", text)
-        text = _ASSIGNMENT.sub(rf"\1\2{REDACTED}", text)
+        for assignment in _ASSIGNMENTS:
+            text = assignment.sub(rf"\1\2{REDACTED}", text)
+        text = _BELOW.sub(rf"\1{REDACTED}", text)
         for pattern, name in self._places:
             text = pattern.sub(name, text)
         return text
@@ -199,12 +233,16 @@ class Redactor:
         return self.text(str(value))
 
     def _fields(self, values: Mapping[str, object], depth: int) -> dict[str, object]:
-        return {
-            self.text(str(name)): REDACTED
-            if _SECRET_NAME.search(str(name))
-            else self._value(value, depth + 1)
-            for name, value in values.items()
-        }
+        fields: dict[str, object] = {}
+        numbers: dict[str, int] = {}
+        for name, value in values.items():
+            key = shown = self.text(str(name))
+            while key in fields:  # two names may look the same once redacted: neither is lost
+                numbers[shown] = numbers.get(shown, 1) + 1
+                key = f"{shown} ({numbers[shown]})"
+            secret = _SECRET_NAME.search(str(name))
+            fields[key] = REDACTED if secret else self._value(value, depth + 1)
+        return fields
 
 
 class _Folder:

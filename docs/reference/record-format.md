@@ -35,7 +35,7 @@ It is a JSON file in UTF-8 with sorted keys. This page is the reference of recor
   "judgement": {
     "judges": [
       {
-        "evidence": "notes.txt contains it",
+        "evidence": "notes.txt contains the text",
         "judge": {"kind": "file-contains", "path": "notes.txt", "text": "hello"},
         "passed": true
       }
@@ -79,7 +79,7 @@ It is a JSON file in UTF-8 with sorted keys. This page is the reference of recor
 | `setup` | object | The copy the agent worked in: the number of `files`, and `hash` |
 | `runner` | object | What ran the trial: `name`, `settings`, `hash`, and the `version` and `model` the harness reported, or null |
 | `events` | array | What the agent did and said, [in order](#events) |
-| `changes` | array | The files that differ after the trial: `path`, and `kind`, one of `added`, `changed` and `deleted` |
+| `changes` | array | The files that differ after the trial: `path`, and `kind`, one of `added`, `changed` and `deleted`. A path that ends in `/` is a new virtual environment, whose files are not listed |
 | `judgement` | object | [The outcome](#judgement) and why |
 
 ### Events
@@ -101,7 +101,10 @@ It is a JSON file in UTF-8 with sorted keys. This page is the reference of recor
 | `reason` | For an error: `timeout`, `not-started`, `unreadable`, `harness-error` or `budget`; else null |
 | `message` | For an error: what happened, in words; else null |
 
-An `error` is never counted as passed or failed.
+An `error` is never counted as passed or failed. `unreadable` means that a part of what the harness
+printed, or of what the trial left behind, cannot be read, also because it is too much. `harness-error`
+includes a harness that ends without a result or in the middle of a turn. The `evidence` may hold line
+breaks.
 
 ### Hashes
 
@@ -109,7 +112,7 @@ Every hash is a SHA-256 in hexadecimal.
 
 - `setup.hash` covers the path and content of every file of the copy, before the agent starts: for each
   file, sorted by path, the path, a zero byte, the hash of the content in hexadecimal and a newline. A link
-  counts as its target, after `link:`.
+  counts as its target, after `link:`. What is [not copied](experiment-file.md#setup) is not in the hash.
 - `task.hash` covers the other fields of `task`, and `runner.hash` those of `runner`, as they stand in the record:
   JSON with sorted keys, no blanks between the parts and no escapes for non-ASCII characters.
 
@@ -118,32 +121,42 @@ Every hash is a SHA-256 in hexadecimal.
 A record is redacted before it is written. Hidden, as `[redacted]`:
 
 - the values of the environment variables the experiment file passes on, and of every other variable
-  whose name looks like a secret's (`…TOKEN`, `…SECRET`, `…PASSWORD`, `…KEY` and the like), where they
-  have at least 8 characters;
+  whose name looks like a secret's (`…TOKEN`, `…SECRET`, `…PASSWORD`, `…KEY`, `…_PASS`, `…_PWD` and the
+  like), where they have at least 8 characters;
 - texts shaped like a known credential: API keys and access tokens of common services, private keys, bearer
-  tokens, a password in a URL or an assignment;
+  tokens, a password in a URL, an assignment or a YAML block (`password: |`);
 - the value of an input field named like a secret.
 
 The path of the disposable copy is removed, so paths read as relative ones. The home folder becomes `~`, and
 the names of the user and the machine become `[user]` and `[host]` where they have at least 3 characters and
 are not common ones such as `root`.
 
-Only free text is redacted, the keys inside an action's `input` included. What the format itself fixes
+Only free text is redacted, the keys inside an action's `input` included; keys that look the same
+afterwards are numbered, as in `[redacted] (2)`. What the format itself fixes
 stays as it is: field names, fixed values such as an outcome or a kind of judge, and the names of the
 runner and of its settings.
 
-A text of more than 10,000 characters in `events` is cut, and says how much is missing. An `input` nested more
-than 100 deep becomes `[nested too deeply]`, a number of several hundred digits
+A text of more than 10,000 characters in `events` or `judgement` is cut, and says how much is missing. An
+`input` nested more than 100 deep becomes `[nested too deeply]`, a number of several hundred digits
 `[a number that is too long]`, and a date a text.
 
-This is a net with holes: no pattern knows every secret. Known to slip through are:
+This is a net with holes: no pattern knows every secret, and a mark beside a value does not prove that all
+of it is hidden. Known to slip through are, among others:
 
 - a password with nothing that marks it: `password hunter2` with only a blank between, as in a `.netrc`
   file, or `<password>…</password>`;
 - a password that holds `&name=`, or a quote followed by punctuation; one in a URL that holds `/` or `"`;
 - a percent-encoded assignment (`access_token%3D…`), the `"auth"` entry of a Docker configuration shown as
   text, and the later parts of a signed `Authorization` header;
-- an assignment with a colour code between the name and its `=`.
+- an assignment with a colour code between the name and its `=`;
+- in a text, a name that means something else more often: `PASS=`, `pass:`, `db_pass=`, `PWD=`, or one with
+  an ending such as `API_KEY_ACME=` (`…_PROD`, `…_STAGING`, `…_TEST` and the like are known);
+- a value on the line below its name, unless it is a YAML block; and such a block in a JSON text, a diff or
+  a listing, with a tag before or a comment after its sign, with an empty first line, or below
+  `Authorization:`;
+- a value after a type other than `str` or `string`, such as `password: SecretStr = "…"`.
+
+Ordinary text may be hidden as well: `password: str` in a program reads `password: [redacted]`.
 
 Look at a record before you publish it.
 

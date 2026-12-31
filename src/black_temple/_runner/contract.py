@@ -33,8 +33,9 @@ class Reason(enum.StrEnum):
     TIMEOUT = "timeout"
     NOT_STARTED = "not-started"
     UNREADABLE = "unreadable"
-    """What the harness printed, or what the trial left behind, cannot be read."""
+    """A part of what the harness printed, or of what the trial left behind, cannot be read."""
     HARNESS_ERROR = "harness-error"
+    """The harness reported an error, or broke off before a good end."""
     BUDGET = "budget"
     """The run's budget ended the trial."""
 
