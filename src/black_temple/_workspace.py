@@ -149,11 +149,8 @@ class Workspace:
 
     def _place(self, path: str) -> Path:
         place = self.root / path
-        try:
-            inside = _real(place).is_relative_to(self.root)
-        except ValueError:  # a character no path can hold
-            inside = False
-        if not inside:
+        # No path can hold a zero character; not every system says so when it is resolved.
+        if "\0" in path or not _real(place).is_relative_to(self.root):
             message = f"{path!r} leads out of the working copy. Name a path inside it."
             raise WorkspaceError(message)
         return place

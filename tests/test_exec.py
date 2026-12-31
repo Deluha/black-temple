@@ -197,7 +197,11 @@ def test_an_interrupt_right_after_the_start_stops_the_program(
 def test_a_second_interrupt_still_stops_the_program(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, processes: list[Popen]
 ) -> None:
-    def interrupt(*_: object) -> None:
+    wait = subprocess.Popen.wait
+
+    def interrupt(process: Popen, timeout: float | None = None) -> int:
+        if process not in processes:  # the program that lists the processes on macOS
+            return wait(process, timeout)
         while not (tmp_path / "beat").exists():
             time.sleep(0.02)
         raise KeyboardInterrupt
