@@ -1,0 +1,192 @@
+"""The record: what one trial leaves behind (``docs/reference/record-format.md``)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import UTC
+from typing import TYPE_CHECKING
+
+from black_temple._errors import BlackTempleError
+from black_temple._runner.contract import Action
+from black_temple._versions import RECORD_FORMAT_VERSION
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+    from datetime import datetime
+
+    from black_temple._judge import Judge, Judged, Outcome
+    from black_temple._redact import Redactor
+    from black_temple._runner.contract import Event, Reason, Session
+    from black_temple._task import Task
+    from black_temple._workspace import Change
+
+_MAX_TEXT = 10_000  # characters
+_REFERENCE = "docs/reference/record-format.md"
+
+
+class RecordError(BlackTempleError):
+    """A record cannot be read."""
+
+
+@dataclass(frozen=True)
+class Trial:
+    """One trial that has ended, with all its record says; nothing in it is redacted yet."""
+
+    task: Task
+    number: int
+    """The number of this trial of the task, from 1."""
+    setup_hash: str
+    setup_files: int
+    runner: str
+    settings: Mapping[str, str]
+    """The settings of the runner."""
+    session: Session
+    changes: tuple[Change, ...]
+    outcome: Outcome
+    judged: tuple[Judged, ...]
+    """What each judge said; empty for an error."""
+    reason: Reason | None
+    """Why the trial cannot be judged; None unless the outcome is an error."""
+    message: str | None
+    started: datetime
+    """With its time zone."""
+    seconds: float
+
+
+def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
+    """Return the record of a trial, redacted.
+
+    Only what is free text goes through the redactor. The format's own words do not: a user who is
+    named like one of them would rename a field or change the outcome.
+    """
+    session = trial.session
+    hide = redactor.value
+    task = {
+        "judges": [_judge(judge, redactor) for judge in trial.task.judges],
+        "name": hide(trial.task.name),
+        "prompt": hide(trial.task.prompt),
+        "timeout": _number(trial.task.timeout),
+    }
+    runner = {
+        "model": hide(session.model),
+        "name": trial.runner,
+        "settings": {key: hide(value) for key, value in trial.settings.items()},
+        "version": hide(session.version),
+    }
+    judgement = {
+        "judges": [
+            {
+                "evidence": hide(said.evidence),
+                "judge": _judge(said.judge, redactor),
+                "passed": said.passed,
+            }
+            for said in trial.judged
+        ],
+        "message": hide(trial.message),
+        "outcome": trial.outcome,
+        "reason": trial.reason,
+    }
+    return {
+        "changes": [{"kind": c.kind, "path": hide(c.path)} for c in trial.changes],
+        "cost": session.cost,
+        "events": _cut([_event(event, redactor) for event in session.events]),
+        "judgement": _cut(judgement),
+        "runner": _with_hash(runner),
+        "seconds": _number(round(trial.seconds, 3)),
+        "setup": {"files": trial.setup_files, "hash": trial.setup_hash},
+        "started": trial.started.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "task": _with_hash(task),
+        "trial": trial.number,
+        "version": RECORD_FORMAT_VERSION,
+    }
+
+
+def record_text(fields: Mapping[str, object]) -> str:
+    """Return a record as the text of its file."""
+    text = json.dumps(fields, sort_keys=True, indent=2, ensure_ascii=False)
+    return _utf8(text).decode("utf-8") + "\n"
+
+
+def read_record(text: str, name: str) -> Mapping[str, object]:
+    """Return the fields of a record, also those this release does not know.
+
+    Args:
+        text: The content of the file.
+        name: What to call the file in a message.
+
+    Raises:
+        RecordError: The text is no record, or one of another version. The message holds no content.
+    """
+    # "from None": the original error carries the whole text.
+    try:
+        fields = json.loads(text)
+    except (ValueError, RecursionError):
+        message = f"{name} is not valid JSON, so it is no record. Name a file that a run wrote."
+        raise RecordError(message) from None
+    version = fields.get("version") if isinstance(fields, dict) else None
+    if type(version) is not int:  # True is an int as well, and equal to 1
+        message = f"{name} is not a record: it states no version. Name a file that a run wrote."
+        raise RecordError(message)
+    if version != RECORD_FORMAT_VERSION:
+        message = (
+            f"{name} is a record of version {version}, and this release reads version "
+            f"{RECORD_FORMAT_VERSION}. Use the release that wrote it; see {_REFERENCE}."
+        )
+        raise RecordError(message)
+    return dict(fields)
+
+
+def digest(value: object) -> str:
+    """Return the SHA-256 of a JSON value, in the one form the reference gives it."""
+    text = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(_utf8(text)).hexdigest()
+
+
+def _utf8(text: str) -> bytes:
+    # Half a surrogate pair, as in a file name that is not UTF-8, has no form in UTF-8. What takes
+    # its place, a backslash and its number, is the escape JSON has for it, so nothing is lost.
+    return text.encode("utf-8", errors="backslashreplace")
+
+
+def _with_hash(fields: dict[str, object]) -> dict[str, object]:
+    # Of the redacted fields: whoever has only the record can compute it again.
+    return {**fields, "hash": digest(fields)}
+
+
+def _judge(judge: Judge, redactor: Redactor) -> dict[str, object]:
+    settings = judge.settings()
+    return {key: v if key == "kind" else redactor.text(v) for key, v in settings.items()}
+
+
+def _event(event: Event, redactor: Redactor) -> dict[str, object]:
+    hide = redactor.text
+    if not isinstance(event, Action):
+        return {"text": hide(event.text), "type": "message"}
+    fields: dict[str, object] = {
+        "input": redactor.value(event.input),
+        "result": hide(event.result),
+        "status": event.status,
+        "tool": hide(event.tool),
+        "type": "action",
+    }
+    if event.command is not None:
+        fields["command"] = hide(event.command)
+    return fields
+
+
+def _cut(value: object) -> object:
+    """Return a redacted value with its long texts cut."""
+    if isinstance(value, str) and len(value) > _MAX_TEXT:
+        return f"{value[:_MAX_TEXT]}… [{len(value) - _MAX_TEXT} more characters]"
+    if isinstance(value, dict):
+        return {_cut(key): _cut(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_cut(item) for item in value]
+    return value
+
+
+def _number(value: float) -> float:
+    """Return a whole number without its ``.0``, as every reader of JSON would write it."""
+    return int(value) if value.is_integer() else value

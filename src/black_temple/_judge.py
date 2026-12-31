@@ -6,7 +6,7 @@ import enum
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from fnmatch import fnmatchcase
 from types import MappingProxyType
 from typing import TYPE_CHECKING
@@ -45,6 +45,10 @@ class Judge:
     command: str = ""
     tool: str = ""
     input: str = ""
+
+    def settings(self) -> dict[str, str]:
+        """Return the keys it was given with their values, as the experiment file has them."""
+        return {key: value for key, value in asdict(self).items() if value}
 
 
 @dataclass(frozen=True)

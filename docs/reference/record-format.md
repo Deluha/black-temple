@@ -1,6 +1,153 @@
 # Record format
 
-```{note}
-Placeholder. The record — what a trial leaves behind: what the agent was given, what it did and how
-it was judged — is written in Phase 2. It starts at record-format version 1.
+A record is what one trial leaves behind: what the agent was given, what it did, and how that was judged.
+It is a JSON file in UTF-8 with sorted keys. This page is the reference of record-format version 1.
+
+## Where records are
+
+`black-temple run` makes one folder per run, named after its start in UTC, in the folder the
+[experiment file](experiment-file.md#records) names, and one file per trial in it:
+
+```text
+.black-temple/records/
+  .gitignore
+  20261231T140512Z-3f9a/
+    note-1.json
+    note-2.json
 ```
+
+## Sample
+
+```json
+{
+  "changes": [{"kind": "added", "path": "notes.txt"}],
+  "cost": 0.021,
+  "events": [
+    {
+      "input": {"content": "hello\n", "file_path": "notes.txt"},
+      "result": "File created",
+      "status": "done",
+      "tool": "Write",
+      "type": "action"
+    },
+    {"text": "I created notes.txt.", "type": "message"}
+  ],
+  "judgement": {
+    "judges": [
+      {
+        "evidence": "notes.txt contains it",
+        "judge": {"kind": "file-contains", "path": "notes.txt", "text": "hello"},
+        "passed": true
+      }
+    ],
+    "message": null,
+    "outcome": "passed",
+    "reason": null
+  },
+  "runner": {
+    "hash": "5d1c…",
+    "model": "claude-example",
+    "name": "claude-code",
+    "settings": {"permission-mode": "acceptEdits"},
+    "version": "2.1.0"
+  },
+  "seconds": 11.4,
+  "setup": {"files": 42, "hash": "9b74…"},
+  "started": "2026-12-31T14:05:12Z",
+  "task": {
+    "hash": "c0ff…",
+    "judges": [{"kind": "file-contains", "path": "notes.txt", "text": "hello"}],
+    "name": "note",
+    "prompt": "Create notes.txt with one line that says hello.",
+    "timeout": 300
+  },
+  "trial": 1,
+  "version": 1
+}
+```
+
+## Fields
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | integer | The record-format version: `1` |
+| `trial` | integer | The number of this trial of its task, from 1 |
+| `started` | text | When the trial started, in UTC |
+| `seconds` | number | How long it took |
+| `cost` | number or null | What it cost in US dollars, as the harness estimates it; null where it does not say |
+| `task` | object | What the agent was asked, with the task's own settings, and `hash` |
+| `setup` | object | The copy the agent worked in: the number of `files`, and `hash` |
+| `runner` | object | What ran the trial: `name`, `settings`, `hash`, and the `version` and `model` the harness reported, or null |
+| `events` | array | What the agent did and said, [in order](#events) |
+| `changes` | array | The files that differ after the trial: `path`, and `kind`, one of `added`, `changed` and `deleted` |
+| `judgement` | object | [The outcome](#judgement) and why |
+
+### Events
+
+| `type` | Other fields |
+|---|---|
+| `action` | `tool`, `input` (an object), `status`, `result` (text); `command` (text) where the call runs a command |
+| `message` | `text` |
+
+`status` is `done`, `failed`, `refused` (the harness did not allow it, so it did not happen) or `unfinished`
+(the trial ended first).
+
+### Judgement
+
+| Field | Meaning |
+|---|---|
+| `outcome` | `passed`: every judge said yes. `failed`: at least one said no. `error`: the trial could not be judged |
+| `judges` | Each judge as the experiment file has it, whether it `passed`, and the `evidence`; empty for an error |
+| `reason` | For an error: `timeout`, `not-started`, `unreadable`, `harness-error` or `budget`; else null |
+| `message` | For an error: what happened, in words; else null |
+
+An `error` is never counted as passed or failed.
+
+### Hashes
+
+Every hash is a SHA-256 in hexadecimal.
+
+- `setup.hash` covers the path and content of every file of the copy, before the agent starts: for each
+  file, sorted by path, the path, a zero byte, the hash of the content in hexadecimal and a newline. A link
+  counts as its target, after `link:`.
+- `task.hash` covers the other fields of `task`, and `runner.hash` those of `runner`, as they stand in the record:
+  JSON with sorted keys, no blanks between the parts and no escapes for non-ASCII characters.
+
+## Redaction
+
+A record is redacted before it is written. Hidden, as `[redacted]`:
+
+- the values of the environment variables the experiment file passes on, and of every other variable
+  whose name looks like a secret's (`…TOKEN`, `…SECRET`, `…PASSWORD`, `…KEY` and the like), where they
+  have at least 8 characters;
+- texts shaped like a known credential: API keys and access tokens of common services, private keys, bearer
+  tokens, a password in a URL or an assignment;
+- the value of an input field named like a secret.
+
+The path of the disposable copy is removed, so paths read as relative ones. The home folder becomes `~`, and
+the names of the user and the machine become `[user]` and `[host]` where they have at least 3 characters and
+are not common ones such as `root`.
+
+Only free text is redacted, the keys inside an action's `input` included. What the format itself fixes
+stays as it is: field names, fixed values such as an outcome or a kind of judge, and the names of the
+runner and of its settings.
+
+A text of more than 10,000 characters in `events` is cut, and says how much is missing. An `input` nested more
+than 100 deep becomes `[nested too deeply]`, a number of several hundred digits
+`[a number that is too long]`, and a date a text.
+
+This is a net with holes: no pattern knows every secret. Known to slip through are:
+
+- a password with nothing that marks it: `password hunter2` with only a blank between, as in a `.netrc`
+  file, or `<password>…</password>`;
+- a password that holds `&name=`, or a quote followed by punctuation; one in a URL that holds `/` or `"`;
+- a percent-encoded assignment (`access_token%3D…`), the `"auth"` entry of a Docker configuration shown as
+  text, and the later parts of a signed `Authorization` header;
+- an assignment with a colour code between the name and its `=`.
+
+Look at a record before you publish it.
+
+## Reading a record
+
+A reader ignores a field it does not know; `black-temple verify`, from Phase 5 of the roadmap, still
+covers it. A file of another version is refused with an error that says so.
