@@ -13,7 +13,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `black_temple/__init__.py` | — | The public API: re-exports and `__all__` | 0 |
 | `_errors.py` | — | The exception hierarchy, rooted at `BlackTempleError` | 1 |
 | `_exit_codes.py` | — | The exit-code table | 1 |
-| (per contract) | — | The other registries R1 names, each beside its contract: outcomes and kinds of judge in `_judge.py`, reasons for an error in `_runner/contract.py`, runners in `_runner/registry.py`; where operators (Phase 3) and betrayals (Phase 4) live is settled at that phase's sign-off | 2–4 |
+| (per contract) | — | The other registries R1 names, each beside its contract: outcomes and kinds of judge in `_judge.py`, reasons for an error in `_runner/contract.py`, runners in `_runner/registry.py`, operators in `_mutate/registry.py`; where betrayals (Phase 4) live is settled at that phase's sign-off | 2–4 |
 | `_text.py` | — | Text from the setup made safe to show, for messages and the console | 1 |
 | `_console.py` | — | Console message helpers and the codename banner | 1 |
 | `_setup/` | High Warlord Naj'entus | Discovery of the files that make up a setup; the rule model and its stable identifiers | 1 |

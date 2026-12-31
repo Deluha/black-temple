@@ -7,7 +7,7 @@ import hashlib
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
@@ -58,8 +58,42 @@ class Rule:
     """The rule as written, without its own list marker or outer table pipes."""
 
 
+@dataclass(frozen=True)
+class Placed:
+    """A rule and the lines it takes."""
+
+    rule: Rule
+
+    last: int
+    """The line the rule ends on; it starts on ``rule.line``. What stands between the two and says
+    nothing, such as a comment, is not in the rule's text."""
+
+
+@dataclass(frozen=True)
+class Section:
+    """A heading of any level with the rules up to the next one."""
+
+    heading: str
+
+    first: int
+    """The line the heading starts on; 0 for what stands above the first heading."""
+
+    last: int
+    """The line the heading ends on, which is a later one when it is underlined."""
+
+    rules: tuple[Placed, ...]
+
+
 def split(path: str, text: str) -> list[Rule]:
     """Return the rules of the file ``path`` with the content ``text``, in line order."""
+    return [placed.rule for section in outline(path, text) for placed in section.rules]
+
+
+def outline(path: str, text: str) -> list[Section]:
+    """Return the sections of a file in line order, those without a rule included.
+
+    What stands above the first heading is always the first section, even when it is empty.
+    """
     splitter = _Splitter()
     for (number, line, region), (_, below, region_below) in pairwise(
         (*classify(text), (0, "", Region.TEXT))
@@ -72,16 +106,23 @@ def split(path: str, text: str) -> list[Rule]:
             header = "|" in line and region_below in _WRITTEN and _is_delimiter_row(below, line)
             splitter.text(number, line, header=header)
     seen: Counter[str] = Counter()
-    rules = []
-    for draft in splitter.drafts:
+    return [
+        Section(section.heading, section.first, section.last, tuple(_placed(path, section, seen)))
+        for section in splitter.sections
+    ]
+
+
+def _placed(path: str, section: _DraftSection, seen: Counter[str]) -> Iterator[Placed]:
+    """Yield the rules among a section's drafts; ``seen`` counts the identical ones of the file."""
+    for draft in section.drafts:
         content = "\n".join(draft.lines)
         if not draft.lines or (not draft.is_kept and is_bare_markup(content)):
             continue
         digest = hashlib.sha256(normalise(content).encode()).hexdigest()[:10]
         seen[digest] += 1
         suffix = f"-{seen[digest]}" if seen[digest] > 1 else ""
-        rules.append(Rule(f"{path}#{digest}{suffix}", path, draft.line, draft.heading, content))
-    return rules
+        rule = Rule(f"{path}#{digest}{suffix}", path, draft.first, section.heading, content)
+        yield Placed(rule, draft.last)
 
 
 def normalise(text: str) -> str:
@@ -144,10 +185,18 @@ def _blocks(text: str) -> Iterator[tuple[str, bool]]:
 
 @dataclass
 class _Draft:
-    line: int
-    heading: str
+    first: int
+    last: int
     lines: list[str]
     is_kept: bool = False  # it has code, or is a table row: its cells were judged one by one
+
+
+@dataclass
+class _DraftSection:
+    heading: str
+    first: int
+    last: int
+    drafts: list[_Draft] = field(default_factory=list)
 
 
 class _Open(enum.Enum):
@@ -164,13 +213,15 @@ class _Splitter:
     """Collects the rules of one file, line by line."""
 
     def __init__(self) -> None:
-        self.drafts: list[_Draft] = []
-        self._heading = ""
-        self._has_rule = False  # in this section
+        self.sections = [_DraftSection("", 0, 0)]
         self._open = _Open.NOTHING
         self._indent = 0  # of the open item's marker
         self._lazy = False  # whether an unindented line still continues the open item
         self._gaps = 0
+
+    @property
+    def _drafts(self) -> list[_Draft]:
+        return self.sections[-1].drafts
 
     def gap(self) -> None:
         """Take a line that says nothing: a blank line, a comment or front matter."""
@@ -179,11 +230,11 @@ class _Splitter:
 
     def code(self, number: int, line: str) -> None:
         """Take a line of code: it belongs to the rule before it, if its section has one."""
-        if self._has_rule:
-            self._extend(line)
+        if self._drafts:
+            self._extend(number, line)
         else:
             self._start(number, [line], _Open.NOTHING)
-        self.drafts[-1].is_kept = True
+        self._drafts[-1].is_kept = True
         self._end_paragraph()
 
     def text(self, number: int, line: str, *, header: bool) -> None:
@@ -194,33 +245,34 @@ class _Splitter:
         if self._open is _Open.TABLE_HEADER:  # so this is the delimiter row
             self._open = _Open.TABLE
         elif self._open is _Open.ITEM and indent > self._indent:
-            self._extend(content)
+            self._extend(number, content)
             self._lazy = True
         elif indent >= CODE_INDENT or not self._starts_block(number, content, indent):
             self._plain(number, content, header=header)
 
     def _plain(self, number: int, content: str, *, header: bool) -> None:
         if self._open is _Open.ITEM and self._lazy:
-            self._extend(content)
+            self._extend(number, content)
         elif self._open is _Open.TABLE:
             row = content.removeprefix("|").removesuffix("|").strip()
             # Each cell on its own: "[WARN]:" beside "retry" is no link definition.
             if any(cell.strip() and not is_bare_markup(cell) for cell in _cells(content)):
                 self._start(number, [row], _Open.TABLE)
-                self.drafts[-1].is_kept = True
+                self._drafts[-1].is_kept = True
         elif header:
             self._open = _Open.TABLE_HEADER
         elif self._open is _Open.PARAGRAPH:
-            self._extend(content)
+            self._extend(number, content)
         else:
             self._start(number, [content], _Open.PARAGRAPH)
 
     def _starts_block(self, number: int, content: str, indent: int) -> bool:
         """Take a heading, a thematic break or a list item; return whether it was one."""
         if (title := heading(content)) is not None:
-            self._start_section(title)
+            self._start_section(title, number, number)
         elif self._open is _Open.PARAGRAPH and SETEXT.fullmatch(content):
-            self._start_section(" ".join(self.drafts.pop().lines))
+            title_draft = self._drafts.pop()
+            self._start_section(" ".join(title_draft.lines), title_draft.first, number)
         elif THEMATIC_BREAK.fullmatch(content):
             self._open = _Open.NOTHING
         elif (item := _ITEM.fullmatch(content)) and (
@@ -233,19 +285,18 @@ class _Splitter:
             return False
         return True
 
-    def _start_section(self, title: str) -> None:
-        self._heading = title
-        self._has_rule = False
+    def _start_section(self, title: str, first: int, last: int) -> None:
+        self.sections.append(_DraftSection(title, first, last))
         self._open = _Open.NOTHING
 
     def _start(self, number: int, lines: list[str], block: _Open) -> None:
-        self.drafts.append(_Draft(number, self._heading, lines))
-        self._has_rule = True
+        self._drafts.append(_Draft(number, number, lines))
         self._open = block
         self._gaps = 0
 
-    def _extend(self, line: str) -> None:
-        lines = self.drafts[-1].lines
+    def _extend(self, number: int, line: str) -> None:
+        self._drafts[-1].last = number
+        lines = self._drafts[-1].lines
         if lines:
             lines += [""] * self._gaps
         self._gaps = 0

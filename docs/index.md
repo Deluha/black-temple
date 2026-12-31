@@ -23,6 +23,7 @@ compatibility
 reference/experiment-file
 reference/record-format
 reference/report-schema
+reference/operators
 reference/api/black_temple/index
 ```
 

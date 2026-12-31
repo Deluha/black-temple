@@ -9,6 +9,9 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 
 ### Added
 
+- Phase 3, Illidan: the contract of the mutation operators and the first one, `remove-rule`, which takes one
+  rule out of a guidance file and leaves every other rule as it was. No command uses it yet. See the
+  [reference](docs/reference/operators.md).
 - Phase 2, Supremus: `black-temple run` gives an agent the tasks of an experiment file in disposable
   copies of the setup, judges what it did without asking a model, and stops at a budget. What it does not
   copy, and a copy it cannot remove, it names. Runners: Claude Code without a terminal, and a scripted one
