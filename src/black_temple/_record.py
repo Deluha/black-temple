@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import stat
 from dataclasses import dataclass
 from datetime import UTC
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from black_temple._errors import BlackTempleError
+from black_temple._redact import MARKS
 from black_temple._runner.contract import Action
 from black_temple._versions import RECORD_FORMAT_VERSION
 
@@ -30,6 +32,7 @@ STARTED = "%Y-%m-%dT%H:%M:%SZ"
 """How a record writes when its trial started, in UTC."""
 
 _MAX_TEXT = 10_000  # characters
+_CUT = re.compile(r"… \[[0-9]+ more characters\]")
 # Bytes. A record may hold all a harness printed, of which the program runner keeps 32 MiB.
 _MAX_SIZE = 64 * 1024 * 1024
 _REFERENCE = "docs/reference/record-format.md"
@@ -289,6 +292,15 @@ def _cut(value: object) -> object:
     if isinstance(value, list):
         return [_cut(item) for item in value]
     return value
+
+
+def was_shortened(value: object) -> bool:
+    """Return whether a value of a record has a text that was cut or redacted, however deep."""
+    if isinstance(value, str):
+        return bool(_CUT.fullmatch(value, _MAX_TEXT)) or any(mark in value for mark in MARKS)
+    if isinstance(value, dict):
+        return any(was_shortened(key) or was_shortened(item) for key, item in value.items())
+    return isinstance(value, list) and any(was_shortened(item) for item in value)
 
 
 def _number(value: float) -> float:

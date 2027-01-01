@@ -82,7 +82,8 @@ This covers only what --betrayal names: 2 of the 8 betrayals there are.
 ```
 
 `black-temple verify` checks the records of a run against each other and, with `--hash`, against the hash that
-the run printed.
+the run printed. It also checks that a [report](https://github.com/Deluha/black-temple/blob/main/docs/reference/report-schema.md)
+follows from the records it names; no command writes a report yet.
 
 The commands, what they find and their exit codes are in the
 [user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).

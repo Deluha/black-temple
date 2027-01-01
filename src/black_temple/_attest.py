@@ -87,7 +87,10 @@ class Checked:
     records: int
     """How many records there should be; 0 where the manifest does not say."""
     hash: str | None
-    """The SHA-256 of the manifest, or of the one record; None where it cannot be read."""
+    """The SHA-256 of the manifest, or of the one record; None where it cannot be read, and for a
+    report."""
+    notes: tuple[Fault, ...] = ()
+    """What a record of a report no longer shows, which is no fault."""
 
 
 class _AmbiguousError(RecordError):
@@ -125,7 +128,7 @@ def check_run(folder: Path, expected: str | None) -> Checked:
     faults: list[Fault] = []
     found = None
     try:
-        content = _content(manifest)
+        content = read_content(manifest)
         found = file_hash(content)
         faults += _compared(MANIFEST, found, expected)
         listed = _listed(content)
@@ -160,7 +163,7 @@ def check_record(file: Path, expected: str | None) -> Checked:
         message = f"{file} is the manifest of a run, not a record. Name its folder instead."
         raise RecordError(message)
     try:
-        content = _content(target)
+        content = read_content(target)
     except RecordError as err:
         return Checked((Fault(file.name, str(err), checked=False),), 1, None)
     found = file_hash(content)
@@ -170,13 +173,25 @@ def check_record(file: Path, expected: str | None) -> Checked:
 
 def _check_listed(file: Path, wanted: str) -> list[Fault]:
     try:
-        content = _content(file)
+        content = read_content(file)
     except RecordError as err:
         return [Fault(file.name, str(err), checked=False)]
-    faults = _examine(file.name, content)
+    return check_content(file.name, content, wanted, "the manifest lists")
+
+
+def check_content(name: str, content: bytes, wanted: str, source: str) -> list[Fault]:
+    """Check a record against itself and against the SHA-256 it is ``wanted`` to have.
+
+    Args:
+        name: What to call the file.
+        content: What is in it.
+        wanted: The hash.
+        source: What the hash is from, as in "the one that the manifest lists".
+    """
+    faults = _examine(name, content)
     if file_hash(content) == wanted:
         return faults
-    differs = Fault(file.name, "its SHA-256 is not the one that the manifest lists.")
+    differs = Fault(name, f"its SHA-256 is not the one that {source}.")
     # That it cannot be checked any further matters no more: it is not what the run wrote.
     return [differs, *(fault for fault in faults if fault.checked)]
 
@@ -187,7 +202,12 @@ def _compared(name: str, found: str, expected: str | None) -> list[Fault]:
     return [Fault(name, "its SHA-256 is not the one given with --hash.")]
 
 
-def _content(file: Path) -> bytes:
+def read_content(file: Path) -> bytes:
+    """Return the content of a file that a run or a command wrote.
+
+    Raises:
+        RecordError: It is a link, too large or cannot be read; the message calls it "it".
+    """
     try:
         return read_file(file, "it")
     except OSError as err:
@@ -206,7 +226,7 @@ def _listed(content: bytes) -> dict[str, str]:
         "Restore it from a copy, or check each record alone."
     )
     try:
-        fields = _load(content.decode("utf-8"))
+        fields = load_strictly(content.decode("utf-8"))
     except (ValueError, RecursionError, _AmbiguousError):
         raise RecordError(message) from None  # the original error carries the whole text
     version = fields.get("version") if isinstance(fields, dict) else None
@@ -237,7 +257,7 @@ def _listed(content: bytes) -> dict[str, str]:
 def _examine(name: str, content: bytes) -> list[Fault]:
     """Return what is wrong within a record."""
     try:
-        fields = read_record(content.decode("utf-8"), "it", load=_load)
+        fields = read_record(content.decode("utf-8"), "it", load=load_strictly)
         faults = [Fault(name, text) for text in _inconsistencies(fields)]
     except _AmbiguousError as err:
         return [Fault(name, str(err))]
@@ -304,7 +324,7 @@ def _is_older(fields: Mapping[str, object]) -> bool:
     )
 
 
-def _load(text: str) -> object:
+def load_strictly(text: str) -> object:
     """Return a JSON value that every reader sees alike.
 
     Raises:

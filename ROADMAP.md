@@ -714,8 +714,8 @@ Decided (2027-01-01, by the session under the owner's delegation; the owner can 
   stands in code spans, so it can neither mention anybody nor add markup.
 - **Verifying a report.** `verify` tells a report from a record by its `kind`. It looks for the records in
   `--records FOLDER` (default: `.black-temple/records`), checks each one and its hash, and decides every
-  verdict again by the rule that made it. Where a cut text hides why a trial counted, it says so; that is
-  no fault. It cannot see a trial that the report does not name.
+  verdict again by the rule that made it. Where a cut or redacted text hides why a trial counted, it says
+  so; that is no fault. It cannot see a trial that the report does not name.
 - **A change and what it affects.** `--since REVISION` on `measure` and `rehearse` compares the working
   tree with exactly that revision. A rule is affected if its text or place among the files is new; a
   file-level item if its file changed. A betrayal tests the setup as a whole, so any changed setup file

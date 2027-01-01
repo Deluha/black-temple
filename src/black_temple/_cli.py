@@ -18,6 +18,7 @@ from black_temple._commands.rehearse import run_rehearsal
 from black_temple._commands.run import run_tasks
 from black_temple._commands.survey import LISTED, run_survey
 from black_temple._commands.verify import run_verification
+from black_temple._config import RECORDS
 from black_temple._mutate.registry import DEFAULT_OPERATOR, OPERATORS
 from black_temple._redact import Secrets
 
@@ -165,19 +166,28 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
 
     command = commands.add_parser(
         "verify",
-        help="check that the records of a run agree with each other, without running a model",
+        help="check the records of a run, or a report against its records, without running a model",
         description=(
-            "Check that the records of a run agree with their manifest and each with itself, or "
-            "that one record does with itself. It runs no model and changes nothing."
+            "Check that the records of a run agree with their manifest and each with itself, that "
+            "one record does with itself, or that the findings of a report follow from the records "
+            "it names. It runs no model and changes nothing."
         ),
         allow_abbrev=False,
     )
-    command.add_argument("path", metavar="PATH", help="the folder of a run, or one record")
+    command.add_argument("path", metavar="PATH", help="the folder of a run, one record or a report")
     command.add_argument(
         "--hash",
         metavar="HASH",
         type=_sha256,
         help="the SHA-256 you kept: of the run's manifest, or of the one record",
+    )
+    command.add_argument(
+        "--records",
+        metavar="FOLDER",
+        help=(
+            "for a report: the folder that holds the folders of the runs, by default "
+            f"{RECORDS} in the current directory"
+        ),
     )
     _add_shared(command, quiet="print the problems only")
     command.set_defaults(run=run_verification)

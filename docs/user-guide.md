@@ -526,10 +526,11 @@ When several apply, 2 wins, then 1, then 3.
 black-temple verify .black-temple/records/20261231T140512Z-3f9a               # the records of one run
 black-temple verify .black-temple/records/20261231T140512Z-3f9a --hash 5f0c6f4a…   # against the hash you kept
 black-temple verify note-2.json                                              # one record
+black-temple verify report.json                                              # a report and its records
 ```
 
-`verify` reads the records of a run and checks that they agree with each other. It runs no model, starts no
-program and changes nothing:
+`verify` reads the records of a run and checks that they agree with each other, or that a
+[report](#verify-a-report) follows from its records. It runs no model, starts no program and changes nothing:
 
 ```text
 2 records: they agree with the manifest and each with itself.
@@ -558,9 +559,48 @@ folders of those runs too, or measure with `--fresh`, which is the only way for 
 
 One record alone is checked against itself. The hash printed for it is the one that the manifest lists.
 
+### Verify a report
+
+A [report](reference/report-schema.md) names each record it rests on, with its SHA-256. No command writes a
+report yet. `verify` reads the records it names and decides everything again that follows from them: what each
+trial came to, the verdicts and the exit code.
+
+```text
+24 records: the report agrees, and its findings follow.
+This does not show whether there were trials that the report does not name.
+```
+
+The records are looked for in `.black-temple/records` in the current directory. Give another folder with
+`--records`: the one that holds the folders of the runs, not the folder of one run.
+
+Each of these is a problem:
+
+- a record has another SHA-256 than the one in the report, or does not agree with itself;
+- a trial in the report has another outcome, task, setup, operator, runner or betrayal than its record, or is
+  listed twice in one comparison;
+- a verdict, the kind of a finding or the exit code is not the one that the trials listed give.
+
+A problem within the report is named by its place, and places count from 1: `findings[1].comparisons[2].verdict`
+is the verdict in the second comparison of the first finding.
+
+A record that is missing or cannot be read leaves the report unchecked, and the exit code is 2. So does a report
+of another version, or one that is not as a command writes it. A record
+[cuts long texts](reference/record-format.md#fields) and [hides](reference/record-format.md#redaction) secrets and
+the names of the user and the machine. Where only such a text can have shown that a trial counts, or that the
+agent made the canary, `verify` says so, and that is no problem.
+
+**What it does not prove.** `verify` cannot see a trial that the report leaves out, and whoever can change the
+records as well can make both agree. It compares the rules of a finding, but not the path, line and heading beside
+them, so go by the rules where it matters. Against changed records, also verify the folder of each run with the
+`--hash` you kept. A survey names no records, so only the form of its report and its exit code are checked. What
+is compared, field by field, is in the [reference](reference/report-schema.md#verifying).
+
+### Flags and exit codes of `verify`
+
 | Flag | Effect |
 |---|---|
-| `--hash HASH` | The SHA-256 you kept: of the run's manifest, or of the one record |
+| `--hash HASH` | The SHA-256 you kept: of the run's manifest, or of the one record; not for a report |
+| `--records FOLDER` | For a report only: the folder that holds the folders of the runs, by default `.black-temple/records` in the current directory |
 | `-q`, `--quiet` | Print the problems only |
 | `--no-color` | Print without colour, as for the survey |
 
@@ -568,7 +608,7 @@ One record alone is checked against itself. The hash printed for it is the one t
 |---|---|
 | 0 | Everything agrees |
 | 1 | At least one problem |
-| 2 | It could not be checked: there is no manifest, a file cannot be read or is of another version, or a record is from before records had a hash |
+| 2 | It could not be checked: there is no manifest, a file is missing or cannot be read or is of another version, a record is from before records had a hash, or a flag does not fit the path |
 
 When both apply, 2 wins.
 

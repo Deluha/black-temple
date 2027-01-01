@@ -182,6 +182,22 @@ def _why_idle(rules: Sequence[Rule], given: Iterable[Rule], operator: Operator) 
     return f"{operator.name} has nothing to change in the rules it exercises"
 
 
+def together(comparisons: Iterable[Verdict]) -> Verdict:
+    """Return the verdict on a change: one drop is enough, its absence takes all tasks."""
+    verdicts = set(comparisons)
+    if Verdict.LOAD_BEARING in verdicts:
+        return Verdict.LOAD_BEARING
+    return Verdict.INERT if verdicts == {Verdict.INERT} else Verdict.UNDECIDED
+
+
+def exit_code(changes: Iterable[Verdict]) -> ExitCode:
+    """Return what the verdicts on all changes come to, errors aside."""
+    verdicts = set(changes)
+    if Verdict.INERT in verdicts:
+        return ExitCode.FINDINGS
+    return ExitCode.BUDGET if Verdict.UNDECIDED in verdicts else ExitCode.NOTHING
+
+
 @dataclass(frozen=True)
 class Attempt:
     """An item whose change can be made, with a comparison for each of its tasks."""
@@ -192,11 +208,8 @@ class Attempt:
 
     @property
     def verdict(self) -> Verdict:
-        """What its comparisons say together: one drop is enough, its absence takes all tasks."""
-        verdicts = {comparison.verdict for comparison in self.comparisons}
-        if Verdict.LOAD_BEARING in verdicts:
-            return Verdict.LOAD_BEARING
-        return Verdict.INERT if verdicts == {Verdict.INERT} else Verdict.UNDECIDED
+        """What its comparisons say together."""
+        return together(comparison.verdict for comparison in self.comparisons)
 
     @property
     def judged_parts(self) -> tuple[Attempt, ...]:
@@ -324,7 +337,4 @@ class Measurement(Experiment):
             for comparison in attempt.comparisons
         ):
             return ExitCode.ERROR
-        verdicts = {attempt.verdict for attempt in attempts}
-        if Verdict.INERT in verdicts:
-            return ExitCode.FINDINGS
-        return ExitCode.BUDGET if Verdict.UNDECIDED in verdicts else ExitCode.NOTHING
+        return exit_code(attempt.verdict for attempt in attempts)

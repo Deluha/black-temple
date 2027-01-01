@@ -21,6 +21,7 @@ from black_temple._record import (
     read_record,
     record,
     record_text,
+    was_shortened,
 )
 from black_temple._redact import Redactor
 from black_temple._runner.contract import Action, Message, Reason, Session, Status
@@ -257,6 +258,7 @@ def test_a_long_text_is_cut_after_its_secrets_are_hidden(redactor: Redactor) -> 
     assert "hunter" not in text
     assert text.count("[4992 more characters]") == 0
     assert text.count(f"[{len(long) - len(SECRET) + len('[redacted]') - 10_000} more") == 4
+    assert all(was_shortened(event) for event in cast("list[object]", fields["events"]))
 
 
 def test_a_text_at_the_limit_and_a_long_prompt_are_whole(redactor: Redactor) -> None:
@@ -265,6 +267,19 @@ def test_a_text_at_the_limit_and_a_long_prompt_are_whole(redactor: Redactor) -> 
     fields = record(replace(PASSED, task=task, session=session), redactor)
     assert cast("dict[str, object]", fields["task"])["prompt"] == "x" * 20_000
     assert fields["events"] == [{"previous": None, "text": "y" * 10_000, "type": "message"}]
+    assert not was_shortened(fields["events"])
+    assert not was_shortened("… [5 more characters]")  # as an agent may write it
+    assert was_shortened(f"{'y' * 10_000}… [5 more characters]")
+
+
+def test_a_redacted_text_is_known_as_such() -> None:
+    redactor = Redactor((), COPY, environment={"USER": "illidan", "COMPUTERNAME": "sunwell"})
+    deep: object = "x"
+    for _ in range(200):
+        deep = [deep]
+    for value in ("by illidan", {"illidan": 1}, ["at sunwell"], {"key": "x"}, deep):
+        assert was_shortened(redactor.value(value))
+        assert not was_shortened(value)
 
 
 def test_a_date_and_half_a_character_can_be_written(redactor: Redactor) -> None:

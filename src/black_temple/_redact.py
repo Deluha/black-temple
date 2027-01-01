@@ -23,6 +23,10 @@ if TYPE_CHECKING:
 REDACTED = "[redacted]"
 _TOO_DEEP = "[nested too deeply]"
 _TOO_LONG = "[a number that is too long]"
+_USER = "[user]"
+_HOST = "[host]"
+MARKS = (REDACTED, _USER, _HOST, _TOO_DEEP)
+"""What stands where a text was that somebody may look for later."""
 
 _MIN_SECRET = 8  # a shorter value, such as "true", would blot out half the record
 _MIN_NAME = 3
@@ -223,9 +227,9 @@ class Redactor:
             home = re.compile(rf"{start}(?:{any_home})(?![\w-]|\.\w)", re.IGNORECASE)
             self._places.append((home, "~"))
         if user := _any_name(users):
-            self._places.append((re.compile(user), "[user]"))
+            self._places.append((re.compile(user), _USER))
         if host := _any_name(_host_names(environment)):
-            self._places.append((re.compile(host, re.IGNORECASE), "[host]"))
+            self._places.append((re.compile(host, re.IGNORECASE), _HOST))
 
     def text(self, text: str) -> str:
         """Return the text without what must not be shown.

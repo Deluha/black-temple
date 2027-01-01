@@ -118,7 +118,7 @@ def earlier_trials(
     }
     found: list[_Record] = []
     skipped = 0
-    for folder, file in _files(records):
+    for folder, file in record_files(records):
         try:
             record = _read(folder, file)
         except (BlackTempleError, OSError, ValueError, RecursionError):
@@ -144,8 +144,8 @@ def _is_whole(task: Task, fields: Mapping[str, object]) -> bool:
     return texts == (fields["name"], fields["prompt"], fields["judges"])
 
 
-def _files(records: Path) -> Iterator[tuple[str, os.DirEntry[str]]]:
-    """Yield what may be a record, with the name of its run's folder."""
+def record_files(records: Path) -> Iterator[tuple[str, os.DirEntry[str]]]:
+    """Yield what may be a record, with the name of its run's folder; no link leads to one."""
     for folder in _listing(records):
         if folder.is_dir(follow_symlinks=False):
             for file in _listing(Path(folder)):

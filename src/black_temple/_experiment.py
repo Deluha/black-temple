@@ -78,7 +78,7 @@ class Comparison:
     @property
     def sides(self) -> tuple[Side, Side]:
         """What counts of the unchanged and of the changed trials: those that could be judged."""
-        return _side(self.unchanged), _side(self.changed)
+        return side(t.outcome for t in self.unchanged), side(t.outcome for t in self.changed)
 
     def cannot_be_judged(self, cap: int) -> bool:
         """Return whether a setup has all its trials and each ended in an error of its own."""
@@ -293,6 +293,7 @@ class Experiment(Series):
             comparison.verdict = decision.verdict(*comparison.sides)
 
 
-def _side(trials: Iterable[Filed]) -> Side:
-    judged = [trial.outcome for trial in trials if trial.outcome is not Outcome.ERROR]
+def side(outcomes: Iterable[Outcome]) -> Side:
+    """Return what counts of the trials of one setup that ended so: an error says nothing."""
+    judged = [outcome for outcome in outcomes if outcome is not Outcome.ERROR]
     return Side(judged.count(Outcome.PASSED), len(judged))

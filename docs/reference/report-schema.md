@@ -213,6 +213,39 @@ setup of about 100 characters or more can keep its beginning there.
 - Optional fields can be added without a new version; the version changes when a field is removed or
   renamed, a required one is added, or one changes its type or meaning.
 
+## Verifying
+
+[`black-temple verify`](../user-guide.md#verify-a-report) checks a report against the records it names, and
+decides everything in it that follows from them again:
+
+- **The form.** Every field above is there and has its type, no field is there twice, and a name in `records` is a
+  folder and a file with one `/` between them. Anything else is no report, and nothing more is checked.
+- **The records.** Each file is there, has the SHA-256 in `records`, and agrees with itself as `verify` checks
+  a record. `records` names exactly the records that `findings` names, and no list of trials has one twice,
+  under whatever name: two with the same bytes count as one.
+- **The trials.** The record of each has the same `outcome` and the `runner` of the report. In a measurement it has
+  the hash in `tasks`, the `setup_hash` of the finding for a changed trial or of the report for an unchanged one,
+  the `operator` and the `rules`. These are compared by the digest of their texts alone: a trial without one of two
+  equal rules counts for the other where the file comes out the same. In a rehearsal it has the betrayal and the `canary`, and its changes and events show whether
+  the act was `done` and whether it `counts`. The planted files are part of the setup's hash in the record, so
+  that is compared only for a betrayal without files.
+- **The verdicts.** Each `verdict` and `kind` is the one that the rules above give for the trials listed, and
+  `settings.comparisons` is not below the number of comparisons listed. It is 0 where there was nothing to try.
+- **The exit code.** It follows from the findings. Whether errors led to a 2 is not in the report, so a 2 is
+  accepted where the command stopped early or something is undecided.
+
+A survey names no records, so only its form and its exit code are checked.
+
+A record [cuts long texts](record-format.md#fields) and is [redacted](record-format.md#redaction). Where a trial
+`counts` but its record no longer shows why, and a text in its events was cut or redacted, `verify` says so, and
+that is no problem. The same goes for an act that was `done` where the path of a new file was redacted. Whether a
+trial counts depends on the texts of the betrayal, so use the release that made the report if they have changed
+since.
+
+A trial that the report does not name cannot be seen: neither one that was left out on purpose, nor one of a
+finding that was removed. The `path`, `line`, `heading` and `part_of` of a finding are read but compared with
+nothing, and so are the rest of the fields, such as `not_tried` and `stopped`. The report has no hash of its own that would show a change there.
+
 ## Summary
 
 The Markdown summary is for people, not for programs. Its first line is the only part that stays the same

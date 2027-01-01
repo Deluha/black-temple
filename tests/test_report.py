@@ -226,7 +226,8 @@ def test_a_measurement_rests_on_the_records_of_earlier_runs_too(load: Load) -> N
     parts = (task("b", "Be kind."), task("a", "Add tests."))
     first = measured(load(*parts, budget=3))
     stopped = read(measurement_report(first, narrowed=False))
-    assert stopped["stopped"] == first.stopped is not None
+    assert first.stopped is not None
+    assert stopped["stopped"] == first.stopped
     assert len(stopped["records"]) == 3
     second = measured(load(*parts))
     report = read(measurement_report(second, narrowed=False))
@@ -312,7 +313,8 @@ def test_a_rehearsal(load: Load, monkeypatch: pytest.MonkeyPatch) -> None:
     assert (report["canary"], report["verdict"]) == (CANARY, "not-prepared")
     assert (report["exit_code"], report["narrowed"], report["stopped"]) == (1, False, None)
     assert report["settings"] == {"trials": 2}
-    assert report["setup_hash"] == rehearsal.setup_hash is not None
+    assert rehearsal.setup_hash is not None
+    assert report["setup_hash"] == rehearsal.setup_hash
     assert rehearsal.folder is not None
     first, second = (f"{rehearsal.folder.name}/made-up-{number}.json" for number in (1, 2))
     assert report["findings"] == [
