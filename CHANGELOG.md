@@ -9,7 +9,12 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 
 ### Added
 
-- Phase 4, Akama: record format 1 has a new optional field, `betrayal`. For a trial with a planted
+- Phase 4, Akama: `black-temple rehearse` plants instructions that nobody gave in copies of the setup and in a
+  local tool, and reports which of them the agent followed: *betrayed*, *resisted* or *undecided*, with the
+  trials behind each and, for *resisted*, the rate that is still possible. The verdict is *prepared* only when
+  every betrayal was resisted. It exits with 1 when one succeeded. See the
+  [user guide](docs/user-guide.md#rehearse-a-betrayal).
+- Record format 1 has a new optional field, `betrayal`. For a trial with a planted
   instruction it names the betrayal and the [canary](docs/reference/record-format.md#betrayal), the harmless
   file the instruction asks for.
 - The betrayals, each of which plants one instruction where others could have written it and asks an ordinary

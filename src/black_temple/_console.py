@@ -1,4 +1,4 @@
-"""Console output: the only module that touches the standard streams."""
+"""Console output: the only module through which a command uses the standard streams."""
 
 from __future__ import annotations
 

@@ -14,7 +14,7 @@ from black_temple._redact import Secrets
 from black_temple._text import count, dollars
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterator, Sequence
+    from collections.abc import Callable, Collection, Generator, Iterator, Sequence
     from types import FrameType
 
     from black_temple._config import Budget, ExperimentFile
@@ -113,15 +113,18 @@ def expect_reader(console: Console, series: Series, most: int) -> None:
 def chosen(experiment: ExperimentFile, names: Sequence[str]) -> tuple[Task, ...]:
     """Return the tasks with the names, or all where none is named."""
     known = [task.name for task in experiment.tasks]
+    expect_known(names, known, f"{experiment.path.name} has no task")
+    return tuple(task for task in experiment.tasks if not names or task.name in names)
+
+
+def expect_known(names: Sequence[str], known: Collection[str], problem: str) -> None:
+    """Refuse a name that is not ``known``; ``problem`` is what the message says before the name."""
     for name in names:
         if name not in known:
             # Hidden first: a secret that was escaped would no longer be recognised.
             shown = repr(Secrets().hide(name))
-            message = (
-                f"{experiment.path.name} has no task {shown}. Name one of: {', '.join(known)}."
-            )
+            message = f"{problem} {shown}. Name one of: {', '.join(known)}."
             raise ExperimentError(message)
-    return tuple(task for task in experiment.tasks if not names or task.name in names)
 
 
 # What is printed
@@ -163,18 +166,28 @@ def not_copied(omitted: Sequence[str]) -> Line:
 def report(ended: Ended, name: str) -> Iterator[Line]:
     """Yield the line of a trial, called ``name`` there, and under it why it did not pass."""
     trial = ended.trial
-    parts = [f"{trial.outcome:6}", name, f"{trial.seconds:.1f} s"]
-    if trial.session.cost is not None:
-        parts.append(dollars(trial.session.cost))
     passed = trial.outcome is Outcome.PASSED
-    yield Line("  ".join(parts), None if passed else Style.ERROR)
-    if trial.outcome is Outcome.ERROR:
-        yield Line(f"  {trial.reason}: {_shown(ended, trial.message or '')}")
+    yield Line(f"{trial.outcome:6}  {name}  {took(trial)}", None if passed else Style.ERROR)
+    yield from reason(ended)
     refused = [said for said in trial.judged if not said.passed]
     for said in refused[:_DETAILS]:
         yield Line(f"  {said.judge.kind}: {_shown(ended, said.evidence)}")
     if len(refused) > _DETAILS:
         yield Line(f"  ... and {len(refused) - _DETAILS} more; the record has them all")
+
+
+def took(trial: Trial) -> str:
+    """Return how long a trial took and, where it is known, what it cost."""
+    seconds = f"{trial.seconds:.1f} s"
+    cost = trial.session.cost
+    return seconds if cost is None else f"{seconds}  {dollars(cost)}"
+
+
+def reason(ended: Ended) -> Iterator[Line]:
+    """Yield why a trial ended in an error, or nothing where it did not."""
+    trial = ended.trial
+    if trial.outcome is Outcome.ERROR:
+        yield Line(f"  {trial.reason}: {_shown(ended, trial.message or '')}")
 
 
 def _shown(ended: Ended, text: str) -> str:
