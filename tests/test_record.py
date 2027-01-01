@@ -120,7 +120,8 @@ def test_only_a_changed_setup_has_a_variant_whose_paths_are_redacted() -> None:
         redactor = Redactor(("GIVEN",), COPY, environment=environment)
         changed = record(trial, redactor)
         path = "[user]" if user == "alice" else "alice"
-        assert changed.pop("variant") == {
+        variant = changed.pop("variant")
+        assert variant == {
             "operator": "remove-rule",
             "rules": [f"{path}/CLAUDE.md#0123456789", "[redacted]/CLAUDE.md#0123456789-2"],
         }
