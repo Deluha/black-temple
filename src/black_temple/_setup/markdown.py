@@ -1,4 +1,4 @@
-"""The one Markdown reader: regions, code, links, imports, anchors and emphasis.
+"""The one Markdown reader: regions, code, links, imports, anchors, tags and emphasis.
 
 It understands what guidance files use, not all of CommonMark; a link reference definition is known
 as one, but its target is not read. The text comes from the setup under survey, so every scan takes
@@ -60,7 +60,16 @@ _IMPORT = re.compile(r"(?<!\S)@((?:\\ |[^\s@])+)")
 _BEHIND_IMPORT = ".,;:!?)"  # punctuation that is no part of the path
 # Not that of a footnote, "[^1]: text", whose text is on the page.
 _LINK_LABEL = r"\[(?!\^|\s*\])(?:[^\[\]\\]|\\.)+\]"
-_OUTER_MARKS = re.compile(rf"^(?:[ \t>]|{MARKER}(?!\S))+", re.MULTILINE)
+_OUTER_MARK = rf"(?:[ \t>]|{MARKER}(?!\S))"
+_OUTER_MARKS = re.compile(rf"^{_OUTER_MARK}+", re.MULTILINE)
+_DEFINITION = rf"{_LINK_LABEL}:\s*(?:<[^<>\n]*>|{_BARE_TARGET})(?:\s+{_LINK_TITLE})?[ \t]*$"
+_LINK_DEFINITION = re.compile(rf"^{_OUTER_MARK}*{_DEFINITION}", re.MULTILINE)
+# Wider than CommonMark's, because guidance has names like <good_example>. It may go on in the next
+# line, but not behind a blank one.
+_ANY_TAG = re.compile(r"(?<!\\)<(/?)([A-Za-z][\w.-]*)(?=\s|/?>)(?:[^<>\n]|\n(?![ \t]*\n))*>")
+_ONLY_TAGS = re.compile(rf"(?:\s|{_ANY_TAG.pattern}|<!--(?:(?!-->).)*+-->)*+")
+# HTML gives these no closing tag.
+_VOID_TAG = re.compile("area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr")
 # One piece of what a reader of the page does not see. A text may be cut in several ways: "@a\ <b>"
 # is one import, or the import "@a\" and a tag. So the pieces are matched one by one and never taken
 # back; a repeat in the pattern would try every combination.
@@ -73,7 +82,7 @@ _BARE_PIECE = re.compile(
             r"<!--(?:-?>|(?s:.*?)-->)",
             _WHOLE_TAG.pattern,
             rf"(?!@[{_BEHIND_IMPORT}]+(?!\S)){_IMPORT.pattern}(?!\S)",
-            rf"^{_LINK_LABEL}:\s*(?:<[^<>\n]*>|{_BARE_TARGET})(?:\s+{_LINK_TITLE})?[ \t]*$",
+            rf"^{_DEFINITION}",
         )
     ),
     re.MULTILINE,
@@ -236,6 +245,47 @@ def imports(text: str) -> list[tuple[int, str]]:
     return [(line, target) for line, target in zip(lines, targets, strict=True) if target]
 
 
+class Tag(NamedTuple):
+    """An opening or a closing tag."""
+
+    line: int
+    """The line it starts on, counted from 1."""
+
+    name: str
+    """Its name in lower case."""
+
+    is_closing: bool
+
+    is_alone: bool
+    """Whether its line has nothing but tags and comments."""
+
+
+def tags(text: str) -> list[Tag]:
+    """Return every tag outside code and comments that has, or should have, a partner."""
+    source = _without_comments(text, code_spans=True)
+    found = [
+        match
+        for match in _ANY_TAG.finditer(source)
+        if not match[0].endswith("/>") and not _VOID_TAG.fullmatch(match[2].lower())
+    ]
+    lines = text.split("\n")
+    numbers = _lines_at(text, (match.start() for match in found))
+    alone = {number for number in set(numbers) if _ONLY_TAGS.fullmatch(lines[number - 1])}
+    return [
+        Tag(number, match[2].lower(), match[1] == "/", number in alone)
+        for number, match in zip(numbers, found, strict=True)
+    ]
+
+
+def link_definitions(text: str) -> set[int]:
+    """Return the number of every line that belongs to a link reference definition."""
+    source = _without_comments(text, code_spans=False)
+    found = list(_LINK_DEFINITION.finditer(source))
+    first = _lines_at(source, (match.start() for match in found))
+    last = _lines_at(source, (match.end() for match in found))
+    return {n for start, end in zip(first, last, strict=True) for n in range(start, end + 1)}
+
+
 def anchors(text: str) -> set[str] | None:
     """Return the :func:`anchor_key` of every anchor a link can name: headings and explicit ids.
 
@@ -317,8 +367,32 @@ def is_bare_markup(text: str) -> bool:
 
 def strip_emphasis(text: str) -> str:
     """Return ``text`` without its paired ``*`` and ``_`` markers; inline code stays as it is."""
-    outside, spans = _cut_code(text)
-    return _put_back(_without_emphasis(outside), spans)
+    outside, spans = cut_code(text)
+    return put_back(_without_emphasis(outside), spans)
+
+
+def cut_code(text: str, *, comments: bool = False) -> tuple[str, list[str]]:
+    """Return ``text`` with each inline code span reduced to one NUL, and the spans.
+
+    ``comments`` cuts out the comments as well.
+    """
+    text = text.replace("\0", "\ufffd")
+    outside = []
+    spans = []
+    position = 0
+    for start, end, width in _spans(text):
+        if not width and not comments:
+            continue
+        outside.append(text[position:start])
+        spans.append(text[start:end])
+        position = end
+    outside.append(text[position:])
+    return "\0".join(outside), spans
+
+
+def put_back(text: str, spans: list[str]) -> str:
+    """Return ``text`` with the spans in place of its NULs, of which it kept every one."""
+    return "".join(part + span for part, span in zip_longest(text.split("\0"), spans, fillvalue=""))
 
 
 def target_path(source: str, target: str) -> str | None:
@@ -563,6 +637,18 @@ def _masked_blocks(text: str, *, code_spans: bool, html: bool) -> Iterator[str]:
         yield "".join([*parts, block[position:]])
 
 
+def _without_comments(text: str, *, code_spans: bool) -> str:
+    """Return ``text`` masked with its HTML kept, and comments of several lines blanked as well."""
+    lines = masked(text, code_spans=code_spans, html=True).split("\n")
+    for number, line in enumerate(_scan(text)):
+        # Only a line that opens a comment has content here. One that ends on its line is masked.
+        if line.region is Region.COMMENT and (line.is_fence or not line.content):
+            goes_on = line.content or not line.is_fence
+            end = len(line.text) if goes_on else line.text.index("-->") + 3
+            lines[number] = " " * end + lines[number][end:]
+    return "\n".join(lines)
+
+
 def _spans(block: str) -> Iterator[tuple[int, int, int]]:
     """Yield start, end and delimiter width of every inline code span; a comment has width 0."""
     starts = [match.span() for match in _SPAN_START.finditer(block)]
@@ -667,14 +753,14 @@ def _heading_keys(title: str) -> Iterable[str] | None:
 
     Repeats are not numbered yet.
     """
-    outside, spans = _cut_code(title)
+    outside, spans = cut_code(title)
     bare = _TRAILING_ID.sub("", outside)
     shown = _as_shown(bare)
     if shown is None:
         return None
     # Some hosts take the id block for text, some all markup.
     names = (shown, shown + outside[len(bare) :], bare, outside)
-    readings = [_put_back(name, spans) for name in names]
+    readings = [put_back(name, spans) for name in names]
     lowered = [reading.lower() for reading in readings]
     # Python-Markdown and docutils drop what is not ASCII; of a title in another script nothing is
     # left. Docutils first replaces some letters.
@@ -706,27 +792,6 @@ def _decomposed(text: str, form: Literal["NFD", "NFKD"]) -> str:
     # One by one: normalising a long run of alternating marks at once takes quadratic time in some
     # Python releases, such as 3.11.9.
     return "".join(unicodedata.normalize(form, char) for char in text)
-
-
-def _cut_code(text: str) -> tuple[str, list[str]]:
-    """Return ``text`` with each inline code span reduced to one NUL, and the spans."""
-    text = text.replace("\0", "\ufffd")
-    outside = []
-    spans = []
-    position = 0
-    for start, end, width in _spans(text):
-        if not width:
-            continue
-        outside.append(text[position:start])
-        spans.append(text[start:end])
-        position = end
-    outside.append(text[position:])
-    return "\0".join(outside), spans
-
-
-def _put_back(text: str, spans: list[str]) -> str:
-    """Return ``text`` with the spans in place of its NULs, of which it kept every one."""
-    return "".join(part + span for part, span in zip_longest(text.split("\0"), spans, fillvalue=""))
 
 
 def _without_emphasis(text: str) -> str:

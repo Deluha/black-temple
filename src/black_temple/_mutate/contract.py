@@ -8,16 +8,17 @@ restores the line breaks of the file.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from black_temple._setup.markdown import imports
-from black_temple._setup.rules import outline
+from black_temple._setup.markdown import Tag, imports, link_definitions, tags
+from black_temple._setup.rules import outline, split
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 
-    from black_temple._setup.rules import Section
+    from black_temple._setup.rules import Placed, Section
 
 
 @dataclass(frozen=True)
@@ -68,27 +69,81 @@ class Operator:
     no change leaves the other rules and imports alone. It never raises for a target.
     """
 
+    rule_by_rule: str = ""
+    """The operator that tries each rule of a target alone, empty when a target is one rule."""
 
-def layout(text: str, sections: Sequence[Section], *, without: Sequence[str] = ()) -> Layout:
+
+def each_rule(path: str, text: str) -> list[Target]:
+    """Return every rule of a file as a target of its own."""
+    return [Target(path, rule.line, rule.heading, (rule.id,)) for rule in split(path, text)]
+
+
+def find_rule(sections: Sequence[Section], target: Target) -> Placed | None:
+    """Return the rule that is the whole target, None when there is none."""
+    return next((p for s in sections for p in s.rules if (p.rule.id,) == target.rules), None)
+
+
+def staying(text: str, lines: range) -> list[int] | None:
+    """Return which of these lines stay where they are when an operator takes the others out.
+
+    That is a tag whose partner is not among them, because without it the rules between the two
+    would be in another context, which their layout does not show; and a link reference definition,
+    which other rules may use. None when such a tag shares its line with something that has to go.
+    """
+    opened: defaultdict[str, list[Tag]] = defaultdict(list)
+    unpaired: list[Tag] = []
+    torn: set[int] = set()  # the lines of tags whose partner goes from another line
+    for tag in tags(text):
+        if tag.line not in lines:
+            continue
+        if not tag.is_closing:
+            opened[tag.name].append(tag)
+        elif not opened[tag.name]:
+            unpaired.append(tag)
+        elif (partner := opened[tag.name].pop()).line != tag.line:
+            torn |= {partner.line, tag.line}
+    unpaired += [tag for left in opened.values() for tag in left]
+    if any(not tag.is_alone or tag.line in torn for tag in unpaired):
+        return None
+    definitions = {line for line in link_definitions(text) if line in lines}
+    return sorted(definitions | {tag.line for tag in unpaired})
+
+
+def layout(
+    text: str,
+    sections: Sequence[Section],
+    *,
+    gone: Container[int] = (),
+    stay: Container[int] = (),
+) -> Layout:
     """Return the layout of a text with these sections.
 
-    The rules whose identifiers are in ``without`` are left out, and so are the imports on their
-    lines.
+    The sections, rules and imports that start on a line in ``gone`` are left out, but for an import
+    on a line in ``stay``.
     """
-    gone = {
-        line
-        for section in sections
-        for placed in section.rules
-        if placed.rule.id in without
-        for line in range(placed.rule.line, placed.last + 1)
-    }
     return Layout(
         [
-            (section.heading, [p.rule.text for p in section.rules if p.rule.id not in without])
+            (section.heading, [p.rule.text for p in section.rules if p.rule.line not in gone])
             for section in sections
+            if section.first not in gone
         ],
-        [target for line, target in imports(text) if line not in gone],
+        [target for line, target in imports(text) if line not in gone or line in stay],
     )
+
+
+def without_lines(text: str, gone: range, stay: Iterable[int]) -> Iterator[str]:
+    """Yield the text without these lines, but for those that stay, then with a blank line there.
+
+    The blank line is for neighbours that only these lines kept apart; what stays may need one on
+    either side.
+    """
+    lines = text.split("\n")
+    above, below = lines[: gone.start - 1], lines[gone.stop - 1 :]
+    kept = [lines[number - 1] for number in stay]
+    yield "\n".join([*above, *kept, *below])
+    yield "\n".join([*above, "", *kept, *below])
+    if kept:
+        yield "\n".join([*above, "", *kept, "", *below])
 
 
 def first_sound(path: str, candidates: Iterable[str], expected: Layout) -> str | None:

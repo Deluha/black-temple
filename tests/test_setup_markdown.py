@@ -585,10 +585,12 @@ def test_a_target_becomes_a_path_inside_the_root(
         lambda text: markdown.anchors(f'<a id="{text[2:]}">'),
         markdown.anchor_key,
         markdown.strip_emphasis,
+        markdown.tags,
+        markdown.link_definitions,
     ],
     ids=[
         *("masked", "code_spans", "code_lines", "links", "imports", "anchors", "anchors_of_an_id"),
-        *("anchor_key", "strip_emphasis"),
+        *("anchor_key", "strip_emphasis", "tags", "link_definitions"),
     ],
 )
 @pytest.mark.parametrize(
@@ -617,7 +619,7 @@ def test_a_target_becomes_a_path_inside_the_root(
             "{{ include",
         ),
         *("```{auto", ".. auto", "[!include", "<!-- @", "import '", "\nimport ", "\n#[", "\n##a_1"),
-        "{%\n",
+        *("{%\n", "<a\n", "\n[a", "\n[a]: b (", "\n[a]:", "\n</a>"),
     ],
 )
 def test_a_hostile_line_takes_linear_time(read: Callable[[str], object], unit: str) -> None:
@@ -631,6 +633,45 @@ def test_a_hostile_line_takes_linear_time(read: Callable[[str], object], unit: s
     # growth decides: from a quarter of the text, linear work takes 4 times as long, quadratic 16.
     whole = seconds(200_000)
     assert whole < 10 or whole < 9 * seconds(50_000)
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [
+        ("<a>\nb </A>", [(1, "a", False, True), (2, "a", True, False)]),
+        ("> <a>\n\n<a_b c='d'> <!-- e -->", [(1, "a", False, False), (3, "a_b", False, True)]),
+        ("<a\nb>\n\n<a\n\nb>", [(1, "a", False, False)]),
+        ("<br> <a/> <https://a.b> <a/b> 1 <2> \\<a>", []),
+        ("`<a>`\n\n```\n<a>\n```\n\n    <a>", []),
+        ("<!-- <a> -->\n<!--\n<a>\n--> <b>", [(4, "b", False, False)]),
+        ("- <!-- <a>\n<!-- <b>\n<c> --> </c>", [(3, "c", True, False)]),
+    ],
+    ids=["case", "beside", "two-lines", "no-tag", "code", "comments", "two-open-comments"],
+)
+def test_tags_are_found_outside_code_and_comments(
+    text: str, found: list[tuple[int, str, bool, bool]]
+) -> None:
+    assert markdown.tags(text) == found
+
+
+@pytest.mark.parametrize(
+    ("text", "lines"),
+    [
+        ("[a]: b\n\n> [c d]: <e f> 'g'\n- [h]:\n  i\n", {1, 3, 4, 5}),
+        ("[a]: b c\n[^1]: d\n[a](b): c\n", set()),
+        ("```\n[a]: b\n```\n<!--\n[a]: b\n-->\n", set()),
+    ],
+    ids=["definitions", "text", "code-and-comment"],
+)
+def test_the_lines_of_link_definitions_are_found(text: str, lines: set[int]) -> None:
+    assert markdown.link_definitions(text) == lines
+
+
+@given(MARKDOWN)
+def test_looking_for_tags_and_definitions_never_raises(text: str) -> None:
+    count = text.count("\n") + 1
+    assert all(1 <= tag.line <= count for tag in markdown.tags(text))
+    assert all(1 <= line <= count for line in markdown.link_definitions(text))
 
 
 def test_many_names_before_the_end_of_a_box_take_linear_time() -> None:

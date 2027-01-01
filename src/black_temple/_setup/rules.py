@@ -68,6 +68,14 @@ class Placed:
     """The line the rule ends on; it starts on ``rule.line``. What stands between the two and says
     nothing, such as a comment, is not in the rule's text."""
 
+    is_row: bool = False
+    """Whether it is a row of a table, which says nothing without the head of its table."""
+
+    @property
+    def lines(self) -> range:
+        """The numbers of all its lines."""
+        return range(self.rule.line, self.last + 1)
+
 
 @dataclass(frozen=True)
 class Section:
@@ -122,7 +130,7 @@ def _placed(path: str, section: _DraftSection, seen: Counter[str]) -> Iterator[P
         seen[digest] += 1
         suffix = f"-{seen[digest]}" if seen[digest] > 1 else ""
         rule = Rule(f"{path}#{digest}{suffix}", path, draft.first, section.heading, content)
-        yield Placed(rule, draft.last)
+        yield Placed(rule, draft.last, draft.is_row)
 
 
 def normalise(text: str) -> str:
@@ -130,15 +138,19 @@ def normalise(text: str) -> str:
 
     Case, punctuation, code and link targets stay, because they carry meaning.
     """
-    blocks = (
+    plain = (
         block if is_code else strip_emphasis(block)
-        for block, is_code in _blocks(unicodedata.normalize("NFC", text))
+        for block, is_code in blocks(unicodedata.normalize("NFC", text))
     )
-    return " ".join(" ".join(blocks).split())
+    return " ".join(" ".join(plain).split())
 
 
-def _blocks(text: str) -> Iterator[tuple[str, bool]]:
-    """Yield each line of code, and each paragraph or nested item as one line without its marker."""
+def blocks(text: str) -> Iterator[tuple[str, bool]]:
+    """Yield the blocks of a rule's text, and whether each is code.
+
+    A block is a line of code, or the lines of a paragraph or nested item without their indentation
+    and its marker.
+    """
     # A rule's text is no Markdown file: only its code kept the indentation. So a fence counts at
     # any depth, and any other line that is indented as far as code is code.
     prose: list[str] = []
@@ -172,7 +184,7 @@ def _blocks(text: str) -> Iterator[tuple[str, bool]]:
             end = fence_end(fence[0])
             is_code = marker is None  # behind a marker it is the first line of the item
         if prose and (marker or is_code or not content):
-            yield " ".join(prose), False
+            yield "\n".join(prose), False
             prose = []
         if is_code:
             yield line, True
@@ -180,7 +192,7 @@ def _blocks(text: str) -> Iterator[tuple[str, bool]]:
             prose.append(body)
             if marker:  # some lists repeat one number
                 next_numbers.update(n + step for n in numbers for step in (0, 1))
-    yield " ".join(prose), False
+    yield "\n".join(prose), False
 
 
 @dataclass
@@ -189,6 +201,7 @@ class _Draft:
     last: int
     lines: list[str]
     is_kept: bool = False  # it has code, or is a table row: its cells were judged one by one
+    is_row: bool = False
 
 
 @dataclass
@@ -258,7 +271,7 @@ class _Splitter:
             # Each cell on its own: "[WARN]:" beside "retry" is no link definition.
             if any(cell.strip() and not is_bare_markup(cell) for cell in _cells(content)):
                 self._start(number, [row], _Open.TABLE)
-                self._drafts[-1].is_kept = True
+                self._drafts[-1].is_kept = self._drafts[-1].is_row = True
         elif header:
             self._open = _Open.TABLE_HEADER
         elif self._open is _Open.PARAGRAPH:
