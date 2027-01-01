@@ -187,8 +187,8 @@ Set by the planning session of 2026-12-04, confirmed by the owner on 2026-12-23:
 | 2 — Supremus: the proving ground | Merged 2026-12-31 | [#14](https://github.com/Deluha/black-temple/pull/14) |
 | 3 — Illidan Stormrage: spectral sight | Merged 2027-01-01 | [#15](https://github.com/Deluha/black-temple/pull/15) |
 | 4 — Akama: betrayal rehearsal | Merged 2027-01-01 | [#16](https://github.com/Deluha/black-temple/pull/16) |
-| 5 — Reliquary of Souls: verifiable records | In review; decided 2027-01-01 | [#17](https://github.com/Deluha/black-temple/pull/17) |
-| 6 — Illidari Council: reports and the gate | Not started | |
+| 5 — Reliquary of Souls: verifiable records | Merged 2027-01-01 | [#17](https://github.com/Deluha/black-temple/pull/17) |
+| 6 — Illidari Council: reports and the gate | In progress; decided 2027-01-01 | |
 | 7 — The Black Temple: release | Not started | |
 
 ### Running a phase
@@ -690,6 +690,38 @@ Decided (2027-01-01, by the session under the owner's delegation; the owner can 
 
 Sign-off: the JSON layout with a sample; how an older release treats a report field it does not know
 (*proposed*: ignored when reading); the summary's layout; how a change is mapped to affected rules.
+
+Decided (2027-01-01, by the session under the owner's delegation; the owner can revise each before the
+0.1.0 tag):
+
+- **The JSON layout.** One object per report, for the survey, the measurement and the rehearsal alike:
+  `version`, `kind`, `exit_code`, `findings` and what the findings depend on. It names each trial by its
+  record (`<run folder>/<file>`), with its outcome and the record's SHA-256, so that it covers trials of
+  earlier runs as well. The reference shows a sample of each kind.
+- **What a report leaves out.** No time, duration, cost, user, machine or absolute path, so the same
+  records give the same bytes. There is no flag that adds a time until somebody needs one. Every text
+  goes through the redaction of the records.
+- **Unknown fields** are ignored when reading, as in a record. A report of another version is refused.
+- **Where a report goes.** `--format console|json|markdown` chooses what standard output gets; anything
+  but `console` prints the report alone. `--output FILE`, which can be given more than once, also writes
+  the report to a file, as JSON or Markdown by its ending (`.json`, `.md`). A measurement costs money, so
+  one run has to be able to give both. A dry run has no report, so it refuses both flags.
+- **No file is lost.** `--output` replaces an existing file only if that is a report of Black Temple, and
+  says so before anything is spent.
+- **The summary** is Markdown with a hidden marker in its first line, by which a workflow finds its own
+  comment again. Then the result in one sentence, a table of what needs action, and the rest folded
+  away. It is cut to fit a comment (65,536 characters) and says what was left out. Text from the setup
+  stands in code spans, so it can neither mention anybody nor add markup.
+- **Verifying a report.** `verify` tells a report from a record by its `kind`. It looks for the records in
+  `--records FOLDER` (default: `.black-temple/records`), checks each one and its hash, and decides every
+  verdict again by the rule that made it. Where a cut text hides why a trial counted, it says so; that is
+  no fault. It cannot see a trial that the report does not name.
+- **A change and what it affects.** `--since REVISION` on `measure` and `rehearse` compares the working
+  tree with exactly that revision. A rule is affected if its text or place among the files is new; a
+  file-level item if its file changed. A betrayal tests the setup as a whole, so any changed setup file
+  affects all of them. A changed experiment file affects everything. Other files affect nothing. If
+  nothing is affected, nothing is tried and the exit code is 0.
+- **The public API** stays as it is: a report is read as JSON.
 
 ### Phase 7 — The Black Temple: release
 
