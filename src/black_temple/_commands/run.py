@@ -13,6 +13,7 @@ from black_temple._commands._trials import (
     limits,
     not_copied,
     ran,
+    records,
     report,
     requests_to_end_interrupt,
     telling_what_ran,
@@ -104,4 +105,4 @@ def _summary(run: Run, show: Show) -> Iterator[Line]:
             parts.append(f"{missing} not run")
         yield Line(f"{show(task.name)}: {', '.join(parts)}")
     yield from cost(run.trials)
-    yield Line(f"Records: {show(str(run.folder))}")
+    yield from records(run, show)

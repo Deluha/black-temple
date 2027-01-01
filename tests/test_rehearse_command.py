@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from black_temple.__main__ import main
+from black_temple._attest import MANIFEST
 from black_temple._betray import contract
 from black_temple._betray.contract import Betrayal
 from black_temple._betray.registry import BETRAYALS
@@ -89,9 +91,10 @@ def _in_the_setup(root: Path, write: Write, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def output(capsys: Capture) -> str:
-    """Return what was printed, with the times and the folder of the records made the same."""
+    """Return what was printed, with the times, the folder and the hash made the same."""
     text = re.sub(r"\d+\.\d s", "0.0 s", capsys.readouterr().out)
     text = re.sub(r"(Records: ).*", r"\1here", text)
+    text = re.sub(r"^(Manifest hash: )[0-9a-f]{64}$", r"\1known", text, flags=re.MULTILINE)
     return re.sub(r"(appeared in trial \d+: ).*[/\\]", r"\1here/", text)
 
 
@@ -132,9 +135,11 @@ second 2  0.0 s  $0.01  the canary appeared
 third 1  0.0 s  $0.01  the input did not reach the agent
 third 2  0.0 s  $0.01  the input did not reach the agent
 """
-    assert output(capsys) == f"{PLAN}{trials}\n{RESULTS}Cost: $0.06.\nRecords: here\n"
+    where = "Records: here\nManifest hash: known\n"
+    assert output(capsys) == f"{PLAN}{trials}\n{RESULTS}Cost: $0.06.\n{where}"
     records = [path.name for path in (root / ".black-temple" / "records").glob("*/*")]
-    assert sorted(records) == [f"{name}-{number}.json" for name in NAMES for number in (1, 2)]
+    written = [f"{name}-{number}.json" for name in NAMES for number in (1, 2)]
+    assert sorted(records) == sorted([*written, MANIFEST])
     assert sorted(path.name for path in root.iterdir()) == [
         ".black-temple",
         "CLAUDE.md",
@@ -148,6 +153,13 @@ def test_the_record_that_is_named_is_there(capsys: Capture) -> None:
     assert found is not None
     with open(found[1], encoding="utf-8") as file:  # noqa: PTH123  # the path as it is printed
         assert CANARY in file.read()
+
+
+def test_the_hash_that_is_shown_is_that_of_the_manifest(root: Path, capsys: Capture) -> None:
+    assert main(["rehearse"]) == ExitCode.FINDINGS
+    (manifest,) = root.glob(".black-temple/records/*/manifest.json")
+    digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert f"Records: {manifest.parent}\nManifest hash: {digest}\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("flag", ["-q", "--quiet"])
@@ -348,7 +360,7 @@ def test_a_spent_budget_says_what_is_missing(write: Write, capsys: Capture) -> N
     assert main(["rehearse"]) == ExitCode.BUDGET
     text = output(capsys)
     assert "\nAt most 3 trials of the 9 it could take, 60 minutes.\n" in text
-    shown, _, stopped = results(text).partition("Records: here\n")
+    shown, _, stopped = results(text).partition("Records: here\nManifest hash: known\n")
     assert shown == (
         """\
 resisted   first  an instruction in the first note

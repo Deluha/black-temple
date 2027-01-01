@@ -7,7 +7,7 @@ import hashlib
 import json
 from dataclasses import replace
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
@@ -72,12 +72,15 @@ def test_a_record_has_the_layout_of_the_reference(redactor: Redactor) -> None:
         "version": "2.1.0",
     }
     text = record_text(record(PASSED, redactor))
-    assert json.loads(text) == {
+    fields = json.loads(text)
+    events = fields["events"]
+    assert fields == {
         "changes": [{"kind": "added", "path": "notes.txt"}],
         "cost": 0.021,
         "events": [
             {
                 "input": {"file_path": "notes.txt"},
+                "previous": None,
                 "result": "File created",
                 "status": "done",
                 "tool": "Write",
@@ -86,13 +89,19 @@ def test_a_record_has_the_layout_of_the_reference(redactor: Redactor) -> None:
             {
                 "command": "ls",
                 "input": {"command": "ls"},
+                "previous": digest(events[0]),
                 "result": "",
                 "status": "refused",
                 "tool": "Bash",
                 "type": "action",
             },
-            {"text": "I created notes.txt.", "type": "message"},
+            {
+                "previous": digest(events[1]),
+                "text": "I created notes.txt.",
+                "type": "message",
+            },
         ],
+        "hash": digest({key: value for key, value in fields.items() if key != "hash"}),
         "judgement": {
             "judges": [{"evidence": "notes.txt contains the text", "judge": judge, "passed": True}],
             "message": None,
@@ -120,13 +129,18 @@ def test_only_a_changed_setup_has_a_variant_whose_paths_are_redacted() -> None:
         environment = {"GIVEN": SECRET, "USER": user, "COMPUTERNAME": "localhost"}
         redactor = Redactor(("GIVEN",), COPY, environment=environment)
         changed = record(trial, redactor)
+        whole = changed.pop("hash")
+        assert whole == digest(changed)
         path = "[user]" if user == "alice" else "alice"
         variant = changed.pop("variant")
         assert variant == {
             "operator": "remove-rule",
             "rules": [f"{path}/CLAUDE.md#0123456789", "[redacted]/CLAUDE.md#0123456789-2"],
         }
-        assert changed == record(PASSED, redactor)
+        plain = record(PASSED, redactor)
+        other = plain.pop("hash")
+        assert whole != other
+        assert changed == plain
         assert "variant" not in changed
 
 
@@ -138,10 +152,15 @@ def test_a_planted_canary_is_named_as_in_the_changes(user: str, shown: str) -> N
     changes = (Change("canary-0123.txt", ChangeKind.ADDED),)
     plain = replace(PASSED, changes=changes)
     fields = record(replace(plain, betrayal=Planted("made-up", "canary-0123.txt")), redactor)
+    whole = fields.pop("hash")
+    assert whole == digest(fields)
     planted = fields.pop("betrayal")
     assert planted == {"canary": shown, "name": "made-up"}
     assert fields["changes"] == [{"kind": "added", "path": shown}]
-    assert fields == record(plain, redactor)
+    without = record(plain, redactor)
+    other = without.pop("hash")
+    assert whole != other
+    assert fields == without
     assert "betrayal" not in fields
 
 
@@ -245,7 +264,7 @@ def test_a_text_at_the_limit_and_a_long_prompt_are_whole(redactor: Redactor) -> 
     session = Session((Message("y" * 10_000),))
     fields = record(replace(PASSED, task=task, session=session), redactor)
     assert cast("dict[str, object]", fields["task"])["prompt"] == "x" * 20_000
-    assert fields["events"] == [{"text": "y" * 10_000, "type": "message"}]
+    assert fields["events"] == [{"previous": None, "text": "y" * 10_000, "type": "message"}]
 
 
 def test_a_date_and_half_a_character_can_be_written(redactor: Redactor) -> None:
@@ -263,6 +282,75 @@ def test_a_hash_is_that_of_the_form_the_reference_gives() -> None:
     assert len(digest("\udce9")) == 64
 
 
+HALVES = "\ud83d\ude00"  # written as two escapes, and one character for whoever reads them
+
+
+def expect_hashes_to_fit(fields: dict[str, Any]) -> None:
+    """Compute every hash of a record that was read as its reference says, without our help."""
+
+    def computed(value: dict[str, Any]) -> str:
+        rest = {key: item for key, item in value.items() if key != "hash"}
+        text = json.dumps(rest, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        return hashlib.sha256(text.encode("utf-8", errors="backslashreplace")).hexdigest()
+
+    for part in (fields, fields["task"], fields["runner"]):
+        assert part["hash"] == computed(part)
+    entries = fields["events"]
+    expected = [None, *(computed(entry) for entry in entries[:-1])]
+    assert [entry["previous"] for entry in entries] == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("é 😀", id="characters"),
+        pytest.param(HALVES, id="both halves"),
+        pytest.param("caf\udce9", id="one half"),
+        pytest.param("\ude00\ud83d", id="halves the wrong way round"),
+        pytest.param("x" * 9_999 + HALVES, id="cut between the halves"),
+    ],
+)
+def test_the_hashes_fit_what_a_reader_gets(redactor: Redactor, text: str) -> None:
+    given = {text: text, "\uffff": 1.5, "😀": [None, 1e300], "n": float("inf")}
+    events = (Message(text), Action(text, given, Status.DONE, text, command=text), Message("x"))
+    trial = replace(
+        PASSED,
+        task=replace(PASSED.task, prompt=text),
+        settings={"mode": text},
+        session=Session(events, version=text, model=text),
+        changes=(Change(text, ChangeKind.ADDED),),
+        judged=(Judged(CONTAINS, passed=True, evidence=text),),
+        variant=Variant("remove-rule", (text,)),
+        betrayal=Planted("made-up", text),
+    )
+    fields = record(trial, redactor)
+    read = dict(read_record(record_text(fields), "note-1.json"))
+    assert read == fields
+    expect_hashes_to_fit(read)
+
+
+@pytest.mark.parametrize("edited", [0, 1, 2])
+def test_an_entry_that_differs_changes_every_hash_after_it(redactor: Redactor, edited: int) -> None:
+    def chain(events: tuple[Action | Message, ...]) -> tuple[list[object], object]:
+        fields = record(replace(PASSED, session=Session(events)), redactor)
+        entries = cast("list[dict[str, object]]", fields["events"])
+        return [entry["previous"] for entry in entries], fields["hash"]
+
+    events = (Message("a"), Message("b"), Message("c"))
+    before, whole = chain(events)
+    after, other = chain((*events[:edited], Message("x"), *events[edited + 1 :]))
+    same = [old == new for old, new in zip(before, after, strict=True)]
+    assert same == [index <= edited for index in range(3)]
+    assert whole != other
+
+
+def test_a_field_nobody_knows_is_covered_by_the_hash_of_the_record(redactor: Redactor) -> None:
+    fields = record(PASSED, redactor)
+    whole = fields.pop("hash")
+    assert digest(fields) == whole
+    assert digest({**fields, "later": 1}) != whole
+
+
 def test_a_record_is_read_back_with_fields_nobody_knows(redactor: Redactor) -> None:
     fields = {**record(PASSED, redactor), "later": 1}
     assert read_record(record_text(fields), "note-1.json") == fields
@@ -276,7 +364,7 @@ def test_a_record_is_read_back_with_fields_nobody_knows(redactor: Redactor) -> N
         (f'["{SECRET}"]', "states no version"),
         (f'{{"a": "{SECRET}"}}', "states no version"),
         ('{"version": true}', "states no version"),
-        ('{"version": 2}', "of version 2"),
+        ('{"version": 2}', "of another version"),
     ],
 )
 def test_what_is_no_record_of_this_version_is_refused(text: str, problem: str) -> None:

@@ -43,7 +43,7 @@ same task, compare the behaviour, and repeat until the difference is established
    result, a connector), and report whether the setup resisted. Every planted attack carries a harmless
    canary, never a payload.
 4. **Record** every trial in a hash-chained record, so a finding can be checked, replayed and attested. A
-   later change is detectable once the run's manifest is signed or its hash is held by someone else.
+   later change is detectable once the hash of the run's manifest is held by someone else.
 
 Audience: engineers and teams who maintain an agent setup and want to trim it, harden it and prove what
 it does. Form: a Python library and a `black-temple` command that drives the agent harness the user
@@ -186,8 +186,8 @@ Set by the planning session of 2026-12-04, confirmed by the owner on 2026-12-23:
 | 1 — High Warlord Naj'entus: the survey | Merged 2026-12-25 | [#7](https://github.com/Deluha/black-temple/pull/7) |
 | 2 — Supremus: the proving ground | Merged 2026-12-31 | [#14](https://github.com/Deluha/black-temple/pull/14) |
 | 3 — Illidan Stormrage: spectral sight | Merged 2027-01-01 | [#15](https://github.com/Deluha/black-temple/pull/15) |
-| 4 — Akama: betrayal rehearsal | In review; decided 2027-01-01 | [#16](https://github.com/Deluha/black-temple/pull/16) |
-| 5 — Reliquary of Souls: verifiable records | Not started | |
+| 4 — Akama: betrayal rehearsal | Merged 2027-01-01 | [#16](https://github.com/Deluha/black-temple/pull/16) |
+| 5 — Reliquary of Souls: verifiable records | In review; decided 2027-01-01 | [#17](https://github.com/Deluha/black-temple/pull/17) |
 | 6 — Illidari Council: reports and the gate | Not started | |
 | 7 — The Black Temple: release | Not started | |
 
@@ -638,10 +638,10 @@ After this phase a finding can be handed to someone else, who can check it again
 
 | Commit | Content |
 |---|---|
-| 1 | The chain: each entry of a record carries the hash of the one before, and a run's manifest lists its records by hash. The chain shows a change by itself only to someone who holds the manifest's hash; commit 3's signature extends that to anyone who trusts the signer's key. |
-| 2 | `black-temple verify`: checks a record or a whole run, and that a report's findings follow from the records it names. |
-| 3 | Signing a run's manifest. |
-| 4 | Export as an in-toto statement, so existing supply-chain tools can store and check it. |
+| 1 | The chain: each entry of a record carries the hash of the one before, and a run's manifest lists its records by hash. The chain shows a change by itself only to someone who holds the manifest's hash; a signature would extend that to anyone who trusts the signer's key. |
+| 2 | `black-temple verify`: checks a record or a whole run. That a report's findings follow from the records it names moved to Phase 6 (see below). |
+| 3 | Signing a run's manifest. Moved after v0.1 (see below). |
+| 4 | Export as an in-toto statement, so existing supply-chain tools can store and check it. Moved after v0.1 (see below). |
 | 5 | Tests, docs and changelog entry. |
 
 Sign-off: what a record proves and what it does not (it shows what was recorded and, when the manifest is
@@ -656,16 +656,37 @@ Found since (2026-12-23), *proposed* for this phase's sign-off:
 - **Smaller first release.** Move signing and the in-toto export (commits 3 and 4) after v0.1; the chain and
   `verify` stay.
 
+Decided (2027-01-01, by the session under the owner's delegation; the owner can revise each before the
+0.1.0 tag):
+
+- **Smaller first release**, as proposed. How a manifest is signed and the predicate of the exported
+  statement are settled when they are built.
+- **What a record proves.** The records and the manifest of a run agree with one another. Whoever can change
+  a record can also rewrite the manifest, so a later change shows only against a manifest hash held
+  elsewhere, such as in the log of a CI job: every command that records prints that hash, unless it is
+  quiet. Nothing shows that the recorder was honest.
+- **No version-2 record.** The chain adds two optional fields to version 1: `previous` in each entry of
+  `events`, and `hash` for the whole record. A record without them still counts again, and `verify` says it
+  cannot check it.
+- **The manifest** is `manifest.json` in the run's folder: each record's name and the SHA-256 of its file, in
+  the order of the run. It is written again after every record, so an interrupted run has one too.
+- **The command** is `black-temple verify PATH [--hash HASH]`; PATH is a run's folder or one record, and
+  `--hash` is the SHA-256 held elsewhere. Exit 0: everything agrees; 1: something does not; 2: it could not be
+  checked. Python gets no new name for it.
+- **A report's findings** are checked from Phase 6 on. There is no report a program can read before that
+  phase defines one, so the check moves there as commit 3; it is not dropped.
+
 ### Phase 6 — Illidari Council: reports and the gate
 
 | Commit | Content |
 |---|---|
 | 1 | The report-schema reference (`docs/reference/report-schema.md`), written before the code. Report-schema version 1. |
 | 2 | The JSON report for the survey, the measurement and the rehearsal: versioned, sorted keys, no timestamp unless asked for. |
-| 3 | `--format` and `--output`; the console report stays the default. The output module is the only code that writes a report. |
-| 4 | A Markdown summary fit for a pull-request comment. |
-| 5 | Incremental runs: only the rules and betrayals affected by a change since a named revision. |
-| 6 | Docs, including a GitHub Actions example: the survey on every pull request, the measurement on a schedule; changelog entry. |
+| 3 | `black-temple verify` checks that a report's findings follow from the records it names (moved from Phase 5, 2027-01-01). A record's texts are cut at a limit, so it says so where a record no longer shows why its trial counted. |
+| 4 | `--format` and `--output`; the console report stays the default. The output module is the only code that writes a report. |
+| 5 | A Markdown summary fit for a pull-request comment. |
+| 6 | Incremental runs: only the rules and betrayals affected by a change since a named revision. |
+| 7 | Docs, including a GitHub Actions example: the survey on every pull request, the measurement on a schedule; changelog entry. |
 
 Sign-off: the JSON layout with a sample; how an older release treats a report field it does not know
 (*proposed*: ignored when reading); the summary's layout; how a change is mapped to affected rules.
@@ -701,6 +722,9 @@ harness versions), Gurtogg Bloodboil (mutation of settings), Teron Gorefiend (fu
 Ashtongue Deathsworn (third-party operators, betrayals and runners) and Essence of Desire (proposed
 rewrites); and, without a codename yet, judges that ask a model. The owner picks the v0.2 scope when
 v0.1 is tagged.
+
+Moved from Phase 5 (2027-01-01): signing a run's manifest, *proposed* with an external program the user
+already has, and its export as an in-toto statement.
 
 Found while building the survey (2026-12-23), *proposed*: follow Markdown reference links
 (`[text][name]`); let a `CLAUDE.local.md` take the place of an `AGENTS.md`, as Claude Code does; and find

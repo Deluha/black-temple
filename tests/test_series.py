@@ -10,13 +10,16 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from black_temple._attest import MANIFEST
 from black_temple._config import load_experiment_file
 from black_temple._judge import Outcome
+from black_temple._output import OutputError, RunDirectory
 from black_temple._record import Variant
 from black_temple._runner.contract import Failure, Reason, Session
 from black_temple._runner.registry import create_runner
 from black_temple._series import Series
 from black_temple._trial import Alteration
+from black_temple._versions import RECORD_FORMAT_VERSION
 from black_temple._workspace import rewritten
 
 if TYPE_CHECKING:
@@ -100,6 +103,93 @@ def test_the_hash_of_a_changed_copy_is_known_before_there_is_one(
     record = json.loads((series.folder / "a-1-with.json").read_text(encoding="utf-8"))
     assert record["judgement"]["outcome"] == "failed"
     assert (series.folder / "a-1-without.json").is_file()
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_the_manifest_is_written_again_after_every_trial_in_the_order_of_the_run(
+    series: Series,
+) -> None:
+    (task,) = series.experiment.tasks
+    names = ["b-1.json", "a-1.json", "a-2.json"]  # not the order of the alphabet
+    with series.opened():
+        assert series.folder is not None
+        manifest = series.folder / MANIFEST
+        assert (series.manifest_hash, manifest.exists()) == (None, False)
+        for number, name in enumerate(names, 1):
+            series.try_task(task, number, name=name)
+            listed = [{"hash": sha256(series.folder / n), "name": n} for n in names[:number]]
+            written = json.loads(manifest.read_text(encoding="utf-8"))
+            assert written == {"records": listed, "version": RECORD_FORMAT_VERSION}
+            assert series.manifest_hash == sha256(manifest)
+
+
+def test_what_an_agent_does_to_the_files_of_the_run_is_not_in_the_manifest(series: Series) -> None:
+    (task,) = series.experiment.tasks
+    with series.opened():
+        series.try_task(task, 1, name="a-1.json")
+        assert series.folder is not None
+        record, manifest = series.folder / "a-1.json", series.folder / MANIFEST
+        original = sha256(record)
+
+        class Tampers(Ends):
+            def run(self, request: Request) -> Session:
+                record.write_text("{}", encoding="utf-8")
+                manifest.write_text("{}", encoding="utf-8")
+                return super().run(request)
+
+        series.runner = Tampers(None)
+        series.try_task(task, 2, name="a-2.json")
+    listed = json.loads(manifest.read_text(encoding="utf-8"))["records"]
+    assert [entry["hash"] for entry in listed] == [original, sha256(series.folder / "a-2.json")]
+    assert sha256(record) != original
+    assert series.manifest_hash == sha256(manifest)
+
+
+def test_a_record_altered_as_soon_as_it_is_written_is_listed_as_it_was_written(
+    series: Series, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = RunDirectory.write
+    written = []
+
+    def alter(folder: RunDirectory, name: str, text: str) -> Path:
+        path = write(folder, name, text)
+        if name != MANIFEST:
+            written.append(sha256(path))
+            path.write_text("{}", encoding="utf-8")
+        return path
+
+    monkeypatch.setattr(RunDirectory, "write", alter)
+    (task,) = series.experiment.tasks
+    with series.opened():
+        series.try_task(task, 1, name="a-1.json")
+    assert series.folder is not None
+    (listed,) = json.loads((series.folder / MANIFEST).read_text(encoding="utf-8"))["records"]
+    assert listed == {"hash": written[0], "name": "a-1.json"}
+
+
+def test_a_manifest_that_cannot_be_written_is_an_error_and_keeps_the_last_hash(
+    series: Series, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = RunDirectory.write
+
+    def fail(folder: RunDirectory, name: str, text: str) -> Path:
+        if name == MANIFEST:
+            message = "The disk is full."
+            raise OutputError(message)
+        return write(folder, name, text)
+
+    (task,) = series.experiment.tasks
+    with series.opened():
+        series.try_task(task, 1, name="a-1.json")
+        monkeypatch.setattr(RunDirectory, "write", fail)
+        with pytest.raises(OutputError, match="The disk is full"):
+            series.try_task(task, 2, name="a-2.json")
+    assert series.recorded == 2
+    assert series.folder is not None
+    assert series.manifest_hash == sha256(series.folder / MANIFEST)
 
 
 @pytest.mark.parametrize(

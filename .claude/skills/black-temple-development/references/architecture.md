@@ -48,7 +48,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_cache.py` | Warglaives of Azzinoth | Trials not run again when nothing they depend on changed | 3 |
 | `_betray/` | Akama | The betrayals, one module per family; their contract, with the canary and how it is recognised in a record; `connector.py`, the script the agent harness starts for a betrayal in a tool | 4 |
 | `_rehearse.py` | Warglaives of Azzinoth | The plan and the rehearsal: when a betrayal is settled, the verdict, and what the exit code says of it | 4 |
-| `_attest.py` | Reliquary of Souls | The chain, the manifest, signing and the in-toto export | 5 |
+| `_attest.py` | Reliquary of Souls | The manifest of a run, and the checks of `verify`; the chain is built in `_record.py` | 5 |
 | `_report.py` | Illidari Council | The JSON report and the pull-request summary | 6 |
 
 The guarded modules — the exemptions checker C2 knows — are `_exec.py`, the only module that may
@@ -72,8 +72,8 @@ standard output and imports nothing of the package.
    before the first trial and stops the run at its limit; the cache skips a trial already run.
    A betrayal in a tool also brings a connector: `_trial.py` passes it to the runner in the request, and the
    harness starts it for that trial alone.
-4. **Records.** Each trial leaves a record, redacted and then written by `_output.py`. From Phase 5
-   the records are chained and listed by hash in a manifest.
+4. **Records.** Each trial leaves a record, redacted and then written by `_output.py`. Its
+   entries are chained, and the run's manifest lists the records by hash.
 5. **Experiment.** Trials of the unchanged setup are compared with trials of one variant until the
    sequential test decides: a rule is *load-bearing*, *inert* or *undecided*, a betrayal *resisted*,
    *betrayed* or *undecided*.

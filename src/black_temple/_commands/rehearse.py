@@ -16,6 +16,7 @@ from black_temple._commands._trials import (
     not_copied,
     ran,
     reason,
+    records,
     requests_to_end_interrupt,
     telling_what_ran,
     took,
@@ -69,7 +70,7 @@ def run_rehearsal(arguments: argparse.Namespace, console: Console) -> ExitCode:
         console.lines(_verdict(rehearsal, narrowed=bool(arguments.betrayal)))
         if not arguments.quiet:
             console.lines(cost(rehearsal.trials))
-            console.lines([Line(f"Records: {show(str(rehearsal.folder))}")])
+            console.lines(records(rehearsal, show))
         if rehearsal.stopped:
             stopped = f"Stopped after {ran(rehearsal, _most(plan))}: {rehearsal.stopped}"
             console.lines([Line(stopped)])

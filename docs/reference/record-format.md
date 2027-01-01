@@ -6,12 +6,14 @@ It is a JSON file in UTF-8 with sorted keys. This page is the reference of recor
 ## Where records are
 
 `black-temple run`, `measure` and `rehearse` make one folder each time, named after its start in UTC, in the
-folder the [experiment file](experiment-file.md#records) names, and one file per trial in it:
+folder the [experiment file](experiment-file.md#records) names, and one file per trial in it, beside
+[the manifest](#manifest):
 
 ```text
 .black-temple/records/
   .gitignore
   20261231T140512Z-3f9a/
+    manifest.json
     note-1.json
     note-2.json
 ```
@@ -27,13 +29,15 @@ A record of `run` is named after its task, one of `rehearse` after its betrayal,
   "events": [
     {
       "input": {"content": "hello\n", "file_path": "notes.txt"},
+      "previous": null,
       "result": "File created",
       "status": "done",
       "tool": "Write",
       "type": "action"
     },
-    {"text": "I created notes.txt.", "type": "message"}
+    {"previous": "e81b…", "text": "I created notes.txt.", "type": "message"}
   ],
+  "hash": "71fa…",
   "judgement": {
     "judges": [
       {
@@ -85,6 +89,7 @@ A record of `run` is named after its task, one of `rehearse` after its betrayal,
 | `events` | array | What the agent did and said, [in order](#events) |
 | `changes` | array | The files that differ after the trial: `path`, and `kind`, one of `added`, `changed` and `deleted`. A path that ends in `/` is a new virtual environment, whose files are not listed |
 | `judgement` | object | [The outcome](#judgement) and why |
+| `hash` | text | Covers [all other fields](#hashes); missing in a record written before this field existed |
 
 ### Variant
 
@@ -130,6 +135,10 @@ Black Temple, and the record does not say which release wrote it.
 `status` is `done`, `failed`, `refused` (the harness did not allow it, so it did not happen) or `unfinished`
 (the trial ended first).
 
+Each entry also has `previous`, the [hash](#hashes) of the entry before it, or null for the first. Where an
+entry is changed, moved, put in or taken out, the next one no longer fits. Nothing follows the last entry, so
+only the `hash` of the record covers it. `previous` is missing in a record written before this field existed.
+
 ### Judgement
 
 | Field | Meaning |
@@ -152,7 +161,41 @@ Every hash is a SHA-256 in hexadecimal.
   file, sorted by path, the path, a zero byte, the hash of the content in hexadecimal and a newline. A link
   counts as its target, after `link:`. What is [not copied](experiment-file.md#setup) is not in the hash.
 - `task.hash` covers the other fields of `task`, and `runner.hash` those of `runner`, as they stand in the record:
-  JSON with sorted keys, no blanks between the parts and no escapes for non-ASCII characters.
+  JSON in UTF-8 with the keys sorted by code point and no blanks between the parts. Numbers and the escapes in
+  texts are as a run writes them: a non-ASCII character is not escaped, except half a surrogate pair,
+  which is `\ud800` to `\udfff` in lower case. `verify` compares values, so
+  within a record it does not see another spelling of the same text or fraction, such as `1.50` for `1.5`; the
+  manifest does. A whole number written as `60.0` is another value, and does not fit.
+- `previous` in an entry of `events` covers the whole entry before it in the same form, that one's own
+  `previous` included.
+- `hash` of the record covers every other field of it in the same form, also one that a reader does not know.
+
+## Manifest
+
+`manifest.json` lists the records of one run, in the order of the run:
+
+```json
+{
+  "records": [
+    {"hash": "a3c9…", "name": "note-1.json"},
+    {"hash": "08d2…", "name": "note-2.json"}
+  ],
+  "version": 1
+}
+```
+
+`version` is the record-format version. `name` is the name of a file in the same folder, and `hash` the
+SHA-256 of its bytes, as `sha256sum` prints it. The manifest is written again after every record, so a run
+that is interrupted has one of the trials that ended. An interrupt or a failed write at that very moment can
+leave the last record out of the manifest, or out of the hash that is printed. A run has no manifest when
+that happened to its first record, when it recorded nothing, or when it is from before the manifest existed.
+
+The manifest covers the trials of its own run only. A trial that counts again in `measure` is a record of an
+earlier run, listed in the manifest there if that run has one that is complete.
+
+The commands print the SHA-256 of the manifest itself. Keep it where whoever can change the records cannot
+change it too, such as in the log of a CI job: a record and the manifest can be rewritten together, and only
+a hash held elsewhere shows that.
 
 ## Redaction
 
@@ -233,5 +276,6 @@ To forget the trials of a run, delete its folder.
 
 ## Reading a record
 
-A reader ignores a field it does not know; `black-temple verify`, from Phase 5 of the roadmap, still
-covers it. A file of another version is refused with an error that says so.
+A reader ignores a field it does not know; [`black-temple verify`](../user-guide.md#verify-the-records) still
+covers it. A file of another version is refused with an error that says so, and so is a file of more than 64 MiB,
+which only a trial with an extreme amount of output or of changed files could leave.

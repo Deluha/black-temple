@@ -11,11 +11,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from black_temple import __version__
+from black_temple._attest import SHA256
 from black_temple._betray.registry import BETRAYALS
 from black_temple._commands.measure import run_measurement
 from black_temple._commands.rehearse import run_rehearsal
 from black_temple._commands.run import run_tasks
 from black_temple._commands.survey import LISTED, run_survey
+from black_temple._commands.verify import run_verification
 from black_temple._mutate.registry import DEFAULT_OPERATOR, OPERATORS
 from black_temple._redact import Secrets
 
@@ -160,6 +162,25 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
         ),
     )
     command.set_defaults(run=run_rehearsal)
+
+    command = commands.add_parser(
+        "verify",
+        help="check that the records of a run agree with each other, without running a model",
+        description=(
+            "Check that the records of a run agree with their manifest and each with itself, or "
+            "that one record does with itself. It runs no model and changes nothing."
+        ),
+        allow_abbrev=False,
+    )
+    command.add_argument("path", metavar="PATH", help="the folder of a run, or one record")
+    command.add_argument(
+        "--hash",
+        metavar="HASH",
+        type=_sha256,
+        help="the SHA-256 you kept: of the run's manifest, or of the one record",
+    )
+    _add_shared(command, quiet="print the problems only")
+    command.set_defaults(run=run_verification)
     return top
 
 
@@ -179,6 +200,15 @@ def crash_report(err: Exception) -> str:
         f"internal error: {type(err).__name__}{where}. The details are left out, because they may"
         f" quote your files. Please report it: {ISSUES_URL}"
     )
+
+
+def _sha256(text: str) -> str:
+    """Return a hash given as an argument, in the form the checks compare."""
+    given = text.strip().lower()
+    if not SHA256.fullmatch(given):
+        message = "must be a SHA-256, which is 64 characters from 0-9 and a-f. Copy it whole."
+        raise argparse.ArgumentTypeError(message)
+    return given
 
 
 def _add_experiment(command: argparse.ArgumentParser, flag: str, *, only: str) -> None:

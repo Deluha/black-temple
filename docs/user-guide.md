@@ -2,8 +2,8 @@
 
 ```{note}
 This guide grows with each phase of the roadmap. Surveying a setup, running tasks against it,
-measuring its rules and rehearsing betrayals work today; verifying a record and gating a pipeline on the
-findings follow.
+measuring its rules, rehearsing betrayals and verifying the records work today; gating a pipeline on the
+findings follows.
 ```
 
 ## Installation
@@ -203,7 +203,10 @@ passed  note 2/2  0.0 s
 
 note: 2 of 2 passed
 Records: /home/you/project/.black-temple/records/20261231T140512Z-3f9a
+Manifest hash: 5f0c6f4a1be1c9d9d0b2f8f4a8f0d7c35e0b6e1f7d2a94c3b8e65a1f0c9d7e24
 ```
+
+The last line is for [checking the records](#verify-the-records) later.
 
 For a real agent, name the runner `claude-code` and pass on the variable that holds its credential, as in the
 [sample](reference/experiment-file.md#sample). The plan is printed before the first trial and says how many
@@ -235,7 +238,7 @@ leaves every task with some trials. Three trials in a row in which the harness b
 not start, end the run: another one would only cost money.
 
 An interrupt (Ctrl-C, or a request to end the program) stops the agent, removes the copy and says where the
-records of the finished trials are. So does an error partway through. When the program reading the output
+records of the finished trials are, with the hash of their manifest. So does an error partway through. When the program reading the output
 goes away, as in `black-temple run | head`, no further trial starts and the exit code is 2.
 
 ### What a trial can reach
@@ -516,6 +519,58 @@ with that in mind, or begin with one betrayal. What a trial can reach, and what 
 | 3 | The budget ran out, or too few trials counted, before every betrayal was settled, and none succeeded |
 
 When several apply, 2 wins, then 1, then 3.
+
+## Verify the records
+
+```bash
+black-temple verify .black-temple/records/20261231T140512Z-3f9a               # the records of one run
+black-temple verify .black-temple/records/20261231T140512Z-3f9a --hash 5f0c6f4a…   # against the hash you kept
+black-temple verify note-2.json                                              # one record
+```
+
+`verify` reads the records of a run and checks that they agree with each other. It runs no model, starts no
+program and changes nothing:
+
+```text
+2 records: they agree with the manifest and each with itself.
+Manifest hash: 5f0c6f4a1be1c9d9d0b2f8f4a8f0d7c35e0b6e1f7d2a94c3b8e65a1f0c9d7e24
+Without --hash this does not show whether the records and the manifest were changed together.
+```
+
+Each of these is a problem, and named with the file it is in:
+
+- a record that the manifest lists is missing, or its content is not what the manifest lists;
+- a `.json` file in the folder is not in the manifest;
+- a record does not fit its own hash, its task or runner does not fit the hash there, its chain of events is
+  broken, or its outcome is not the one its judges give;
+- a record has a field twice, or a number that JSON does not know, so that two readers may see different
+  records;
+- with `--hash`, the manifest, or the one record you name, has another hash than the one you kept.
+
+**What it proves.** The commands that run trials print the hash of the manifest, unless they are quiet. Keep it
+where whoever can change the records cannot change it too, such as in the log of a CI job. With that hash,
+`verify` shows that none of these records was changed since. Without it, it finds damage and careless edits
+only: whoever changes a record can write a new manifest as well. And no hash shows that the recorder was honest,
+or that the agent did nothing that its harness did not report.
+
+A measurement can also rest on trials of earlier runs, which the hash it prints does not cover. Verify the
+folders of those runs too, or measure with `--fresh`, which is the only way for a run without a manifest.
+
+One record alone is checked against itself. The hash printed for it is the one that the manifest lists.
+
+| Flag | Effect |
+|---|---|
+| `--hash HASH` | The SHA-256 you kept: of the run's manifest, or of the one record |
+| `-q`, `--quiet` | Print the problems only |
+| `--no-color` | Print without colour, as for the survey |
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Everything agrees |
+| 1 | At least one problem |
+| 2 | It could not be checked: there is no manifest, a file cannot be read or is of another version, or a record is from before records had a hash |
+
+When both apply, 2 wins.
 
 ## Use it from Python
 

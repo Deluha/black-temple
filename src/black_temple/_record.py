@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import stat
 from dataclasses import dataclass
 from datetime import UTC
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from black_temple._errors import BlackTempleError
@@ -13,7 +15,8 @@ from black_temple._runner.contract import Action
 from black_temple._versions import RECORD_FORMAT_VERSION
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    import os
+    from collections.abc import Callable, Iterable, Mapping
     from datetime import datetime
 
     from black_temple._betray.contract import Planted
@@ -27,6 +30,8 @@ STARTED = "%Y-%m-%dT%H:%M:%SZ"
 """How a record writes when its trial started, in UTC."""
 
 _MAX_TEXT = 10_000  # characters
+# Bytes. A record may hold all a harness printed, of which the program runner keeps 32 MiB.
+_MAX_SIZE = 64 * 1024 * 1024
 _REFERENCE = "docs/reference/record-format.md"
 
 
@@ -97,7 +102,7 @@ def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
     fields = {
         "changes": [{"kind": c.kind, "path": hide(c.path)} for c in trial.changes],
         "cost": session.cost,
-        "events": _cut([_event(event, redactor) for event in session.events]),
+        "events": _chained(_event(event, redactor) for event in session.events),
         "judgement": _cut(judgement),
         "runner": runner_fields(trial.runner, trial.settings, session, redactor),
         "seconds": _number(round(trial.seconds, 3)),
@@ -114,7 +119,7 @@ def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
         # Redacted like the paths in "changes", so it is found there whatever the user is called.
         canary = redactor.text(trial.betrayal.canary)
         fields["betrayal"] = {"canary": canary, "name": trial.betrayal.name}
-    return fields
+    return _with_hash(fields)
 
 
 def task_fields(task: Task, redactor: Redactor) -> dict[str, object]:
@@ -149,29 +154,50 @@ def record_text(fields: Mapping[str, object]) -> str:
     return _utf8(text).decode("utf-8") + "\n"
 
 
-def read_record(text: str, name: str) -> Mapping[str, object]:
+def read_file(file: os.PathLike[str], name: str) -> bytes:
+    """Return the content of a file that a run wrote; ``name`` is what to call it in a message.
+
+    Raises:
+        RecordError: It is a link, no regular file, or larger than any record.
+        OSError: It cannot be read.
+    """
+    path = Path(file)
+    if stat.S_ISREG(path.lstat().st_mode):  # no link out of the folder, and no pipe that hangs
+        with path.open("rb") as stream:
+            content = stream.read(_MAX_SIZE + 1)
+        if len(content) <= _MAX_SIZE:
+            return content
+    message = f"{name} is no file of a size that a record has."
+    raise RecordError(message)
+
+
+def read_record(
+    text: str, name: str, *, load: Callable[[str], object] = json.loads
+) -> Mapping[str, object]:
     """Return the fields of a record, also those this release does not know.
 
     Args:
         text: The content of the file.
         name: What to call the file in a message.
+        load: Reads the JSON; what it raises is passed on, unless it means that this is none.
 
     Raises:
         RecordError: The text is no record, or one of another version. The message holds no content.
     """
     # "from None": the original error carries the whole text.
     try:
-        fields = json.loads(text)
+        read = load(text)
     except (ValueError, RecursionError):
         message = f"{name} is not valid JSON, so it is no record. Name a file that a run wrote."
         raise RecordError(message) from None
-    version = fields.get("version") if isinstance(fields, dict) else None
+    fields = read if isinstance(read, dict) else {}
+    version = fields.get("version")
     if type(version) is not int:  # True is an int as well, and equal to 1
         message = f"{name} is not a record: it states no version. Name a file that a run wrote."
         raise RecordError(message)
     if version != RECORD_FORMAT_VERSION:
         message = (
-            f"{name} is a record of version {version}, and this release reads version "
+            f"{name} is a record of another version, and this release reads version "
             f"{RECORD_FORMAT_VERSION}. Use the release that wrote it; see {_REFERENCE}."
         )
         raise RecordError(message)
@@ -184,6 +210,12 @@ def digest(value: object) -> str:
     return hashlib.sha256(_utf8(text)).hexdigest()
 
 
+def fits_hash(fields: Mapping[str, object]) -> bool:
+    """Return whether the ``hash`` among the fields is that of all the others."""
+    rest = {key: value for key, value in fields.items() if key != "hash"}
+    return fields.get("hash") == digest(rest)
+
+
 def _utf8(text: str) -> bytes:
     # Half a surrogate pair, as in a file name that is not UTF-8, has no form in UTF-8. What takes
     # its place, a backslash and its number, is the escape JSON has for it, so nothing is lost.
@@ -191,8 +223,29 @@ def _utf8(text: str) -> bytes:
 
 
 def _with_hash(fields: dict[str, object]) -> dict[str, object]:
-    # Of the redacted fields: whoever has only the record can compute it again.
-    return {**fields, "hash": digest(fields)}
+    # Of the redacted fields as they are read: whoever has only the record can compute it again.
+    read = _as_read(fields)
+    return {**read, "hash": digest(read)}
+
+
+def _chained(events: Iterable[dict[str, object]]) -> list[dict[str, object]]:
+    """Return the events with their long texts cut, each with the hash of the one before it."""
+    entries: list[dict[str, object]] = []
+    for event in events:
+        cut = {key: _cut(value) for key, value in event.items()}
+        previous = digest(entries[-1]) if entries else None
+        entries.append(_as_read({**cut, "previous": previous}))
+    return entries
+
+
+def _as_read(fields: dict[str, object]) -> dict[str, object]:
+    """Return fields as they are once they have been written and read again.
+
+    Two halves of a surrogate pair side by side are two characters here and one for a reader, who
+    would get another hash.
+    """
+    read: dict[str, object] = json.loads(json.dumps(fields))
+    return read
 
 
 def _judge(judge: Judge, redactor: Redactor) -> dict[str, object]:

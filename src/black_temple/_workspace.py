@@ -25,7 +25,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from black_temple._errors import BlackTempleError
+from black_temple._errors import BlackTempleError, reason
 from black_temple._exec import Finished, ProgramError, minimal_environment, run_program
 from black_temple._setup.discovery import FOREIGN_MARKS, SKIPPED_DIRECTORIES, is_junction
 from black_temple._text import newlines
@@ -260,8 +260,7 @@ def _real(path: Path) -> Path:
 
 
 def _failed(path: str, action: str, err: OSError) -> WorkspaceError:
-    reason = err.strerror or type(err).__name__
-    return WorkspaceError(f"{path or 'The folder'} cannot be {action}: {reason}.")
+    return WorkspaceError(f"{path or 'The folder'} cannot be {action}: {reason(err)}.")
 
 
 _INVALID_NAME = 123
@@ -586,7 +585,7 @@ def _remove(folder: Path) -> None:
 
     An interrupt waits until the folder is gone; a second one does not.
     """
-    reason = None
+    cause = None
     interrupt: KeyboardInterrupt | None = None
     for attempt in range(_REMOVAL_ATTEMPTS):
         try:
@@ -599,7 +598,7 @@ def _remove(folder: Path) -> None:
                 for place in reversed(_unlock(folder)):
                     shutil.rmtree(place)
         except (OSError, RecursionError) as err:
-            reason = getattr(err, "strerror", None) or type(err).__name__
+            cause = reason(err)
         except KeyboardInterrupt as err:
             if interrupt:
                 raise
@@ -609,7 +608,7 @@ def _remove(folder: Path) -> None:
     else:
         # The name apart from its place: together they are the path that a redactor takes out.
         message = (
-            f"The working copy {folder.name} in {folder.parent} cannot be removed: {reason}. "
+            f"The working copy {folder.name} in {folder.parent} cannot be removed: {cause}. "
             "Delete it by hand."
         )
         if interrupt is None:
@@ -690,6 +689,6 @@ def _git(root: Path, *arguments: str, settings: Mapping[str, str] | None = None)
 
 def _expect_success(done: Finished, task: str) -> None:
     if done.code != 0:
-        reason = next(iter(done.stderr.strip().splitlines()), f"it ended with code {done.code}")
-        message = f"git could not {task}: {reason}"
+        cause = next(iter(done.stderr.strip().splitlines()), f"it ended with code {done.code}")
+        message = f"git could not {task}: {cause}"
         raise WorkspaceError(message)

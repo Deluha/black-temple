@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 import tempfile
@@ -101,8 +102,9 @@ def _in_the_setup(root: Path, write: Write, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def output(capsys: Capture) -> str:
-    """Return what was printed, with the times and the folder of the records made the same."""
+    """Return what was printed, with the times, the folder and the hash made the same."""
     text = re.sub(r"\d+\.\d s", "0.0 s", capsys.readouterr().out)
+    text = re.sub(r"^(Manifest hash: )[0-9a-f]{64}$", r"\1known", text, flags=re.MULTILINE)
     return re.sub(r"(Records: ).*", r"\1here", text)
 
 
@@ -138,9 +140,17 @@ load-bearing  CLAUDE.md:6  "Work"  remove-rule, {TESTS}
 unexercised   docs/CLAUDE.md  2 rules: no task names them
 {CAVEAT}Cost: some.
 Records: here
+Manifest hash: known
 """
     )
     assert (root / "CLAUDE.md").read_text(encoding="utf-8") == SETUP
+
+
+def test_the_hash_that_is_shown_is_that_of_the_manifest(root: Path, capsys: Capture) -> None:
+    assert main(["measure"]) == ExitCode.FINDINGS
+    (manifest,) = root.glob(".black-temple/records/*/manifest.json")
+    digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert f"Records: {manifest.parent}\nManifest hash: {digest}\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("flag", ["-q", "--quiet"])
@@ -446,7 +456,7 @@ def test_a_cost_that_is_not_known_is_not_called_a_spent_budget(
 def test_a_finished_measurement_is_shown_again_without_a_trial(root: Path, capsys: Capture) -> None:
     assert main(["measure"]) == ExitCode.FINDINGS
     first = output(capsys)
-    records = len(list(root.glob(".black-temple/records/*/*.json")))
+    records = len(list(root.glob(".black-temple/records/*/fix*.json")))
     assert main(["measure"]) == ExitCode.FINDINGS
     again = output(capsys)
     assert again == (

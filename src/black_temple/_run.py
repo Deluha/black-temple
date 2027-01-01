@@ -62,7 +62,7 @@ class Run(Series):
 
         Raises:
             WorkspaceError: A copy of the setup cannot be made or removed.
-            OutputError: A record cannot be written.
+            OutputError: A record or the manifest cannot be written.
         """
         with self.opened(ready):
             for task, number in self.plan.turns():

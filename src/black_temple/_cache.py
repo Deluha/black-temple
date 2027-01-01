@@ -11,13 +11,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from black_temple._attest import MANIFEST
 from black_temple._errors import BlackTempleError
 from black_temple._fields import Table
 from black_temple._judge import Outcome
 from black_temple._record import (
     STARTED,
-    RecordError,
-    digest,
+    fits_hash,
+    read_file,
     read_record,
     runner_fields,
     task_fields,
@@ -31,9 +32,6 @@ if TYPE_CHECKING:
     from black_temple._redact import Redactor
     from black_temple._runner.contract import Runner
     from black_temple._task import Task
-
-# Bytes. A record may hold all a harness printed, of which the program runner keeps 32 MiB.
-_MAX_SIZE = 64 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -150,7 +148,7 @@ def _files(records: Path) -> Iterator[tuple[str, os.DirEntry[str]]]:
     for folder in _listing(records):
         if folder.is_dir(follow_symlinks=False):
             for file in _listing(Path(folder)):
-                if file.name.endswith(".json"):
+                if file.name.endswith(".json") and file.name != MANIFEST:
                     yield folder.name, file
 
 
@@ -173,13 +171,7 @@ def _read(folder: str, file: os.DirEntry[str]) -> _Record:
         ValueError: It is not UTF-8, or the start is no time.
         RecursionError: A field nobody knows is nested too deeply to hash.
     """
-    content = b""
-    if file.is_file(follow_symlinks=False):  # no link out of the folder, and no pipe that hangs
-        with Path(file).open("rb") as stream:
-            content = stream.read(_MAX_SIZE + 1)
-    if not content or len(content) > _MAX_SIZE:
-        message = f"{file.name} is no file of a size that a record has."
-        raise RecordError(message)
+    content = read_file(file, file.name)
     record = Table(read_record(content.decode("utf-8"), file.name))
     task, runner = _hashed(record, "task"), _hashed(record, "runner")
     variant = record.table("variant", required=True) if "variant" in record else None
@@ -200,7 +192,7 @@ def _read(folder: str, file: os.DirEntry[str]) -> _Record:
 def _hashed(record: Table, key: str) -> Mapping[str, object]:
     """Return a part of a record whose hash fits its other fields, as it does unless edited."""
     fields = record.values(key)
-    if fields.get("hash") != digest({k: value for k, value in fields.items() if k != "hash"}):
+    if not fits_hash(fields):
         error = record.error(key, "does not fit its hash")
         raise error
     return fields

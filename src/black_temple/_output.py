@@ -4,17 +4,21 @@ from __future__ import annotations
 
 import contextlib
 import secrets
+import time
 from dataclasses import dataclass
 from datetime import UTC
 from typing import TYPE_CHECKING
 
-from black_temple._errors import BlackTempleError
+from black_temple._errors import BlackTempleError, reason
 
 if TYPE_CHECKING:
     from datetime import datetime
     from pathlib import Path
 
 _ATTEMPTS = 100
+# Windows refuses to replace a file while another program, such as a virus scanner, reads it.
+_REPLACE_ATTEMPTS = 10
+_REPLACE_PAUSE = 0.1  # seconds
 
 
 class OutputError(BlackTempleError):
@@ -87,14 +91,28 @@ def _write(path: Path, text: str) -> None:
     try:
         try:
             unfinished.write_text(text, encoding="utf-8", newline="\n")
-            unfinished.replace(path)
+            _replace(unfinished, path)
         finally:
-            unfinished.unlink(missing_ok=True)
+            # Its own error would hide the first one, or an interrupt.
+            with contextlib.suppress(OSError):
+                unfinished.unlink()
     except OSError as err:
         raise _failed(path, err) from err
 
 
+def _replace(unfinished: Path, path: Path) -> None:
+    for _ in range(_REPLACE_ATTEMPTS - 1):
+        try:
+            unfinished.replace(path)
+        except PermissionError:
+            time.sleep(_REPLACE_PAUSE)
+        else:
+            return
+    unfinished.replace(path)
+
+
 def _failed(path: Path, err: OSError) -> OutputError:
-    reason = err.strerror or type(err).__name__
-    message = f"{path} cannot be written: {reason}. Check the folder and the space on the disk."
+    message = (
+        f"{path} cannot be written: {reason(err)}. Check the folder and the space on the disk."
+    )
     return OutputError(message)
