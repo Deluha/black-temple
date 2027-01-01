@@ -164,7 +164,8 @@ Every hash is a SHA-256 in hexadecimal.
   JSON in UTF-8 with the keys sorted by code point and no blanks between the parts. Numbers and the escapes in
   texts are as a run writes them: a non-ASCII character is not escaped, except half a surrogate pair,
   which is `\ud800` to `\udfff` in lower case. `verify` compares values, so
-  within a record it does not see another spelling of the same number or text; the manifest does.
+  within a record it does not see another spelling of the same text or fraction, such as `1.50` for `1.5`; the
+  manifest does. A whole number written as `60.0` is another value, and does not fit.
 - `previous` in an entry of `events` covers the whole entry before it in the same form, that one's own
   `previous` included.
 - `hash` of the record covers every other field of it in the same form, also one that a reader does not know.
@@ -186,11 +187,11 @@ Every hash is a SHA-256 in hexadecimal.
 `version` is the record-format version. `name` is the name of a file in the same folder, and `hash` the
 SHA-256 of its bytes, as `sha256sum` prints it. The manifest is written again after every record, so a run
 that is interrupted has one of the trials that ended. An interrupt or a failed write at that very moment can
-leave the last record out of the manifest, or out of the hash that is printed; when it is the first record, the
-run has no manifest. Neither has a run that recorded nothing, or one from before the manifest existed.
+leave the last record out of the manifest, or out of the hash that is printed. A run has no manifest when
+that happened to its first record, when it recorded nothing, or when it is from before the manifest existed.
 
 The manifest covers the trials of its own run only. A trial that counts again in `measure` is a record of an
-earlier run, listed in the manifest there.
+earlier run, listed in the manifest there if that run has one that is complete.
 
 The commands print the SHA-256 of the manifest itself. Keep it where whoever can change the records cannot
 change it too, such as in the log of a CI job: a record and the manifest can be rewritten together, and only
@@ -277,4 +278,4 @@ To forget the trials of a run, delete its folder.
 
 A reader ignores a field it does not know; [`black-temple verify`](../user-guide.md#verify-the-records) still
 covers it. A file of another version is refused with an error that says so, and so is a file of more than 64 MiB,
-which only a trial with an extreme amount of output could leave.
+which only a trial with an extreme amount of output or of changed files could leave.

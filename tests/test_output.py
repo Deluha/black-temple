@@ -101,6 +101,22 @@ def test_a_file_that_another_program_reads_is_tried_again(
     assert [path.read_text(encoding="utf-8") for path in tmp_path.iterdir()] == [expected]
 
 
+def test_an_interrupt_is_not_lost_to_a_file_that_cannot_be_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_arguments: object, **_options: object) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    def interrupt(_seconds: float) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Path, "replace", refuse)
+    monkeypatch.setattr(Path, "unlink", refuse)
+    monkeypatch.setattr(time, "sleep", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        RunDirectory(tmp_path).write("a.json", "new")
+
+
 def test_a_file_in_the_place_of_the_folder_is_an_error(tmp_path: Path) -> None:
     (tmp_path / "records").write_text("", encoding="utf-8")
     with pytest.raises(OutputError, match="records"):

@@ -93,7 +93,9 @@ def _write(path: Path, text: str) -> None:
             unfinished.write_text(text, encoding="utf-8", newline="\n")
             _replace(unfinished, path)
         finally:
-            unfinished.unlink(missing_ok=True)
+            # Its own error would hide the first one, or an interrupt.
+            with contextlib.suppress(OSError):
+                unfinished.unlink()
     except OSError as err:
         raise _failed(path, err) from err
 

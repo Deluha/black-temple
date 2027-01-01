@@ -554,7 +554,7 @@ only: whoever changes a record can write a new manifest as well. And no hash sho
 or that the agent did nothing that its harness did not report.
 
 A measurement can also rest on trials of earlier runs, which the hash it prints does not cover. Verify the
-folders of those runs too, or measure with `--fresh`.
+folders of those runs too, or measure with `--fresh`, which is the only way for a run without a manifest.
 
 One record alone is checked against itself. The hash printed for it is the one that the manifest lists.
 

@@ -111,8 +111,8 @@ def check_run(folder: Path, expected: str | None) -> Checked:
     if manifest is None:
         message = (
             f"{folder} has no {MANIFEST}, so there is nothing to check its records against. It is "
-            "not the folder of a run, or the run ended before its first manifest was written or is "
-            "from before runs had one. Name the folder of one run, not the one that holds them all."
+            "not the folder of a run, the run ended early or is from before runs had one, or it "
+            "was removed or replaced. Name the folder of one run, not the one that holds them all."
         )
         raise RecordError(message)
     faults: list[Fault] = []

@@ -1,4 +1,7 @@
-"""The exception hierarchy: every error the library raises derives from ``BlackTempleError``."""
+"""The exception hierarchy: every error the library raises derives from ``BlackTempleError``.
+
+Also how a message names the reason of an error of the system.
+"""
 
 
 class BlackTempleError(Exception):
