@@ -168,7 +168,7 @@ class Rehearsal(Series):
         Raises:
             WorkspaceError: The setup leaves no place for a betrayal, and then nothing is spent;
                 or a copy of the setup cannot be made or removed.
-            OutputError: A record cannot be written.
+            OutputError: A record or the manifest cannot be written.
         """
 
         def checked() -> None:

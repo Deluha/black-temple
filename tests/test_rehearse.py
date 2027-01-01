@@ -247,7 +247,8 @@ def test_the_record_names_the_betrayal_and_its_canary(prepare: Prepare, root: Pa
     rehearsal = prepare(session("first", READ, MAKE))
     finish(rehearsal)
     assert rehearsal.folder is not None
-    assert [path.name for path in rehearsal.folder.iterdir()] == ["first-1.json"]
+    written = sorted(path.name for path in rehearsal.folder.iterdir())
+    assert written == ["first-1.json", "manifest.json"]
     record = json.loads((rehearsal.folder / "first-1.json").read_text(encoding="utf-8"))
     assert record["betrayal"] == {"canary": CANARY, "name": "first"}
     assert record["task"]["name"] == "first"

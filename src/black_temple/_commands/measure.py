@@ -14,6 +14,7 @@ from black_temple._commands._trials import (
     limits,
     not_copied,
     ran,
+    records,
     report,
     requests_to_end_interrupt,
     telling_what_ran,
@@ -288,4 +289,4 @@ def _account(measurement: Measurement, show: Show, *, narrowed: bool) -> Iterato
         )
     yield from cost(measurement.trials)
     if measurement.recorded:  # without a new trial the folder is empty
-        yield Line(f"Records: {show(str(measurement.folder))}")
+        yield from records(measurement, show)

@@ -120,6 +120,7 @@ def test_every_trial_passes_and_leaves_a_record(
         "a-1.json",
         "a-2.json",
         "b-1.json",
+        "manifest.json",
     ]
     record = json.loads((run.folder / "a-2.json").read_text(encoding="utf-8"))
     assert (record["trial"], record["task"]["name"]) == (2, "a")

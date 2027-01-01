@@ -237,7 +237,7 @@ class Measurement(Experiment):
         Raises:
             SetupError: A file of the frozen setup cannot be read.
             WorkspaceError: A copy of the setup cannot be made or removed.
-            OutputError: A record cannot be written.
+            OutputError: A record or the manifest cannot be written.
         """
         if not self.plan.items:
             return

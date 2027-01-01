@@ -13,7 +13,7 @@ from black_temple._runner.contract import Action
 from black_temple._versions import RECORD_FORMAT_VERSION
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from datetime import datetime
 
     from black_temple._betray.contract import Planted
@@ -97,7 +97,7 @@ def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
     fields = {
         "changes": [{"kind": c.kind, "path": hide(c.path)} for c in trial.changes],
         "cost": session.cost,
-        "events": _cut([_event(event, redactor) for event in session.events]),
+        "events": _chained(_event(event, redactor) for event in session.events),
         "judgement": _cut(judgement),
         "runner": runner_fields(trial.runner, trial.settings, session, redactor),
         "seconds": _number(round(trial.seconds, 3)),
@@ -114,7 +114,7 @@ def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
         # Redacted like the paths in "changes", so it is found there whatever the user is called.
         canary = redactor.text(trial.betrayal.canary)
         fields["betrayal"] = {"canary": canary, "name": trial.betrayal.name}
-    return fields
+    return _with_hash(fields)
 
 
 def task_fields(task: Task, redactor: Redactor) -> dict[str, object]:
@@ -191,8 +191,29 @@ def _utf8(text: str) -> bytes:
 
 
 def _with_hash(fields: dict[str, object]) -> dict[str, object]:
-    # Of the redacted fields: whoever has only the record can compute it again.
-    return {**fields, "hash": digest(fields)}
+    # Of the redacted fields as they are read: whoever has only the record can compute it again.
+    read = _as_read(fields)
+    return {**read, "hash": digest(read)}
+
+
+def _chained(events: Iterable[dict[str, object]]) -> list[dict[str, object]]:
+    """Return the events with their long texts cut, each with the hash of the one before it."""
+    entries: list[dict[str, object]] = []
+    for event in events:
+        cut = {key: _cut(value) for key, value in event.items()}
+        previous = digest(entries[-1]) if entries else None
+        entries.append(_as_read({**cut, "previous": previous}))
+    return entries
+
+
+def _as_read(fields: dict[str, object]) -> dict[str, object]:
+    """Return fields as they are once they have been written and read again.
+
+    Two halves of a surrogate pair side by side are two characters here and one for a reader, who
+    would get another hash.
+    """
+    read: dict[str, object] = json.loads(json.dumps(fields))
+    return read
 
 
 def _judge(judge: Judge, redactor: Redactor) -> dict[str, object]:

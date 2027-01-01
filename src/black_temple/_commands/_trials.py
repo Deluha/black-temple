@@ -92,6 +92,8 @@ def telling_what_ran(console: Console, series: Series, planned: str, show: Show)
                 verb = "is" if series.recorded == 1 else "are"
                 folder = show(str(series.folder))
                 kept = f" {count(series.recorded, 'record')} {verb} in {folder}."
+                if series.manifest_hash is not None:
+                    kept += f" Manifest hash: {series.manifest_hash}."
             what = "interrupted" if interrupted else "stopped"
             console.error(f"{what} after {ran(series, planned)}.{kept}")
         raise
@@ -203,3 +205,10 @@ def cost(trials: Sequence[Trial]) -> Iterator[Line]:
     if known:
         least = "" if len(known) == len(costs) else "at least "
         yield Line(f"Cost: {least}{dollars(sum(known))}.")
+
+
+def records(series: Series, show: Show) -> Iterator[Line]:
+    """Yield where the records are and, where there is one, the hash of their manifest."""
+    yield Line(f"Records: {show(str(series.folder))}")
+    if series.manifest_hash is not None:
+        yield Line(f"Manifest hash: {series.manifest_hash}")

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from black_temple._attest import MANIFEST
 from black_temple._config import load_experiment_file
 from black_temple._errors import BlackTempleError
 from black_temple._experiment import Comparison, Experiment, Turn, next_turn
@@ -105,8 +106,11 @@ def until_settled(decision: Decision, *, passes: bool, pool: int = 0) -> list[st
 
 
 def record_names(experiment: Experiment) -> list[str]:
+    """Return the names of the records of a run, which has a manifest if it has any."""
     assert experiment.folder is not None
-    return sorted(path.name for path in experiment.folder.iterdir())
+    names = sorted(path.name for path in experiment.folder.iterdir())
+    assert (MANIFEST in names) == (len(names) > 1)
+    return [name for name in names if name != MANIFEST]
 
 
 class TimesOut:
@@ -663,7 +667,8 @@ def reporting(prepare: Prepare, model: str, *parts: str, cap: int, trials: int =
 def backdate(experiment: Experiment) -> None:
     """Let the trials of a run have started long ago, and not within the second of the next run."""
     assert experiment.folder is not None
-    for path in experiment.folder.iterdir():
+    for name in record_names(experiment):
+        path = experiment.folder / name
         fields = json.loads(path.read_text(encoding="utf-8"))
         path.write_text(json.dumps({**fields, "started": "2026-01-01T00:00:00Z"}), encoding="utf-8")
 

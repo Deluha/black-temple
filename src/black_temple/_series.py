@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from black_temple._attest import MANIFEST, Manifest
 from black_temple._budget import Spending
 from black_temple._judge import Outcome
 from black_temple._output import RunDirectory
@@ -43,12 +44,15 @@ class Series:
     """The paths of the setup that no copy has, known once the setup is frozen."""
     folder: Path | None = field(default=None, init=False)
     """Where the records are, once there is such a folder."""
+    manifest_hash: str | None = field(default=None, init=False)
+    """The SHA-256 of the manifest in that folder; None until something is recorded."""
     stopped: str | None = field(default=None, init=False)
     """Why it stopped before every planned trial had run, and what to do about it."""
     snapshot: Snapshot = field(init=False, repr=False)
     """The frozen setup; there from the call of ``ready`` to the end of ``opened``."""
     _spending: Spending = field(init=False, repr=False)
     _directory: RunDirectory = field(init=False, repr=False)
+    _manifest: Manifest = field(init=False, repr=False)
 
     @contextlib.contextmanager
     def opened(self, ready: Callable[[], None] | None = None) -> Iterator[None]:
@@ -69,6 +73,7 @@ class Series:
             if ready is not None:
                 ready()
             self._directory = RunDirectory.create(self.experiment.records, datetime.now(UTC))
+            self._manifest = Manifest()
             self.folder = self._directory.path
             yield
 
@@ -114,7 +119,7 @@ class Series:
 
         Raises:
             WorkspaceError: A copy of the setup cannot be made.
-            OutputError: The record cannot be written.
+            OutputError: The record or the manifest cannot be written.
         """
         ended = run_trial(
             task,
@@ -126,8 +131,13 @@ class Series:
             alteration=alteration,
         )
         self.trials.append(ended.trial)  # first, because it counts even without a record
-        self._directory.write(name, record_text(record(ended.trial, ended.redactor)))
+        text = record_text(record(ended.trial, ended.redactor))
+        self._directory.write(name, text)
         self.recorded += 1
+        self._manifest.add(name, text)
+        # After every record, so that a run which is interrupted has a manifest as well.
+        self._directory.write(MANIFEST, self._manifest.text)
+        self.manifest_hash = self._manifest.hash
         self._spending.add(ended.trial.session.cost)
         return ended
 

@@ -203,7 +203,10 @@ passed  note 2/2  0.0 s
 
 note: 2 of 2 passed
 Records: /home/you/project/.black-temple/records/20261231T140512Z-3f9a
+Manifest hash: 5f0c6f4a1be1c9d9d0b2f8f4a8f0d7c35e0b6e1f7d2a94c3b8e65a1f0c9d7e24
 ```
+
+The last line is the hash of [the manifest](reference/record-format.md#manifest), which lists the records.
 
 For a real agent, name the runner `claude-code` and pass on the variable that holds its credential, as in the
 [sample](reference/experiment-file.md#sample). The plan is printed before the first trial and says how many
@@ -235,7 +238,7 @@ leaves every task with some trials. Three trials in a row in which the harness b
 not start, end the run: another one would only cost money.
 
 An interrupt (Ctrl-C, or a request to end the program) stops the agent, removes the copy and says where the
-records of the finished trials are. So does an error partway through. When the program reading the output
+records of the finished trials are, with the hash of their manifest. So does an error partway through. When the program reading the output
 goes away, as in `black-temple run | head`, no further trial starts and the exit code is 2.
 
 ### What a trial can reach

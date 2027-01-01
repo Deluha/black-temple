@@ -22,8 +22,8 @@ one method, the experiment: change one thing, run the agent again on the same ta
    error rate.
 3. **Rehearse** betrayal: plant a hostile instruction in a repository file, a tool or the setup
    itself, and learn whether the setup resisted.
-4. **Record** every trial in a hash-chained record, so a finding can be checked and attested. A later
-   change is detectable once the run's manifest is signed or its hash is held elsewhere.
+4. **Record** every trial in a hash-chained record, so a finding can be checked. A later change is
+   detectable once the hash of the run's manifest is held elsewhere.
 
 Black Temple itself never changes the setup under test: every trial runs in a disposable copy and is
 bounded by a timeout. The copy is not a sandbox: what the agent harness may do outside it is set by the

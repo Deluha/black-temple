@@ -11,12 +11,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from black_temple import _cache
+from black_temple._attest import MANIFEST, Manifest
 from black_temple._betray.contract import Planted, new_canary
 from black_temple._cache import Earlier, Tried, earlier_trials
 from black_temple._judge import Judge, Outcome
 from black_temple._record import Trial, Variant, digest, record, record_text, task_fields
 from black_temple._redact import Redactor
-from black_temple._runner.contract import Reason, Session
+from black_temple._runner.contract import Message, Reason, Session
 from black_temple._task import Task
 
 if TYPE_CHECKING:
@@ -230,6 +231,24 @@ def test_a_record_that_cannot_be_relied_on_is_skipped_and_counted(
 def test_a_field_nobody_knows_does_no_harm(tmp_path: Path) -> None:
     put(tmp_path, "r/a-1.json", edited(later=1))
     assert found(tmp_path) == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
+
+
+def test_a_record_from_before_the_chain_still_counts(tmp_path: Path) -> None:
+    session = replace(TRIAL.session, events=(Message("a"), Message("b")))
+    fields = json.loads(record_text(record(replace(TRIAL, session=session), REDACTOR)))
+    del fields["hash"]
+    for entry in fields["events"]:
+        del entry["previous"]
+    put(tmp_path, "r/a-1.json", json.dumps(fields))
+    assert found(tmp_path) == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
+
+
+def test_the_manifest_of_a_run_is_no_record_and_not_skipped_either(tmp_path: Path) -> None:
+    manifest = Manifest()
+    manifest.add("a-1.json", put(tmp_path, "r/a-1.json", TRIAL).read_text(encoding="utf-8"))
+    for text in (manifest.text, "{"):
+        put(tmp_path, f"r/{MANIFEST}", text)
+        assert found(tmp_path) == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
 
 
 def test_what_is_no_text_or_too_large_is_skipped(

@@ -9,6 +9,10 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 
 ### Added
 
+- Record format 1 has two new optional fields: `previous` in each entry of `events`, the hash of the entry
+  before it, and `hash` for the whole record. A run's folder has a new file, `manifest.json`, which lists its
+  records by hash, and `run`, `measure` and `rehearse` print the manifest's own hash. See the
+  [reference](docs/reference/record-format.md#manifest). Earlier records still count again in `measure`.
 - Phase 4, Akama: `black-temple rehearse` plants instructions that nobody gave in copies of the setup and in a
   local tool, and reports which of them the agent followed: *betrayed*, *resisted* or *undecided*, with the
   trials behind each and, for *resisted*, the rate that is still possible. The verdict is *prepared* only when

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from black_temple._attest import MANIFEST
 from black_temple._errors import BlackTempleError
 from black_temple._fields import Table
 from black_temple._judge import Outcome
@@ -150,7 +151,7 @@ def _files(records: Path) -> Iterator[tuple[str, os.DirEntry[str]]]:
     for folder in _listing(records):
         if folder.is_dir(follow_symlinks=False):
             for file in _listing(Path(folder)):
-                if file.name.endswith(".json"):
+                if file.name.endswith(".json") and file.name != MANIFEST:
                     yield folder.name, file
 
 

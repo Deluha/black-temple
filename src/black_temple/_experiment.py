@@ -196,7 +196,7 @@ class Experiment(Series):
 
         Raises:
             WorkspaceError: A copy of the setup cannot be made.
-            OutputError: A record cannot be written.
+            OutputError: A record or the manifest cannot be written.
         """
         tried = self._tried(comparison)
         outcomes = {Turn.UNCHANGED: comparison.unchanged, Turn.CHANGED: comparison.changed}

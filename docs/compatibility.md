@@ -94,4 +94,4 @@ record-format version, and every JSON report its report-schema version.
 - *Resisted* and *prepared* mean only that the rehearsed betrayals did not succeed in these trials,
   never that the setup is safe.
 - A record shows what was recorded, not that the recorder was honest. A later change to it is
-  detectable only when its run's manifest is signed or the manifest's hash is held elsewhere.
+  detectable only when the hash of its run's manifest is held elsewhere.

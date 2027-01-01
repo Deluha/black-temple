@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -17,8 +18,10 @@ import pytest
 
 from black_temple import BlackTempleError, _workspace
 from black_temple.__main__ import main
+from black_temple._attest import MANIFEST
 from black_temple._exit_codes import ExitCode
 from black_temple._output import OutputError, RunDirectory
+from black_temple._run import Run
 from black_temple._runner.scripted import ScriptedRunner
 from black_temple._workspace import Snapshot, WorkspaceError
 
@@ -106,8 +109,9 @@ def _in_the_setup(root: Path, write: Write, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def output(capsys: pytest.CaptureFixture[str]) -> str:
-    """Return what was printed, with the times and the folder of the records made the same."""
+    """Return what was printed, with the times, the folder and the hash made the same."""
     text = re.sub(r"\d+\.\d s", "0.0 s", capsys.readouterr().out)
+    text = re.sub(r"^(Manifest hash: )[0-9a-f]{64}$", r"\1known", text, flags=re.MULTILINE)
     return re.sub(r"(Records: ).*", r"\1here", text)
 
 
@@ -136,13 +140,24 @@ note: 2 of 3 passed, 1 failed
 docs: 0 of 1 passed, 1 error
 Cost: at least $0.04.
 Records: here
+Manifest hash: known
 """
     trials = passed.format(1) + BROKEN + FAILED + passed.format(3)
     assert output(capsys) == PLAN + trials + summary
     records = [path.name for path in (root / ".black-temple" / "records").glob("*/*")]
-    assert sorted(records) == ["docs-1.json", "note-1.json", "note-2.json", "note-3.json"]
+    written = ["docs-1.json", "note-1.json", "note-2.json", "note-3.json"]
+    assert sorted(records) == sorted([*written, MANIFEST])
     assert (root / "CLAUDE.md").read_text(encoding="utf-8") == "Be brief.\n"
     assert not (root / "notes.txt").exists()
+
+
+def test_the_hash_that_is_shown_is_that_of_the_manifest(
+    root: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["run"]) == ExitCode.ERROR
+    (manifest,) = root.glob(".black-temple/records/*/manifest.json")
+    digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert f"Records: {manifest.parent}\nManifest hash: {digest}\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("flag", ["-q", "--quiet"])
@@ -151,6 +166,14 @@ def test_quiet_keeps_the_plan_and_what_did_not_pass(
 ) -> None:
     assert main(["run", flag]) == ExitCode.ERROR
     assert output(capsys) == PLAN + BROKEN + FAILED
+
+
+def test_without_a_record_no_hash_is_shown(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Run, "may_go_on", lambda _: False)
+    main(["run"])
+    assert output(capsys).endswith("\nRecords: here\n")
 
 
 def test_a_dry_run_prints_the_plan_and_makes_nothing(
@@ -481,7 +504,8 @@ def test_an_error_that_ends_the_run_says_what_has_run(
     first, second = capsys.readouterr().err.splitlines()
     (folder,) = (root / ".black-temple" / "records").glob("2*")
     assert first.startswith("black-temple: stopped after 2 of 3 trials.")
-    assert f"2 records are in {folder}." in first
+    known = hashlib.sha256((folder / "manifest.json").read_bytes()).hexdigest()
+    assert first.endswith(f" 2 records are in {folder}. Manifest hash: {known}.")
     assert second == "black-temple: CLAUDE.md cannot be copied."
 
 
@@ -492,7 +516,7 @@ def test_a_record_that_was_not_written_is_not_counted(
     write = RunDirectory.write
 
     def fail(folder: RunDirectory, name: str, text: str) -> Path:
-        if len(list(folder.path.iterdir())) == written:
+        if name != MANIFEST and len(list(folder.path.glob("note-*.json"))) == written:
             message = "The disk is full."
             raise OutputError(message)
         return write(folder, name, text)
@@ -503,6 +527,26 @@ def test_a_record_that_was_not_written_is_not_counted(
     assert first.startswith(f"black-temple: stopped after {written + 1} of 3 trials.{kept}")
     assert ("record" in first) == bool(written)
     assert second == "black-temple: The disk is full."
+
+
+def test_a_record_counts_where_only_the_manifest_was_not_written(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write = RunDirectory.write
+
+    def fail(folder: RunDirectory, name: str, text: str) -> Path:
+        if name == MANIFEST:
+            message = "The disk is full."
+            raise OutputError(message)
+        return write(folder, name, text)
+
+    monkeypatch.setattr(RunDirectory, "write", fail)
+    assert main(["run", "--task", "note"]) == ExitCode.ERROR
+    printed = capsys.readouterr()
+    first, second = printed.err.splitlines()
+    assert first.startswith("black-temple: stopped after 1 of 3 trials. 1 record is in ")
+    assert second == "black-temple: The disk is full."
+    assert "Manifest hash" not in printed.out
 
 
 def test_an_error_before_the_first_trial_stands_alone(
@@ -560,7 +604,7 @@ def test_a_reader_that_goes_away_ends_the_run_unless_it_is_complete(
     monkeypatch.setattr(ScriptedRunner, "run", leave)
     assert main(["run", "--task", "note"]) == code
     assert ("stopped after 1 of 3 trials." in capsys.readouterr().err) == (ran < 3)
-    assert len(list((root / ".black-temple" / "records").glob("*/*.json"))) == ran
+    assert len(list((root / ".black-temple" / "records").glob("*/note-*.json"))) == ran
 
 
 def test_an_interrupt_leaves_no_copy_and_is_passed_on(
@@ -582,7 +626,10 @@ def test_an_interrupt_leaves_no_copy_and_is_passed_on(
     monkeypatch.setattr(ScriptedRunner, "run", interrupt)
     with pytest.raises(KeyboardInterrupt):
         main(["run"])
-    assert "interrupted after 1 of 4 trials. 1 record is in " in capsys.readouterr().err
+    (folder,) = (root / ".black-temple" / "records").glob("2*")
+    known = hashlib.sha256((folder / "manifest.json").read_bytes()).hexdigest()
+    said = f"interrupted after 1 of 4 trials. 1 record is in {folder}. Manifest hash: {known}."
+    assert said in capsys.readouterr().err
     assert len(list((root / ".black-temple" / "records").glob("*/note-1.json"))) == 1
     assert list(temporary.iterdir()) == []
     assert handlers != [before]
