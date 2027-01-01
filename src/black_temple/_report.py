@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from black_temple._measure import UNEXERCISED
-from black_temple._record import record_text, runner_fields, task_fields
+from black_temple._record import runner_fields, task_fields
 from black_temple._redact import Redactor
 from black_temple._runner.contract import Session
 from black_temple._versions import REPORT_SCHEMA_VERSION
@@ -118,8 +119,12 @@ def rehearsal_report(rehearsal: Rehearsal, *, narrowed: bool) -> dict[str, objec
 
 
 def report_text(fields: Mapping[str, object]) -> str:
-    """Return a report as the text of its file, which has the form of a record."""
-    return record_text(fields)
+    """Return a report as the text of its file.
+
+    Every character that is not printable ASCII is escaped, unlike in a record: a report is also
+    printed, and neither a terminal nor a narrow code page may change or obey what is in it.
+    """
+    return json.dumps(fields, sort_keys=True, indent=2) + "\n"
 
 
 def _redactor(series: Series) -> Redactor:

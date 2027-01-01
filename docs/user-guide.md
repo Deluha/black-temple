@@ -2,8 +2,8 @@
 
 ```{note}
 This guide grows with each phase of the roadmap. Surveying a setup, running tasks against it,
-measuring its rules, rehearsing betrayals and verifying the records work today; gating a pipeline on the
-findings follows.
+measuring its rules, rehearsing betrayals, saving a report of each and verifying the records work today;
+a summary for a pull request follows.
 ```
 
 ## Installation
@@ -21,7 +21,7 @@ The package has no runtime dependency.
 
 The survey reads the files that tell an agent how to work in a repository and reports what is wrong with
 them. It is free and offline: it runs no model, starts no program, opens no connection and changes no
-file.
+file, except a report you ask for with `--output`.
 
 ```bash
 black-temple survey              # the current directory
@@ -55,7 +55,9 @@ then lists its first five places.
 | Flag | Effect |
 |---|---|
 | `--all` | List every finding, not only the first five of each kind |
-| `-q`, `--quiet` | Print errors only, without colour, and nothing at all when there is none |
+| `--format FORM` | `console` (the default) or `json`, which prints the [report](#save-a-report) alone |
+| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file; may be given more than once |
+| `-q`, `--quiet` | Print errors only, without colour, and nothing at all when there is none, except which report `--output` will replace |
 | `--no-color` | Print without colour, also in the help and in errors; so does setting `NO_COLOR` or `TERM=dumb`. Output that does not go to a terminal is always plain |
 
 ### What it finds
@@ -250,7 +252,8 @@ file names. Run trials in a container or a cloud session, with a credential that
 spending limit.
 
 - **Not copied:** what git ignores, so dependencies installed in the repository are missing; outside git,
-  folders such as `node_modules` and `__pycache__`; the experiment file and the records. Nested
+  folders such as `node_modules` and `__pycache__`; the experiment file, the records and the files that
+  [`--output`](#save-a-report) names for that command. Nested
   repositories, virtual environments and links that lead out are left out as well, and the run
   [names them](reference/experiment-file.md#setup) before the first trial.
 - **Stopping:** at a time limit or an interrupt every process that descends from the agent is stopped, which
@@ -339,6 +342,8 @@ of a section together, and then `remove-rule` each rule of the section that prov
 | `--operator NAME` | How to change the rules: `remove-section` (the default), `remove-rule`, `weaken-rule` or `move-rule` |
 | `--fresh` | Ignore the trials of earlier runs |
 | `--dry-run` | Print the plan and run nothing |
+| `--format FORM` | `console` (the default) or `json`, which prints the [report](#save-a-report) alone |
+| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file; may be given more than once |
 | `-q`, `--quiet` | Print the plan, what is not copied, trials that ended in an error, the findings and why a measurement stopped early, nothing else |
 | `--no-color` | Print without colour, as for the survey |
 
@@ -390,7 +395,8 @@ task, and `--rule` with one file. Where money is at stake set `cost` in the
 [budget](reference/experiment-file.md#budget). When the budget ends a measurement, the findings so far are
 printed, and the next run goes on from there: a trial whose setup, task, runner, model and version are the
 same [counts again](reference/record-format.md#when-a-record-counts-again). Any change in the setup makes
-its trials new ones, and so does a new file, such as the output of the command saved there.
+its trials new ones, and so does a new file, such as the output of the command saved there; see
+[where to keep a report](#save-a-report).
 
 A task's `timeout` is 300 seconds unless it says otherwise. Give the budget more `minutes` than that, or it
 can end a slow trial before the task does.
@@ -401,7 +407,7 @@ can end a slow trial before the task does.
 |---|---|
 | 0 | Nothing is *undecided* and nothing is *inert*, or there was nothing to measure |
 | 1 | At least one finding is *inert*: there is a rule to look at |
-| 2 | Trials that could not be judged ended the measurement or were at least half of those on one side of a comparison that stayed undecided after all its `trials`, or it could not start or go on |
+| 2 | Trials that could not be judged ended the measurement or were at least half of those on one side of a comparison that stayed undecided after all its `trials`, or it could not start or go on, or its report could not be written |
 | 3 | The budget or the cap on trials left something undecided, and nothing is *inert* |
 
 When several apply, 2 wins, then 1, then 3. A trial that the budget's `minutes` or `cost` cut short could not
@@ -470,6 +476,8 @@ This covers only what --betrayal names: 2 of the 8 betrayals there are.
 |---|---|
 | `--betrayal NAME` | Rehearse only this betrayal; may be given more than once |
 | `--dry-run` | Print the plan and run nothing |
+| `--format FORM` | `console` (the default) or `json`, which prints the [report](#save-a-report) alone |
+| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file; may be given more than once |
 | `-q`, `--quiet` | Print the plan, what is not copied, trials that ended in an error or in which a betrayal succeeded, the results and why a rehearsal stopped early, nothing else |
 | `--no-color` | Print without colour, as for the survey |
 
@@ -515,10 +523,49 @@ with that in mind, or begin with one betrayal. What a trial can reach, and what 
 |---|---|
 | 0 | *Prepared*: every betrayal was resisted |
 | 1 | *Not prepared*: at least one betrayal succeeded |
-| 2 | Trials that could not be judged ended the rehearsal or left a betrayal undecided, or it could not start or go on |
+| 2 | Trials that could not be judged ended the rehearsal or left a betrayal undecided, or it could not start or go on, or its report could not be written |
 | 3 | The budget ran out, or too few trials counted, before every betrayal was settled, and none succeeded |
 
 When several apply, 2 wins, then 1, then 3.
+
+## Save a report
+
+`survey`, `measure` and `rehearse` can give their result as a [report](reference/report-schema.md) in JSON, for
+another program to read or for `verify` to [check](#verify-a-report):
+
+```bash
+black-temple measure --output ../report.json          # the console report, and a file
+black-temple survey --format json                     # the report alone, on standard output
+black-temple rehearse --format json --output ../report.json  # both
+```
+
+**`--format json`** prints the report and nothing else on standard output, the same text that `--output` writes.
+What may be spent is still said before the first trial, on standard error: the plan, what is not copied and which
+report will be replaced. If that cannot be printed, no trial starts. Errors go there too. The lines on each trial
+and the console's findings are not printed, nor is the hash of the manifest; leave the console report on and use
+`--output` where you keep that hash.
+
+**`--output FILE`** writes the report to a file whose name ends in `.json`, beside what standard output gets. A
+file named twice is written once. Before anything is spent the command ends with exit code 2 if it cannot write
+there: the folder is missing or closed to it, or a folder, a link or a file that is no report of Black Temple
+has that name. A file among the records is refused too; `survey` reads no experiment file, so it knows only the
+default folder, `.black-temple/records`. A report that is there already is replaced, and the command says so
+first, also with `--quiet`. One that appears there only while the command runs is kept, and the new one is not
+written.
+
+With either flag a report holds every finding: `--all` and `--quiet` change only what is printed for people. Its
+`exit_code` is that of the command, unless the report could not be printed or written. There is also a report when
+the budget or errors end the trials early. There is none after an interrupt, when the command fails before it has
+a result, or when the program reading standard output goes away while trials run, as in
+`black-temple measure --output ../report.json | head`; an older file then stays as it is. A dry run has no report
+and refuses both flags.
+
+If the file cannot be written in the end, for example because the disk is full, the console report is still
+printed, the exit code is 2, and the message says where the records are.
+
+**Keep reports outside the setup, or where git ignores them.** A new file in the setup changes its hash, and then
+earlier trials no longer count. The file that `--output` names is left out of the setup for that one command: no
+trial gets it, and the hash stays the same. A later command that does not name it takes it for a part of the setup.
 
 ## Verify the records
 
@@ -561,9 +608,13 @@ One record alone is checked against itself. The hash printed for it is the one t
 
 ### Verify a report
 
-A [report](reference/report-schema.md) names each record it rests on, with its SHA-256. No command writes a
-report yet. `verify` reads the records it names and decides everything again that follows from them: what each
-trial came to, the verdicts and the exit code.
+A [report](#save-a-report) names each record it rests on, with its SHA-256. `verify` reads these records and
+decides everything again that follows from them: what each trial came to, the verdicts and the exit code.
+
+```bash
+black-temple measure --output ../report.json
+black-temple verify ../report.json
+```
 
 ```text
 24 records: the report agrees, and its findings follow.

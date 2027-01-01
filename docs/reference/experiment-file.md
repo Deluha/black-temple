@@ -62,9 +62,9 @@ judges = [
 | `path` | text | `"."` | The root of the repository under test, relative to the experiment file |
 
 The setup is what git tracks there, and new files git does not ignore; outside git, every file but those in
-folders that tools fill. The experiment file itself and the [records folder](#records) are left out, even
-when they are committed and under whatever name or link: neither is copied into a trial, where the agent
-could read how it is judged.
+folders that tools fill. The experiment file itself, the [records folder](#records) and, for that one command,
+the files that [`--output`](../user-guide.md#save-a-report) names are left out, even when they are committed and
+under whatever name or link: none is copied into a trial, where the agent could read how it is judged.
 
 Some of what git lists is not copied either, and is named before the first trial, even with `--quiet`: nested
 repositories and submodules, virtual environments, `node_modules`, and links that are absolute, lead out of

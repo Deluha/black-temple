@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from functools import partial
 from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from black_temple._commands._reports import Reports
 from black_temple._commands._trials import (
     chosen,
     closing,
     cost,
     expect_reader,
+    kept,
     limits,
     not_copied,
     ran,
@@ -27,6 +30,7 @@ from black_temple._judge import Outcome
 from black_temple._measure import KINDS, UNEXERCISED, Measurement, plan
 from black_temple._mutate.registry import OPERATORS
 from black_temple._redact import Secrets
+from black_temple._report import measurement_report
 from black_temple._runner.contract import Reason
 from black_temple._runner.registry import create_runner
 from black_temple._stats import Verdict
@@ -55,11 +59,13 @@ def run_measurement(arguments: argparse.Namespace, console: Console) -> ExitCode
     An interrupt, or a request to end the program, removes the copies and is then passed on.
 
     Raises:
-        BlackTempleError: The measurement cannot start or go on, or nobody reads its output any
-            more.
+        BlackTempleError: The measurement cannot start or go on, nobody reads its output any more,
+            or its report cannot be written or printed.
     """
     with requests_to_end_interrupt():
+        reports = Reports.asked(arguments, console)
         experiment = load_experiment_file(Path(arguments.file))
+        reports.expect_outside(experiment.records)
         runner = create_runner(experiment)
         # Only secrets: without the user's own names --rule would not find a rule again.
         show = Secrets(runner.secrets).hide
@@ -67,18 +73,20 @@ def run_measurement(arguments: argparse.Namespace, console: Console) -> ExitCode
         planned = plan(experiment, tasks, arguments.rule, OPERATORS[arguments.operator])
         if not arguments.quiet:
             console.banner("Illidan Stormrage", "spectral sight")
-        console.lines(_describe(planned, runner, show))
+        console.announce([*_describe(planned, runner, show), *reports.notices(show)])
         if arguments.dry_run:
             return ExitCode.NOTHING
-        measurement = Measurement(experiment, runner, planned.cap, planned)
+        measurement = Measurement(experiment, runner, planned.cap, planned, without=reports.files)
         _try_all(measurement, arguments, console, show)
-        console.lines(_findings(measurement, show))
-        if not arguments.quiet:
-            narrowed = bool(arguments.task or arguments.rule)
-            console.lines(_account(measurement, show, narrowed=narrowed))
-        if measurement.stopped:
-            stopped = f"Stopped after {ran(measurement, _most(planned))}: {measurement.stopped}"
-            console.lines([Line(stopped)])
+        narrowed = bool(arguments.task or arguments.rule)
+        fields = partial(measurement_report, measurement, narrowed=narrowed)
+        with reports.given(fields, kept(measurement, show)):
+            console.lines(_findings(measurement, show))
+            if not arguments.quiet:
+                console.lines(_account(measurement, show, narrowed=narrowed))
+            if measurement.stopped:
+                stopped = f"Stopped after {ran(measurement, _most(planned))}: {measurement.stopped}"
+                console.lines([Line(stopped)])
         return measurement.exit_code
 
 
@@ -90,7 +98,7 @@ def _try_all(
 
     def ready() -> None:
         if measurement.omitted:  # also when quiet, because it changes what is measured
-            console.lines([not_copied([show(path) for path in measurement.omitted])])
+            console.announce([not_copied([show(path) for path in measurement.omitted])])
             expect_reader(console, measurement, most)
 
     with telling_what_ran(console, measurement, _most(measurement.plan), show):

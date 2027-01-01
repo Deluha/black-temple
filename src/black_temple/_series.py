@@ -36,6 +36,8 @@ class Series:
 
     experiment: ExperimentFile
     runner: Runner
+    without: tuple[Path, ...] = field(default=(), kw_only=True)
+    """Files that are no part of the setup, should they lie in it: the reports to be written."""
     trials: list[Trial] = field(default_factory=list, init=False)
     """The trials that have ended, in the order they ran."""
     filed: list[Filed] = field(default_factory=list, init=False)
@@ -69,9 +71,10 @@ class Series:
             OutputError: The folder cannot be made.
         """
         self._spending = Spending(self.experiment.budget)
-        # The experiment file and the records of earlier runs are no part of the setup: with them
-        # the same setup would get another hash, and the agent could read how it is judged.
-        without = (self.experiment.path, self.experiment.records)
+        # The experiment file, the records and a report of earlier runs are no part of the setup:
+        # with them the same setup would get another hash, and the agent could read how it is
+        # judged.
+        without = (self.experiment.path, self.experiment.records, *self.without)
         with Snapshot.take(self.experiment.root, without=without) as self.snapshot:
             self.omitted, self.setup_hash = self.snapshot.omitted, self.snapshot.digest
             if ready is not None:

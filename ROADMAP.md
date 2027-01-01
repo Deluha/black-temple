@@ -735,6 +735,18 @@ Decided while commit 2 was built (2027-01-01, in the same way):
 - **Redacted task names.** Names that look the same once redacted are numbered, and the name of a record
   follows that of its task. `verify` finds the file of such a record by its hash.
 
+Decided while commit 4 was built (2027-01-01, in the same way):
+
+- **The plan with `--format json`** goes to standard error, so that standard output holds the report alone. If it
+  cannot be printed there, no trial starts.
+- **Where `--output` may write.** A link and a file among the records are refused; the latter would make `verify`
+  reject the run. A file named twice is written once. A report that appears while the command runs is kept,
+  because its replacement was not announced.
+- **A report inside the setup.** The files that `--output` names are left out of the copies and of `setup.hash` for
+  that command, as the experiment file and the records are.
+- **The form of the JSON.** Every character that is not printable ASCII is escaped, because the report is also
+  printed. The values are the same.
+
 ### Phase 7 — The Black Temple: release
 
 | Commit | Content |

@@ -150,12 +150,8 @@ def read_report(file: Path) -> Report | None:
         RecordError: It is a report, but not of this version or not as a command writes it. The
             message shows no content but the version.
     """
-    try:
-        text = read_content(file.resolve()).decode("utf-8")
-        fields = json.loads(text)
-    except (RecordError, ValueError, RecursionError):
-        return None
-    if not isinstance(fields, dict) or "kind" not in fields:  # no record has this field
+    text, fields = _content(file)
+    if "kind" not in fields:  # no record has this field
         return None
     version = fields.get("version")
     if type(version) is int and version != REPORT_SCHEMA_VERSION:
@@ -171,6 +167,26 @@ def read_report(file: Path) -> Report | None:
         problem = "it is nested too deeply." if isinstance(err, RecursionError) else err
         message = f"{file} is no report as a command writes it: {problem} Make the report again."
         raise RecordError(message) from None
+
+
+def is_report(file: Path) -> bool:
+    """Return whether a file holds a report, also one of another version or one that was edited."""
+    _, fields = _content(file)
+    return (
+        fields.get("kind") in tuple(_READERS)
+        and type(fields.get("version")) is int
+        and {"exit_code", "findings"} <= fields.keys()
+    )
+
+
+def _content(file: Path) -> tuple[str, Mapping[str, object]]:
+    """Return the text of a file and its fields, of which there are none where it is no object."""
+    try:
+        text = read_content(file.resolve()).decode("utf-8")
+        fields = json.loads(text)
+    except (RecordError, ValueError, RecursionError):
+        return "", {}
+    return text, fields if isinstance(fields, dict) else {}
 
 
 def recheck(report: Report, records: Path) -> Checked:

@@ -87,15 +87,8 @@ def telling_what_ran(console: Console, series: Series, planned: str, show: Show)
     except (KeyboardInterrupt, Exception) as err:
         interrupted = isinstance(err, KeyboardInterrupt)
         if interrupted or series.trials:
-            kept = ""
-            if series.recorded:  # the last trial has no record if it could not be written
-                verb = "is" if series.recorded == 1 else "are"
-                folder = show(str(series.folder))
-                kept = f" {count(series.recorded, 'record')} {verb} in {folder}."
-                if series.manifest_hash is not None:
-                    kept += f" Manifest hash: {series.manifest_hash}."
             what = "interrupted" if interrupted else "stopped"
-            console.error(f"{what} after {ran(series, planned)}.{kept}")
+            console.error(f"{what} after {ran(series, planned)}.{kept(series, show)}")
         raise
 
 
@@ -107,7 +100,7 @@ def expect_reader(console: Console, series: Series, most: int) -> None:
     if console.unread and len(series.trials) < most:
         message = (
             "nobody reads the output any more, so no further trial was started. "
-            "Send the output to a file to run them all."
+            "Send standard output to a file to run them all."
         )
         raise BlackTempleError(message)
 
@@ -135,6 +128,20 @@ def expect_known(names: Sequence[str], known: Collection[str], problem: str) -> 
 def ran(series: Series, planned: str) -> str:
     """Return how many trials ran of those ``planned``, a text such as ``4 trials``."""
     return f"{len(series.trials)} of {planned}"
+
+
+def kept(series: Series, show: Show) -> str:
+    """Return where the records are, as sentences to add to an error; nothing where there is none.
+
+    The last trial has no record if it could not be written.
+    """
+    if not series.recorded:
+        return ""
+    verb = "is" if series.recorded == 1 else "are"
+    text = f" {count(series.recorded, 'record')} {verb} in {show(str(series.folder))}."
+    if series.manifest_hash is not None:
+        text += f" Manifest hash: {series.manifest_hash}."
+    return text
 
 
 def limits(trials: str, budget: Budget, runner: Runner, show: Show) -> Iterator[Line]:

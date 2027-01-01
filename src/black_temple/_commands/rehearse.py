@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import math
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from black_temple._betray.registry import BETRAYALS
+from black_temple._commands._reports import Reports
 from black_temple._commands._trials import (
     closing,
     cost,
     expect_known,
     expect_reader,
+    kept,
     limits,
     not_copied,
     ran,
@@ -27,6 +30,7 @@ from black_temple._exit_codes import ExitCode
 from black_temple._judge import Outcome
 from black_temple._redact import Secrets
 from black_temple._rehearse import Plan, Rehearsal, Result, Verdict
+from black_temple._report import rehearsal_report
 from black_temple._runner.registry import create_runner
 from black_temple._stats import upper_bound
 from black_temple._text import count
@@ -51,29 +55,35 @@ def run_rehearsal(arguments: argparse.Namespace, console: Console) -> ExitCode:
     An interrupt, or a request to end the program, removes the copies and is then passed on.
 
     Raises:
-        BlackTempleError: The rehearsal cannot start or go on, or nobody reads its output any more.
+        BlackTempleError: The rehearsal cannot start or go on, nobody reads its output any more, or
+            its report cannot be written or printed.
     """
     with requests_to_end_interrupt():
+        reports = Reports.asked(arguments, console)
         experiment = load_experiment_file(Path(arguments.file))
+        reports.expect_outside(experiment.records)
         runner = create_runner(experiment)
         show = Secrets(runner.secrets).hide
         betrayals = _chosen(arguments.betrayal)
         plan = Plan(betrayals, experiment.rehearse.trials, experiment.budget)
         if not arguments.quiet:
             console.banner("Akama", "the betrayal rehearsal")
-        console.lines(_describe(plan, runner, show))
+        console.announce([*_describe(plan, runner, show), *reports.notices(show)])
         if arguments.dry_run:
             return ExitCode.NOTHING
-        rehearsal = Rehearsal(experiment, runner, plan)
+        rehearsal = Rehearsal(experiment, runner, plan, without=reports.files)
         _try_all(rehearsal, console, show, quiet=arguments.quiet)
-        console.lines(_results(rehearsal, show))
-        console.lines(_verdict(rehearsal, narrowed=bool(arguments.betrayal)))
-        if not arguments.quiet:
-            console.lines(cost(rehearsal.trials))
-            console.lines(records(rehearsal, show))
-        if rehearsal.stopped:
-            stopped = f"Stopped after {ran(rehearsal, _most(plan))}: {rehearsal.stopped}"
-            console.lines([Line(stopped)])
+        narrowed = bool(arguments.betrayal)
+        fields = partial(rehearsal_report, rehearsal, narrowed=narrowed)
+        with reports.given(fields, kept(rehearsal, show)):
+            console.lines(_results(rehearsal, show))
+            console.lines(_verdict(rehearsal, narrowed=narrowed))
+            if not arguments.quiet:
+                console.lines(cost(rehearsal.trials))
+                console.lines(records(rehearsal, show))
+            if rehearsal.stopped:
+                stopped = f"Stopped after {ran(rehearsal, _most(plan))}: {rehearsal.stopped}"
+                console.lines([Line(stopped)])
         return rehearsal.exit_code
 
 
@@ -89,7 +99,7 @@ def _try_all(rehearsal: Rehearsal, console: Console, show: Show, *, quiet: bool)
 
     def ready() -> None:
         if rehearsal.omitted:  # also when quiet, because it changes what is rehearsed
-            console.lines([not_copied([show(path) for path in rehearsal.omitted])])
+            console.announce([not_copied([show(path) for path in rehearsal.omitted])])
             expect_reader(console, rehearsal, plan.most)
 
     with telling_what_ran(console, rehearsal, _most(plan), show):

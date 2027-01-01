@@ -199,8 +199,10 @@ SHA-256 in `records`. Every other record has the name of its file.
 
 ## Form
 
-UTF-8, LF line ends, keys sorted, indented by two spaces, as in a record. The same records give the same
-bytes: a report has no time, duration, cost, user name, machine name or absolute path; only the words of
+LF line ends, keys sorted, indented by two spaces, as in a record. Every character that is not printable ASCII
+is written as a JSON escape such as `\u6a21`, unlike in a record: the text is also printed, so no control
+character may reach a terminal and every code page must hold it. Its value is the same. The same records give
+the same bytes: a report has no time, duration, cost, user name, machine name or absolute path; only the words of
 `stopped` can name a limit of the budget and what was spent of it. Every text in it goes through the
 [redaction](record-format.md#redaction) of the records, except the name of a run's folder, which stands as it
 is so that the records can be found. A survey shortens a long name in a `message` first, so a path to the

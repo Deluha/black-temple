@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from black_temple import __version__
 from black_temple._attest import SHA256
 from black_temple._betray.registry import BETRAYALS
+from black_temple._commands._reports import CONSOLE, ENDINGS, FORMS
 from black_temple._commands.measure import run_measurement
 from black_temple._commands.rehearse import run_rehearsal
 from black_temple._commands.run import run_tasks
@@ -81,6 +82,7 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
         "--all", action="store_true", help=f"list every finding, not the first {LISTED} of a kind"
     )
     _add_shared(command, quiet="print errors only")
+    _add_report(command)
     command.set_defaults(run=run_survey)
 
     command = commands.add_parser(
@@ -135,6 +137,7 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
         command,
         quiet="print the plan, what is not copied, trials that ended in an error and the findings",
     )
+    _add_report(command)
     command.set_defaults(run=run_measurement)
 
     command = commands.add_parser(
@@ -162,6 +165,7 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
             "betrayal succeeded, and the results"
         ),
     )
+    _add_report(command)
     command.set_defaults(run=run_rehearsal)
 
     command = commands.add_parser(
@@ -221,6 +225,15 @@ def _sha256(text: str) -> str:
     return given
 
 
+def _output(text: str) -> Path:
+    """Return the file of a report given as an argument, whose ending says in which form."""
+    file = Path(text)
+    if file.suffix.lower() not in ENDINGS:
+        message = f"must be a file whose name ends in {' or '.join(ENDINGS)}."
+        raise argparse.ArgumentTypeError(message)
+    return file
+
+
 def _add_experiment(command: argparse.ArgumentParser, flag: str, *, only: str) -> None:
     """Add what every command that runs the trials of an experiment file has.
 
@@ -241,6 +254,29 @@ def _add_experiment(command: argparse.ArgumentParser, flag: str, *, only: str) -
         help=only,
     )
     command.add_argument("--dry-run", action="store_true", help="print the plan and run nothing")
+
+
+def _add_report(command: argparse.ArgumentParser) -> None:
+    """Add the flags of every command that has a report; ``Reports.asked`` reads them."""
+    command.add_argument(
+        "--format",
+        choices=(CONSOLE, *FORMS),
+        help=(
+            "what standard output gets: %(choices)s; anything but console prints the report alone "
+            f"(default: {CONSOLE})"
+        ),
+    )
+    command.add_argument(
+        "--output",
+        metavar="FILE",
+        type=_output,
+        action="append",
+        default=[],
+        help=(
+            f"also write the report to this file, which ends in {' or '.join(ENDINGS)} and may "
+            "replace only a report; may be given more than once"
+        ),
+    )
 
 
 def _add_shared(command: argparse.ArgumentParser, *, quiet: str) -> None:

@@ -75,8 +75,9 @@ record-format version, and every JSON report its report-schema version.
   mutation or a betrayal exists only there, or in a tool started for that one trial. The copy is not a
   sandbox: what the agent harness may do outside it is set by the permission mode the experiment file
   names, so running trials in a container or a cloud session is recommended. Black Temple writes the
-  records, in the folder the experiment file names, and the copies, in the system's temporary folder,
-  which it removes. The records are its only cache. Where reports go is settled in Phase 6 of the roadmap.
+  records, in the folder the experiment file names, the copies, in the system's temporary folder,
+  which it removes, and a report only to a file you name with `--output`. It replaces such a file only if
+  that is a report already. The records are its only cache.
 - Every trial ends: it has a timeout, and a trial that cannot be judged is an error, never a pass.
 - Nothing is spent or sent unannounced: a model is reached only through a runner, a run that uses
   one first says how many trials it plans, and it stops at its budget. The package itself opens no

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+from black_temple._commands._reports import Reports
+from black_temple._config import RECORDS
 from black_temple._console import Line, Style
 from black_temple._exit_codes import ExitCode
 from black_temple._findings import ERROR, KINDS, NOTE
 from black_temple._redact import Secrets
+from black_temple._report import survey_report
 from black_temple._setup.model import load_setup
 from black_temple._survey.survey import survey
 from black_temple._text import count
@@ -26,10 +30,19 @@ _STYLES = {ERROR: Style.ERROR, NOTE: Style.NOTE}
 
 
 def run_survey(arguments: argparse.Namespace, console: Console) -> ExitCode:
-    """Survey a setup and print the report."""
+    """Survey a setup and print the report.
+
+    Raises:
+        BlackTempleError: The setup cannot be read, or the report cannot be written or printed.
+    """
+    reports = Reports.asked(arguments, console)
+    for folder in (Path(), Path(arguments.path)):  # no experiment file says where they really are
+        reports.expect_outside(folder / RECORDS)
+    console.announce(reports.notices(Secrets().hide))
     setup = load_setup(arguments.path)
     findings = survey(setup)
     errors = [finding for finding in findings if finding.severity == ERROR]
+    code = ExitCode.FINDINGS if errors else ExitCode.NOTHING
     limit = len(findings) if arguments.all else LISTED
     if arguments.quiet:
         blocks = list(_sections(errors, limit))
@@ -41,8 +54,9 @@ def run_survey(arguments: argparse.Namespace, console: Console) -> ExitCode:
         closing = f"{count(len(errors), 'error')} to fix." if errors else "Nothing to act on."
         blocks = [[Line(summary)], *_sections(findings, limit), [Line(closing)]]
     separated = [line for block in blocks for line in (Line(""), *block)]
-    console.lines(separated[1:])
-    return ExitCode.FINDINGS if errors else ExitCode.NOTHING
+    with reports.given(lambda: survey_report(setup, findings, code)):
+        console.lines(separated[1:])
+    return code
 
 
 def _sections(findings: Sequence[Finding], limit: int) -> Iterator[list[Line]]:
