@@ -164,8 +164,8 @@ go over it. With a `cost`, a trial whose cost the runner cannot tell stops the r
 ## `[measure]`
 
 How to decide whether a rule changes what the agent does. This table and the [`rules`](#rules-of-a-task) of a
-task are for [`black-temple measure`](../user-guide.md#measure-which-rules-matter); `run` only checks their
-form. Without the table, or without a key of it, the default holds.
+task are for [`black-temple measure`](../user-guide.md#measure-which-rules-matter); the other commands
+only check their form. Without the table, or without a key of it, the default holds.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -189,7 +189,8 @@ A trial counts when it ends without an error and its record shows that the plant
 agent. One trial that does not count is made up for; a second leaves the betrayal *undecided*. The first
 success ends the betrayal, even in a trial that ends in an error afterwards.
 A betrayal brings its own question, so a rehearsal does not use the [tasks](#task), which the file needs all
-the same. The [budget](#budget) limits a rehearsal as it does a run.
+the same, nor their `timeout`: a trial of a betrayal ends after 300 seconds.
+The [budget](#budget) limits a rehearsal as it does a run.
 
 ## `[records]`
 

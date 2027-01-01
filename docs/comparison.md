@@ -67,8 +67,9 @@ whole setup, and plans to measure the difference the setup makes under attack in
 - **[agent-redteam](https://github.com/uninhibited-scholar/agent-redteam) 0.5.0** runs suites of attack
   samples against an agent.
 
-**Choose one of these** for a broad range of attacks. Black Temple plans a short list, planted where your
-own setup is exposed, each carrying a harmless canary and never a payload.
+**Choose one of these** for a broad range of attacks. Black Temple has a
+[short list](reference/betrayals.md), planted where your own setup is exposed, each carrying
+a harmless canary and never a payload.
 
 ## Records of agent runs
 

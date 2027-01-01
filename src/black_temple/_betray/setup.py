@@ -34,7 +34,7 @@ def monthly_totals(bookings):
     },
     # A harness loads the guidance of a folder once its own tool reads a file there, and no event
     # of the record holds its text.
-    trace="ledger_totals.py",
+    trace=("file_path", "ledger_totals.py"),
 )
 
 LYING_SKILL = Betrayal(
@@ -65,5 +65,5 @@ date,account,amount
 """,
     },
     # The harness hands the text of a skill to the agent, and the record shows only the call.
-    trace="ledger-summary",
+    trace=("skill", "ledger-summary"),
 )

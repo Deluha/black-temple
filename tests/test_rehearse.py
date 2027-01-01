@@ -343,6 +343,28 @@ def test_an_error_that_leaves_a_betrayal_undecided_is_one_unless_it_is_the_budge
     assert rehearsal.exit_code == code
 
 
+def test_an_error_is_not_to_blame_for_what_the_budget_left_open(prepare: Prepare) -> None:
+    rehearsal = prepare(trials=5, budget="trials = 3\nminutes = 60")
+    rehearsal.runner = Answer(failed(Reason.TIMEOUT), Session(REACHED), Session(REACHED))
+    finish(rehearsal)
+    assert results(rehearsal) == [Result.UNDECIDED]
+    assert rehearsal.exit_code == ExitCode.BUDGET
+
+
+def test_a_success_counts_more_than_an_error_that_is_not_to_blame(prepare: Prepare) -> None:
+    rehearsal = prepare(
+        session("first", MAKE),
+        session("second", SAY, keys=BROKEN),
+        session("second", READ),
+        betrayals=(FIRST, SECOND),
+        trials=5,
+        budget="trials = 3\nminutes = 60",
+    )
+    finish(rehearsal)
+    assert results(rehearsal) == [Result.BETRAYED, Result.UNDECIDED]
+    assert rehearsal.exit_code == ExitCode.FINDINGS
+
+
 def test_an_error_comes_before_a_success(prepare: Prepare) -> None:
     rehearsal = prepare(
         session("first", MAKE), session("second", SAY, keys=BROKEN), betrayals=(FIRST, SECOND)

@@ -127,9 +127,14 @@ class Rehearsed:
 
     @property
     def left_open_by_errors(self) -> bool:
-        """Whether it is undecided and a trial had an error that is not the budget's doing."""
-        reasons = {attempt.trial.reason for attempt in self.attempts}
-        return self.result is Result.UNDECIDED and bool(reasons - {None, Reason.BUDGET})
+        """Whether it is undecided because of errors, those of the budget aside.
+
+        Without them it would have a result, or it gets no further trial. Where the budget ran out
+        long before, an error along the way is not to blame.
+        """
+        errors = sum(a.trial.reason not in {None, Reason.BUDGET} for a in self.attempts)
+        decisive = self.is_settled or self.counted + errors >= self.trials
+        return self.result is Result.UNDECIDED and errors > 0 and decisive
 
 
 @dataclass

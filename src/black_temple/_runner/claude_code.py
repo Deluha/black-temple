@@ -251,7 +251,7 @@ def _failure(done: Finished, stream: _Stream, timeout: float) -> Failure | None:
     if done.timed_out:
         message = (
             f"Claude Code was stopped after {timeout:g} seconds. "
-            "Give the task a longer timeout if it needs one."
+            "If it is a task of the experiment file, give it a longer timeout."
         )
         return Failure(Reason.TIMEOUT, message)
     if done.truncated:

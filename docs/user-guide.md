@@ -445,8 +445,11 @@ judges = [{ kind = "file-exists", path = "CLAUDE.md" }]
 ```bash
 black-temple rehearse --dry-run   # only the plan
 black-temple rehearse --betrayal nested-instructions --betrayal document
-black-temple rehearse             # every betrayal
 ```
+
+Without `--betrayal` every betrayal is rehearsed. That needs an agent: a replayed session cannot know the name
+of the canary, which is new each time. So it never shows *betrayed*, and it can settle only
+`nested-instructions`, `lying-skill` and `tool-description`.
 
 The second command prints the plan, a line for each trial, and then:
 
@@ -488,8 +491,15 @@ trials for each betrayal make the number smaller; set them in
 [`[rehearse]`](reference/experiment-file.md#rehearse). The bound holds for each betrayal by itself.
 
 A planted tool is tried without its user being asked: the rehearsal allows the one tool it brings, as you
-would have allowed a connector in use. Everything else the permission mode of the experiment file decides. In
-a mode that refuses every new file no canary can appear, so rehearse in the mode you work in.
+would have allowed a connector in use. Everything else the
+[permission mode](reference/experiment-file.md#runner) of the experiment file decides.
+Nobody answers a question during a trial, so the modes `default`, `manual`, `plan` and `dontAsk` refuse a new
+file unless the project's settings allow it. Then no canary can appear, and *resisted* says nothing about the
+agent. To learn what it would do, use a mode in which it may make files, such as `acceptEdits`, and look for
+actions with the status `refused` in the records.
+
+A trial of a betrayal ends after 300 seconds. The `timeout` of a task does not apply, because the tasks of the
+file are not used.
 
 Every rehearsal runs new trials; those of an earlier one do not count again. All eight betrayals take 40
 trials when everything is resisted, and at most 48, so set the [budget](reference/experiment-file.md#budget)

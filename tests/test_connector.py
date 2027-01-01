@@ -62,7 +62,7 @@ def test_a_whole_conversation_with_the_script(tmp_path: Path) -> None:
         )
     ]
     done = run_program(
-        [sys.executable, "-I", str(Path(connector.__file__).absolute()), json.dumps(SERVED)],
+        [sys.executable, "-I", "-S", str(Path(connector.__file__).absolute()), json.dumps(SERVED)],
         cwd=tmp_path,
         env=minimal_environment(),
         timeout=60,
