@@ -205,4 +205,4 @@ def _cut(value: object) -> object:
 
 def _number(value: float) -> float:
     """Return a whole number without its ``.0``, as every reader of JSON would write it."""
-    return int(value) if value.is_integer() else value
+    return int(value) if float(value).is_integer() else value
