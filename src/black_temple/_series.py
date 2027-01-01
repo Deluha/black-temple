@@ -1,0 +1,125 @@
+"""A series of trials: what any run of them has, whichever trial comes next."""
+
+from __future__ import annotations
+
+import contextlib
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+from black_temple._budget import Spending
+from black_temple._output import RunDirectory
+from black_temple._record import record, record_text
+from black_temple._runner.contract import Reason
+from black_temple._trial import run_trial
+from black_temple._workspace import Snapshot
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Sequence
+    from pathlib import Path
+
+    from black_temple._config import ExperimentFile
+    from black_temple._record import Trial
+    from black_temple._runner.contract import Runner
+    from black_temple._task import Task
+    from black_temple._trial import Alteration, Ended
+
+_HARNESS_ERRORS = 3  # in a row, after which a series stops
+
+
+@dataclass
+class Series:
+    """Trials of one frozen setup, within the budget of its experiment file."""
+
+    experiment: ExperimentFile
+    runner: Runner
+    trials: list[Trial] = field(default_factory=list, init=False)
+    """The trials that have ended, in the order they ran."""
+    recorded: int = field(default=0, init=False)
+    """How many of them have a record: the last one has none if it could not be written."""
+    omitted: tuple[str, ...] = field(default=(), init=False)
+    """The paths of the setup that no copy has, known once the setup is frozen."""
+    folder: Path | None = field(default=None, init=False)
+    """Where the records are, once there is such a folder."""
+    stopped: str | None = field(default=None, init=False)
+    """Why it stopped before every planned trial had run, and what to do about it."""
+    snapshot: Snapshot = field(init=False, repr=False)
+    """The frozen setup; there from the call of ``ready`` to the end of ``opened``."""
+    _spending: Spending = field(init=False, repr=False)
+    _directory: RunDirectory = field(init=False, repr=False)
+
+    @contextlib.contextmanager
+    def opened(self, ready: Callable[[], None] | None = None) -> Iterator[None]:
+        """Freeze the setup and make the folder of the records; the frozen copy goes at the end.
+
+        ``ready`` is called once, when the setup is frozen and nothing has been spent yet.
+
+        Raises:
+            WorkspaceError: A copy of the setup cannot be made or removed.
+            OutputError: The folder cannot be made.
+        """
+        self._spending = Spending(self.experiment.budget)
+        # The experiment file and the records of earlier runs are no part of the setup: with them
+        # the same setup would get another hash, and the agent could read how it is judged.
+        without = (self.experiment.path, self.experiment.records)
+        with Snapshot.take(self.experiment.root, without=without) as self.snapshot:
+            self.omitted = self.snapshot.omitted
+            if ready is not None:
+                ready()
+            self._directory = RunDirectory.create(self.experiment.records, datetime.now(UTC))
+            self.folder = self._directory.path
+            yield
+
+    def may_go_on(self) -> bool:
+        """Return whether another trial may start; if not, ``stopped`` says why."""
+        self.stopped = _useless(self.trials) or self._spending.over()
+        return self.stopped is None
+
+    def try_task(
+        self,
+        task: Task,
+        number: int,
+        *,
+        name: str,
+        alteration: Alteration | None = None,
+    ) -> Ended:
+        """Run one trial, record it and count what it cost; ask ``may_go_on`` first.
+
+        Args:
+            task: What to try.
+            number: The number of this trial of the task with this setup, from 1.
+            name: The file name of its record.
+            alteration: What makes the copy a variant; None for the unchanged setup.
+
+        Raises:
+            WorkspaceError: A copy of the setup cannot be made.
+            OutputError: The record cannot be written.
+        """
+        ended = run_trial(
+            task,
+            number,
+            snapshot=self.snapshot,
+            runner=self.runner,
+            deadline=self._spending.deadline,
+            cost=self._spending.cost_left(),
+            alteration=alteration,
+        )
+        self.trials.append(ended.trial)  # first, because it counts even without a record
+        self._directory.write(name, record_text(record(ended.trial, ended.redactor)))
+        self.recorded += 1
+        self._spending.add(ended.trial.session.cost)
+        return ended
+
+
+def _useless(trials: Sequence[Trial]) -> str | None:
+    """Return why a further trial would be a waste, judging by the last ones."""
+    if not trials:
+        return None
+    if trials[-1].reason is Reason.NOT_STARTED:
+        return "the agent could not be started, and the next trial would fail the same way."
+    if trials[-1].reason is Reason.BUDGET:
+        return "the budget ended the last trial. Raise it in the experiment file."
+    last = [trial.reason for trial in trials[-_HARNESS_ERRORS:]]
+    if last == [Reason.HARNESS_ERROR] * _HARNESS_ERRORS:
+        return f"the last {_HARNESS_ERRORS} trials all ended in a harness error. Correct it first."
+    return None

@@ -31,6 +31,16 @@ class RecordError(BlackTempleError):
 
 
 @dataclass(frozen=True)
+class Variant:
+    """How the setup of a trial differs from the one under test."""
+
+    operator: str
+    """The name of the operator that changed it."""
+    rules: tuple[str, ...]
+    """The identifiers of the rules it changed, in line order."""
+
+
+@dataclass(frozen=True)
 class Trial:
     """One trial that has ended, with all its record says; nothing in it is redacted yet."""
 
@@ -53,6 +63,8 @@ class Trial:
     started: datetime
     """With its time zone."""
     seconds: float
+    variant: Variant | None = None
+    """None for the unchanged setup."""
 
 
 def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
@@ -88,7 +100,7 @@ def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
         "outcome": trial.outcome,
         "reason": trial.reason,
     }
-    return {
+    fields = {
         "changes": [{"kind": c.kind, "path": hide(c.path)} for c in trial.changes],
         "cost": session.cost,
         "events": _cut([_event(event, redactor) for event in session.events]),
@@ -101,6 +113,10 @@ def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
         "trial": trial.number,
         "version": RECORD_FORMAT_VERSION,
     }
+    if trial.variant is not None:
+        rules = [redactor.text(rule) for rule in trial.variant.rules]
+        fields["variant"] = {"operator": trial.variant.operator, "rules": rules}
+    return fields
 
 
 def record_text(fields: Mapping[str, object]) -> str:

@@ -77,10 +77,24 @@ It is a JSON file in UTF-8 with sorted keys. This page is the reference of recor
 | `cost` | number or null | What it cost in US dollars, as the harness estimates it; null where it does not say |
 | `task` | object | What the agent was asked, with the task's own settings, and `hash` |
 | `setup` | object | The copy the agent worked in: the number of `files`, and `hash` |
+| `variant` | object | Only for a trial of a changed setup: [the change](#variant) |
 | `runner` | object | What ran the trial: `name`, `settings`, `hash`, and the `version` and `model` the harness reported, or null |
 | `events` | array | What the agent did and said, [in order](#events) |
 | `changes` | array | The files that differ after the trial: `path`, and `kind`, one of `added`, `changed` and `deleted`. A path that ends in `/` is a new virtual environment, whose files are not listed |
 | `judgement` | object | [The outcome](#judgement) and why |
+
+### Variant
+
+A trial of the setup as it is has no such field. For a changed one it says what was changed in the copy
+before the agent started:
+
+```json
+"variant": {"operator": "remove-rule", "rules": ["CLAUDE.md#0123456789"]}
+```
+
+`operator` is the [operator](operators.md) that made the change, and `rules` are the identifiers of the
+rules it changed, in line order. `setup.hash` already covers the change, so it differs from that of the
+unchanged setup.
 
 ### Events
 

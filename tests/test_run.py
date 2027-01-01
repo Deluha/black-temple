@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from black_temple import _run, _trial
+from black_temple import _series, _trial
 from black_temple._config import Budget, load_experiment_file
 from black_temple._exit_codes import ExitCode
 from black_temple._judge import Judge, Outcome
@@ -356,7 +356,7 @@ def test_a_trial_gets_the_time_and_money_that_are_left(
         given.append((options["deadline"], options["cost"]))
         return _trial.run_trial(*arguments, **options)  # type: ignore[arg-type]  # passed on as they came
 
-    monkeypatch.setattr(_run, "run_trial", spy)
+    monkeypatch.setattr(_series, "run_trial", spy)
     budget = "trials = 9\nminutes = 5\ncost = 1"
     parts = [task("a", 2), session("a", OK, keys="cost = 0.25")]
     before = time.monotonic()
