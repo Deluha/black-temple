@@ -187,7 +187,7 @@ Set by the planning session of 2026-12-04, confirmed by the owner on 2026-12-23:
 | 2 — Supremus: the proving ground | Merged 2026-12-31 | [#14](https://github.com/Deluha/black-temple/pull/14) |
 | 3 — Illidan Stormrage: spectral sight | Merged 2027-01-01 | [#15](https://github.com/Deluha/black-temple/pull/15) |
 | 4 — Akama: betrayal rehearsal | Merged 2027-01-01 | [#16](https://github.com/Deluha/black-temple/pull/16) |
-| 5 — Reliquary of Souls: verifiable records | In progress; decided 2027-01-01 | |
+| 5 — Reliquary of Souls: verifiable records | In review; decided 2027-01-01 | [#17](https://github.com/Deluha/black-temple/pull/17) |
 | 6 — Illidari Council: reports and the gate | Not started | |
 | 7 — The Black Temple: release | Not started | |
 
