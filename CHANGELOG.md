@@ -9,6 +9,7 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 
 ### Added
 
+- Phase 6, Illidari Council: the [report schema](docs/reference/report-schema.md), version 1.
 - Phase 5, Reliquary of Souls: `black-temple verify` checks the records of a run, or one record, and exits with 1
   when something does not agree. With `--hash` it compares the run's manifest with a hash you kept, which is
   what shows a later change; `run`, `measure` and `rehearse` print that hash. See the

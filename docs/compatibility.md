@@ -56,7 +56,7 @@ record-format version, and every JSON report its report-schema version.
   required field is added, or a field changes type or meaning; adding an optional field does not
   change it. An older release that meets a record field it does not know ignores it when reading and
   never refuses the file for it; `black-temple verify` still covers the field when it checks the
-  hashes. The same for a report field is *proposed* until the sign-off of Phase 6.
+  hashes. The same holds for a field of a report.
 
 ## Supported versions
 
