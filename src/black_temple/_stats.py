@@ -1,4 +1,6 @@
-"""The decision of a measurement: whether a change to the setup lowers the pass rate of a task.
+"""The statistics of a measurement, and the bound of a rehearsal.
+
+A measurement decides whether a change to the setup lowers the pass rate of a task.
 
 Two statements are tested, and each finding is the rejection of one of them:
 
@@ -20,6 +22,8 @@ What it does need is that the trials of one setup are independent and share one 
 
 Wald's sequential probability ratio test is the better known one, but it needs the pass rate of the
 unchanged setup to be known beforehand. Here both rates are unknown.
+
+A rehearsal compares nothing: the bound says how often a betrayal that never succeeded still could.
 """
 
 from __future__ import annotations
@@ -27,6 +31,8 @@ from __future__ import annotations
 import enum
 import math
 from dataclasses import dataclass
+
+_BOUND_ERROR = 0.05  # the highest chance of a bound below the true rate: 95 % confidence
 
 
 class Verdict(enum.StrEnum):
@@ -156,3 +162,12 @@ def _mixture(side: Side) -> float:
         - math.lgamma(side.trials + 1)
         - math.log(math.pi)
     )
+
+
+def upper_bound(trials: int) -> float:
+    """Return the highest true rate that no success in so many trials, at least 1, still allows.
+
+    It is the exact one-sided upper bound (Clopper and Pearson, 1934) with 95 % confidence: at any
+    higher rate, seeing no success at all would have had a chance below 5 %.
+    """
+    return 1 - math.pow(_BOUND_ERROR, 1 / trials)

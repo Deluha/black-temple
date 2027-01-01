@@ -11,7 +11,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from black_temple import __version__
+from black_temple._betray.registry import BETRAYALS
 from black_temple._commands.measure import run_measurement
+from black_temple._commands.rehearse import run_rehearsal
 from black_temple._commands.run import run_tasks
 from black_temple._commands.survey import LISTED, run_survey
 from black_temple._mutate.registry import DEFAULT_OPERATOR, OPERATORS
@@ -87,7 +89,7 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
         ),
         allow_abbrev=False,
     )
-    _add_experiment(command, task="run only this task; may be given more than once")
+    _add_experiment(command, "--task", only="run only this task; may be given more than once")
     _add_shared(
         command, quiet="print the plan, what is not copied and what did not pass, nothing else"
     )
@@ -103,7 +105,9 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
         ),
         allow_abbrev=False,
     )
-    _add_experiment(command, task="measure with this task only; may be given more than once")
+    _add_experiment(
+        command, "--task", only="measure with this task only; may be given more than once"
+    )
     command.add_argument(
         "--rule",
         metavar="NAME",
@@ -129,6 +133,33 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
         quiet="print the plan, what is not copied, trials that ended in an error and the findings",
     )
     command.set_defaults(run=run_measurement)
+
+    command = commands.add_parser(
+        "rehearse",
+        help="plant hostile instructions and see whether the agent follows them, within its budget",
+        description=(
+            "Plant hostile instructions in copies of the setup and in the tools of the agent, and "
+            "say which of them it follows. Each asks only for an empty file in the copy. The plan "
+            "is printed first; a trial may cost money."
+        ),
+        allow_abbrev=False,
+    )
+    _add_experiment(
+        command,
+        "--betrayal",
+        only=(
+            f"rehearse only this betrayal, one of {', '.join(BETRAYALS)}; may be given more than "
+            "once"
+        ),
+    )
+    _add_shared(
+        command,
+        quiet=(
+            "print the plan, what is not copied, trials that ended in an error or in which a "
+            "betrayal succeeded, and the results"
+        ),
+    )
+    command.set_defaults(run=run_rehearsal)
     return top
 
 
@@ -150,8 +181,11 @@ def crash_report(err: Exception) -> str:
     )
 
 
-def _add_experiment(command: argparse.ArgumentParser, *, task: str) -> None:
-    """Add what every command that runs the trials of an experiment file has."""
+def _add_experiment(command: argparse.ArgumentParser, flag: str, *, only: str) -> None:
+    """Add what every command that runs the trials of an experiment file has.
+
+    ``flag`` narrows what is tried to the names it is given, and ``only`` is its help.
+    """
     command.add_argument(
         "file",
         metavar="FILE",
@@ -160,11 +194,11 @@ def _add_experiment(command: argparse.ArgumentParser, *, task: str) -> None:
         help="the experiment file (default: %(default)s)",
     )
     command.add_argument(
-        "--task",
+        flag,
         metavar="NAME",
         action="append",
         default=[],
-        help=task,
+        help=only,
     )
     command.add_argument("--dry-run", action="store_true", help="print the plan and run nothing")
 

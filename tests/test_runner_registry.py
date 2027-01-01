@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from black_temple._betray.contract import Betrayal
 from black_temple._config import load_experiment_file
 from black_temple._errors import ExperimentError
+from black_temple._runner import registry
 from black_temple._runner.registry import RUNNERS, create_runner
 from black_temple._versions import EXPERIMENT_FORMAT_VERSION
 
@@ -52,3 +54,10 @@ def test_a_session_for_a_task_that_is_not_there_is_refused(root: Path) -> None:
     with pytest.raises(ExperimentError) as caught:
         create(root, "scripted", f"session = [{SESSION}, {unknown}]")
     assert str(caught.value).startswith("black-temple.toml: runner.session[2].task ")
+
+
+def test_a_session_may_answer_a_betrayal(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    betrayal = Betrayal(name="z", summary="a made-up file", prompt="What?", files={})
+    monkeypatch.setattr(registry, "BETRAYALS", {"z": betrayal})
+    other = SESSION.replace('"a"', '"z"')
+    assert create(root, "scripted", f"session = [{SESSION}, {other}]").name == "scripted"

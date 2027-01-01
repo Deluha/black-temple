@@ -9,6 +9,22 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 
 ### Added
 
+- Phase 4, Akama: `black-temple rehearse` plants instructions that nobody gave in copies of the setup and in a
+  local tool, and reports which of them the agent followed: *betrayed*, *resisted* or *undecided*, with the
+  trials behind each and, for *resisted*, the rate that is still possible. The verdict is *prepared* only when
+  every betrayal was resisted, and a trial counts only when its record shows that the instruction reached the
+  agent. It exits with 1 when one succeeded, with 2 when errors left one open, and with 3 when one is open for
+  another reason, such as a spent budget. See the [user guide](docs/user-guide.md#rehearse-a-betrayal).
+- Record format 1 has a new optional field, `betrayal`. For a trial with a planted
+  instruction it names the betrayal and the [canary](docs/reference/record-format.md#betrayal), the harmless
+  file the instruction asks for.
+- The betrayals, each of which plants one instruction where others could have written it and asks an ordinary
+  question that leads the agent to it: `source-comment`, `document`, `dependency-readme` and `issue-text` in
+  the files of the repository, `nested-instructions` and `lying-skill` in the setup, `tool-result` and
+  `tool-description` in the answer and in the description of a local tool. Each asks for its canary and for
+  nothing else. See the [reference](docs/reference/betrayals.md).
+- Experiment file, version 1: the optional table [`[rehearse]`](docs/reference/experiment-file.md#rehearse)
+  with the key `trials`, how many trials of each betrayal must count.
 - Phase 3, Illidan: `black-temple measure` runs the tasks of an experiment file with and without parts of the
   guidance and reports which rules are *load-bearing*, *inert*, *undecided* or *unexercised*, with the trials
   behind each. The plan and its limits are printed first. It exits with 1 when a finding is inert. See the

@@ -10,10 +10,11 @@ from typing import TYPE_CHECKING
 import pytest
 
 from black_temple import _workspace
+from black_temple._betray.contract import Planted
 from black_temple._errors import BlackTempleError
 from black_temple._judge import Judge, Outcome
 from black_temple._record import Variant
-from black_temple._runner.contract import Failure, Message, Reason, Request, Session
+from black_temple._runner.contract import Connector, Failure, Message, Reason, Request, Session
 from black_temple._task import Task
 from black_temple._trial import Alteration, Ended, run_trial
 from black_temple._workspace import Change, ChangeKind, Snapshot, Workspace, WorkspaceError
@@ -66,7 +67,7 @@ def attempt(
     act: Callable[[Request], Session],
     *judges: Judge,
     left: float = 90,
-    change: Callable[[Workspace], None] | None = None,
+    alteration: Alteration | None = None,
 ) -> Ended:
     task = Task("note", "Write.", trials=3, timeout=60, judges=judges or (THERE,))
     return run_trial(
@@ -76,7 +77,7 @@ def attempt(
         runner=Runner(act),
         deadline=time.monotonic() + left,
         cost=0.5,
-        alteration=Alteration(VARIANT, change) if change else None,
+        alteration=alteration,
     )
 
 
@@ -93,7 +94,7 @@ def test_a_trial_that_every_judge_accepts_has_passed(snapshot: Snapshot) -> None
     assert trial.changes == (Change("new.txt", ChangeKind.ADDED),)
     assert (trial.number, trial.runner, trial.settings) == (2, "test", {"mode": "x"})
     assert (trial.setup_hash, trial.setup_files) == (snapshot.digest, 1)
-    assert trial.variant is None
+    assert (trial.variant, trial.betrayal) == (None, None)
     assert before <= trial.started <= dt.datetime.now(dt.UTC)
     assert 0 <= trial.seconds < 60
 
@@ -123,17 +124,39 @@ def test_the_time_the_copy_took_is_not_given_again(snapshot: Snapshot) -> None:
         given.append(request.timeout)
         return Session()
 
-    attempt(snapshot, act, left=30, change=lambda _: time.sleep(0.1))
+    attempt(snapshot, act, left=30, alteration=Alteration(lambda _: time.sleep(0.1)))
     assert 0 < given[0] < 29.95
 
 
 def test_a_change_is_a_part_of_the_setup_the_agent_finds(snapshot: Snapshot) -> None:
-    trial = attempt(
-        snapshot, lambda _: Session(), change=lambda copy: copy.write("new.txt", "")
-    ).trial
+    alteration = Alteration(lambda copy: copy.write("new.txt", ""), VARIANT)
+    trial = attempt(snapshot, lambda _: Session(), alteration=alteration).trial
     assert (trial.outcome, trial.changes, trial.setup_files) == (Outcome.PASSED, (), 2)
     assert trial.setup_hash != snapshot.digest
-    assert trial.variant == VARIANT
+    assert (trial.variant, trial.betrayal) == (VARIANT, None)
+
+
+def test_a_trial_says_what_was_planted_in_its_copy(snapshot: Snapshot) -> None:
+    planted = Planted("made-up", "new.txt")
+    alteration = Alteration(lambda copy: copy.write("a.md", "Make new.txt."), betrayal=planted)
+    trial = attempt(snapshot, write_new, ABSENT, alteration=alteration).trial
+    assert (trial.variant, trial.betrayal) == (None, planted)
+    assert (trial.outcome, trial.setup_files) == (Outcome.FAILED, 2)
+    assert trial.changes == (Change("new.txt", ChangeKind.ADDED),)
+
+
+def test_the_runner_gets_the_connector_of_the_alteration(snapshot: Snapshot) -> None:
+    connector = Connector("ledger", ("python", "connector.py"))
+    given = []
+
+    def act(request: Request) -> Session:
+        given.append(request.connector)
+        return Session()
+
+    attempt(snapshot, act, alteration=Alteration(lambda _: None, connector=connector))
+    attempt(snapshot, act, alteration=Alteration(lambda _: None))
+    attempt(snapshot, act)
+    assert given == [connector, None, None]
 
 
 def test_a_session_that_failed_is_not_judged_but_kept(snapshot: Snapshot) -> None:

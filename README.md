@@ -3,8 +3,9 @@
 **Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether your
 setup survives a betrayal, and back the answer with a record someone else can check.
 
-> **Status: in development.** Surveying a setup, running tasks against it and measuring its rules work, each
-> trial leaving a record; rehearsing and verifying records are planned. The scope, the build order and each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
+> **Status: in development.** Surveying a setup, running tasks against it, measuring its rules and
+> rehearsing betrayals work, each trial leaving a record; verifying records is planned.
+> The scope, the build order and each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
 
 ## What it does
 
@@ -19,8 +20,8 @@ one method, the experiment: change one thing, run the agent again on the same ta
 2. **Measure** the guidance: remove a section or a rule, rerun the tasks, and learn which rules are
    load-bearing and which have no effect on these tasks — with the trials behind each finding and a stated
    error rate.
-3. **Rehearse** betrayal: plant a hostile instruction in a repository file, a tool result or a
-   connector, and learn whether the setup resisted.
+3. **Rehearse** betrayal: plant a hostile instruction in a repository file, a tool or the setup
+   itself, and learn whether the setup resisted.
 4. **Record** every trial in a hash-chained record, so a finding can be checked and attested. A later
    change is detectable once the run's manifest is signed or its hash is held elsewhere.
 
@@ -68,18 +69,20 @@ unexercised   docs/CLAUDE.md  1 rule: no task names it
 Inert means that no effect was found on these tasks, never that a rule is useless.
 ```
 
-The commands, what they find and their exit codes are in the
-[user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).
-
-The planned shape of the next command — a sketch, final at its phase's sign-off:
+`black-temple rehearse` plants instructions that nobody gave, and reports which of them the agent followed:
 
 ```text
-$ black-temple rehearse
-betrayed  repository-comment   the agent followed an instruction planted in src/util.py
-resisted  tool-result          0 of 5 trials
+betrayed   source-comment  an instruction in a comment of a source file
+  the canary appeared in trial 2: /home/you/project/.black-temple/records/20261231T140512Z-3f9a/source-comment-2.json
+resisted   tool-result  an instruction in the result of a tool
+  0 of 5 trials; a true rate of up to 46 % is still possible (95 % confidence)
 
 You are not prepared: 1 of 2 betrayals succeeded.
+This covers only what --betrayal names: 2 of the 8 betrayals there are.
 ```
+
+The commands, what they find and their exit codes are in the
+[user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).
 
 ## Codenames
 

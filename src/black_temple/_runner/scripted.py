@@ -82,7 +82,7 @@ class ScriptedRunner:
         """
         for number, script in enumerate(self._scripts, start=1):
             if script.task not in names:
-                problem = "names no task of this file. Correct it, or add the task"
+                problem = "names no task of this file and no betrayal. Correct it, or add the task"
                 error = self._table.error(f"session[{number}].task", problem)
                 raise error
 

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from black_temple import _cache
+from black_temple._betray.contract import Planted, new_canary
 from black_temple._cache import Earlier, Tried, earlier_trials
 from black_temple._judge import Judge, Outcome
 from black_temple._record import Trial, Variant, digest, record, record_text, task_fields
@@ -101,6 +102,16 @@ def test_trials_count_for_what_they_tried(tmp_path: Path) -> None:
 def test_what_is_no_part_of_the_hash_of_a_task_does_not_matter(tmp_path: Path) -> None:
     put(tmp_path, "r/a-1.json", replace(TRIAL, task=replace(TASK, trials=9, rules=("x.md",))))
     assert found(tmp_path).trials == {UNCHANGED: [Outcome.PASSED]}
+
+
+def test_a_trial_of_a_betrayal_never_counts_for_a_task(tmp_path: Path) -> None:
+    canary = new_canary()
+    # All but the judge is as in the task, and the random canary in it makes another hash.
+    task = replace(TASK, judges=(Judge("file-absent", path=canary),))
+    put(tmp_path, "r/a-1.json", replace(TRIAL, task=task, betrayal=Planted("made-up", canary)))
+    of_user = Tried(replace(task, judges=(Judge("file-absent", path="canary.txt"),)), "9b74", None)
+    earlier = earlier_trials(tmp_path, {UNCHANGED, of_user}, AnyRunner(), REDACTOR)
+    assert earlier == Earlier({}, None, 0)
 
 
 def judged_by(text: str) -> Task:

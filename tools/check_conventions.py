@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 IMPORT_NAME = "black_temple"
 PACKAGE = f"src/{IMPORT_NAME}"
 MESSAGES_MODULE = "_console.py"
+# A script the agent harness starts, which speaks a protocol over standard output. It imports
+# nothing of the package, so the helpers are out of its reach. Exempt from C1 alone.
+CONNECTOR_MODULE = "_betray/connector.py"
 VERSIONS_MODULE = "_versions.py"
 EXEC_MODULE = "_exec.py"
 OUTPUT_MODULE = "_output.py"
@@ -191,7 +194,7 @@ def _banned_prefix(name: str, banned: frozenset[str]) -> str | None:
 
 def check_output(rel: str, inner: Path, tree: ast.AST) -> list[Violation]:
     """C1: console output only through the message helpers."""
-    if inner.as_posix() == MESSAGES_MODULE:
+    if inner.as_posix() in {MESSAGES_MODULE, CONNECTOR_MODULE}:
         return []
     sys_names = {"sys"} | {
         alias.asname

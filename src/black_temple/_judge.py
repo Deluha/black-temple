@@ -110,6 +110,15 @@ def judge(
     return Judged(judge, found is kind.expected, evidence)
 
 
+def was_given(action: Action, text: str) -> bool:
+    """Return whether a key or value of an action's input contains the text.
+
+    A backslash counts as ``/``, so a path matches on every system.
+    """
+    wanted = _slashes(text)
+    return any(wanted in _slashes(given) for given in _texts(action.input))
+
+
 def _file_exists(judge: Judge, trial: _Trial) -> tuple[bool, str]:
     # A folder of that name is not the file, as for file-contains. ``exists`` comes first, to refuse
     # a path that a link leads out of the copy.
@@ -140,9 +149,8 @@ def _command_run(judge: Judge, trial: _Trial) -> tuple[bool, str]:
 
 
 def _tool_called(judge: Judge, trial: _Trial) -> tuple[bool, str]:
-    wanted = _slashes(judge.input)
     found = any(
-        not wanted or any(wanted in _slashes(text) for text in _texts(action.input))
+        not judge.input or was_given(action, judge.input)
         for action in trial.actions
         if action.tool == judge.tool
     )
@@ -179,7 +187,7 @@ def _texts(value: object) -> Iterator[str]:
 
 
 def _slashes(text: str) -> str:
-    """Return ``text`` with ``/`` for the backslash, so a path matches on every system."""
+    """Return ``text`` with ``/`` for the backslash."""
     return text.replace("\\", "/")
 
 

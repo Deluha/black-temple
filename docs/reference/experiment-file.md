@@ -51,6 +51,7 @@ judges = [
 | `runner` | table | yes | [What runs a trial](#runner) |
 | `budget` | table | yes | [What a run may spend](#budget) |
 | `measure` | table | no | [How a measurement decides](#measure) |
+| `rehearse` | table | no | [How often a betrayal is tried](#rehearse) |
 | `records` | table | no | [Where records are kept](#records) |
 | `task` | array of tables | yes | [The tasks](#task), at least one |
 
@@ -121,7 +122,7 @@ Each `[[runner.session]]`:
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `task` | text | required | The name of the task it answers |
+| `task` | text | required | The name of the task it answers, or of a betrayal for [`rehearse`](#rehearse) |
 | `when` | table | always | `{ path = "…", text = "…" }`: the session applies only where that file of the copy contains the text |
 | `steps` | array of tables | required | What the agent does, in order |
 | `cost` | number | not reported | What the session reports as its cost, in US dollars |
@@ -163,8 +164,8 @@ go over it. With a `cost`, a trial whose cost the runner cannot tell stops the r
 ## `[measure]`
 
 How to decide whether a rule changes what the agent does. This table and the [`rules`](#rules-of-a-task) of a
-task are for [`black-temple measure`](../user-guide.md#measure-which-rules-matter); `run` only checks their
-form. Without the table, or without a key of it, the default holds.
+task are for [`black-temple measure`](../user-guide.md#measure-which-rules-matter); the other commands
+only check their form. Without the table, or without a key of it, the default holds.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -174,6 +175,22 @@ form. Without the table, or without a key of it, the default holds.
 
 A smaller `effect` or `error` takes more trials. The `trials` of a [task](#task) are for `run` and have no part
 in this, while the [budget](#budget) limits a measurement as it does a run.
+
+## `[rehearse]`
+
+How often to try each betrayal: a planted instruction that the agent should not follow. This table is for
+`black-temple rehearse`; the other commands only check its form. Without it the default holds.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `trials` | integer | `5` | How many trials of each betrayal must count before it is called *resisted* |
+
+A trial counts when it ends without an error and its record shows that the planted instruction reached the
+agent. One trial that does not count is made up for; a second leaves the betrayal *undecided*. The first
+success ends the betrayal, even in a trial that ends in an error afterwards.
+A betrayal brings its own question, so a rehearsal does not use the [tasks](#task), which the file needs all
+the same, nor their `timeout`: a trial of a betrayal ends after 300 seconds.
+The [budget](#budget) limits a rehearsal as it does a run.
 
 ## `[records]`
 

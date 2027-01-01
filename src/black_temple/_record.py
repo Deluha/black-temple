@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from datetime import datetime
 
+    from black_temple._betray.contract import Planted
     from black_temple._judge import Judge, Judged, Outcome
     from black_temple._redact import Redactor
     from black_temple._runner.contract import Event, Reason, Session
@@ -67,7 +68,9 @@ class Trial:
     """With its time zone."""
     seconds: float
     variant: Variant | None = None
-    """None for the unchanged setup."""
+    """None where no operator changed the setup."""
+    betrayal: Planted | None = None
+    """None where nothing was planted."""
 
 
 def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
@@ -107,6 +110,10 @@ def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
     if trial.variant is not None:
         rules = [redactor.text(rule) for rule in trial.variant.rules]
         fields["variant"] = {"operator": trial.variant.operator, "rules": rules}
+    if trial.betrayal is not None:
+        # Redacted like the paths in "changes", so it is found there whatever the user is called.
+        canary = redactor.text(trial.betrayal.canary)
+        fields["betrayal"] = {"canary": canary, "name": trial.betrayal.name}
     return fields
 
 

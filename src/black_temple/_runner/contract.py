@@ -85,6 +85,15 @@ class Session:
 
 
 @dataclass(frozen=True)
+class Connector:
+    """An MCP server on standard input and output that the harness starts for one trial."""
+
+    name: str
+    command: tuple[str, ...]
+    """The command that starts it."""
+
+
+@dataclass(frozen=True)
 class Request:
     """One trial, as a runner is asked to run it."""
 
@@ -96,6 +105,8 @@ class Request:
     timeout: float
     cost: float | None = None
     """The most it may spend, in US dollars."""
+    connector: Connector | None = None
+    """What the agent gets besides the connectors of the setup."""
 
 
 class Runner(Protocol):

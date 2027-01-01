@@ -140,6 +140,17 @@ def test_an_unknown_setting_is_refused() -> None:
         ScriptedRunner(Table({"session": [script(SAY)], "model": "x"}, "runner"))
 
 
+def test_a_session_for_an_unknown_name_is_refused() -> None:
+    runner = ScriptedRunner(Table({"session": [script(SAY), script(SAY, task="b")]}, "runner"))
+    runner.expect_tasks({"a", "b"})
+    with pytest.raises(ExperimentError) as caught:
+        runner.expect_tasks({"a"})
+    assert str(caught.value) == (
+        "runner.session[2].task names no task of this file and no betrayal. "
+        "Correct it, or add the task."
+    )
+
+
 def test_it_calls_no_model_and_passes_nothing_on() -> None:
     runner = ScriptedRunner(Table({"session": [script(SAY)]}))
     assert (runner.calls_model, runner.settings, runner.secrets) == (False, {}, ())

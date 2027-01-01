@@ -160,7 +160,7 @@ class Experiment(Series):
             task=task,
             operator=operator,
             target=target,
-            alteration=Alteration(Variant(operator.name, target.rules), apply),
+            alteration=Alteration(apply, Variant(operator.name, target.rules)),
             setup_hash=dataclasses.replace(snapshot, files=files).digest,
         )
         self.comparisons.append(comparison)

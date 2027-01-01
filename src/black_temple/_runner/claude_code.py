@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
     from black_temple._exec import Finished
     from black_temple._fields import Table
-    from black_temple._runner.contract import Event, Request
+    from black_temple._runner.contract import Connector, Event, Request
 
 _PROGRAM = "claude"
 _PERMISSION_MODES = (
@@ -115,8 +115,16 @@ class ClaudeCodeRunner:
         # Only what the project itself sets up: neither the user's settings nor their connectors.
         command = [_PROGRAM, "-p", "--output-format", "stream-json", "--verbose"]
         command += ["--setting-sources", "project", "--strict-mcp-config"]
-        if request.workspace.exists(_CONNECTORS):
-            command += ["--mcp-config", _CONNECTORS]
+        connectors = [_CONNECTORS] if request.workspace.exists(_CONNECTORS) else []
+        allowed = []
+        if request.connector is not None:
+            connectors.append(_started(request.connector))
+            # As a user would have allowed a connector in use: nobody is there to allow it now.
+            allowed = ["--allowedTools", f"mcp__{request.connector.name}"]
+        if connectors:
+            command += ["--mcp-config", *connectors]
+        # Both options take every value up to the next option, so one always has to follow.
+        command += allowed
         # Nobody is there to answer, so what would need an answer is refused.
         command += ["--permission-mode", self._mode, "--permission-prompts", "none"]
         command += ["--no-session-persistence"]
@@ -138,6 +146,18 @@ class ClaudeCodeRunner:
             "env that overrides it, or ask for another mode."
         )
         return Failure(Reason.HARNESS_ERROR, message)
+
+
+def _started(connector: Connector) -> str:
+    """Return the configuration that starts a connector, as JSON in place of a file."""
+    program, *arguments = connector.command
+    server = {
+        "type": "stdio",
+        "command": program,
+        "args": arguments,
+        "alwaysLoad": True,  # else the agent may have to search for the tool before it sees it
+    }
+    return json.dumps({"mcpServers": {connector.name: server}})
 
 
 @dataclass
@@ -231,7 +251,7 @@ def _failure(done: Finished, stream: _Stream, timeout: float) -> Failure | None:
     if done.timed_out:
         message = (
             f"Claude Code was stopped after {timeout:g} seconds. "
-            "Give the task a longer timeout if it needs one."
+            "If it is a task of the experiment file, give it a longer timeout."
         )
         return Failure(Reason.TIMEOUT, message)
     if done.truncated:

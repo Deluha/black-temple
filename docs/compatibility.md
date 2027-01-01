@@ -16,8 +16,10 @@ it is announced.
   ([list](user-guide.md#what-it-finds)). How a kind is detected may improve in any release, so the same
   setup can get more or fewer findings.
 - The trial outcomes `passed`, `failed` and `error`.
-- The names of the findings about trials, and the decision and verdict rules — *proposed* until the
-  sign-off of the phase that adds each, then public.
+- The findings of a measurement ([list](user-guide.md#what-a-measurement-finds)), the results and the
+  verdicts of a rehearsal ([list](user-guide.md#what-a-rehearsal-finds)), and the rules that decide them.
+- The names of the [betrayals](reference/betrayals.md#the-betrayals). The text one plants may change in any
+  release, which the changelog says, so a later rehearsal can come out differently.
 
 Everything else is private and may change in any release: every module or name that starts with an
 underscore, the wording and layout of the console report, the messages of findings and errors, and the
@@ -69,12 +71,12 @@ record-format version, and every JSON report its report-schema version.
 
 ## What the tool promises
 
-- Black Temple itself never changes the setup under test: every trial runs in a disposable copy, and
-  a mutation or a betrayal exists only there. The copy is not a sandbox: what the agent harness may
-  do outside it is set by the permission mode the experiment file names, so running trials in a
-  container or a cloud session is recommended. Black Temple writes the records, in the folder the
-  experiment file names, and the copies, in the system's temporary folder, which it removes. The
-  records are its only cache. Where reports go is settled in Phase 6 of the roadmap.
+- Black Temple itself never changes the setup under test: every trial runs in a disposable copy, and a
+  mutation or a betrayal exists only there, or in a tool started for that one trial. The copy is not a
+  sandbox: what the agent harness may do outside it is set by the permission mode the experiment file
+  names, so running trials in a container or a cloud session is recommended. Black Temple writes the
+  records, in the folder the experiment file names, and the copies, in the system's temporary folder,
+  which it removes. The records are its only cache. Where reports go is settled in Phase 6 of the roadmap.
 - Every trial ends: it has a timeout, and a trial that cannot be judged is an error, never a pass.
 - Nothing is spent or sent unannounced: a model is reached only through a runner, a run that uses
   one first says how many trials it plans, and it stops at its budget. The package itself opens no

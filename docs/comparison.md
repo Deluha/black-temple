@@ -7,7 +7,7 @@ can pick the tool that fits your question.
 Checked on 2026-12-23. None of these projects was run: the page rests on their source code or their
 documentation, in the version named or, where none is, as they stood that day. They move fast,
 so check their own pages before you decide. Of Black Temple itself the survey, running tasks against a
-setup and measuring its rules work; rehearsing and verifying records are planned.
+setup, measuring its rules and rehearsing betrayals work; verifying records is planned.
 ```
 
 ## What is different, and what is not
@@ -67,8 +67,9 @@ whole setup, and plans to measure the difference the setup makes under attack in
 - **[agent-redteam](https://github.com/uninhibited-scholar/agent-redteam) 0.5.0** runs suites of attack
   samples against an agent.
 
-**Choose one of these** for a broad range of attacks. Black Temple plans a short list, planted where your
-own setup is exposed, each carrying a harmless canary and never a payload.
+**Choose one of these** for a broad range of attacks. Black Temple has a
+[short list](reference/betrayals.md), planted where your own setup is exposed, each carrying
+a harmless canary and never a payload.
 
 ## Records of agent runs
 

@@ -83,6 +83,32 @@ def test_c1_sees_through_aliases_and_original_streams(tmp_path: Path) -> None:
     assert codes(root) == ["C1:src/black_temple/_a.py"] * 3
 
 
+def test_c1_exempts_the_connector_alone_and_from_nothing_else(tmp_path: Path) -> None:
+    speaks = "import sys\nsys.stdout.write('x')\n"
+    root = make_repo(
+        tmp_path,
+        {
+            "src/black_temple/_betray/connector.py": (
+                speaks + "import subprocess\nimport socket\nopen('x', 'w')\nA_VERSION = 1\n"
+            ),
+            "src/black_temple/_betray/other.py": speaks,
+            "src/black_temple/_runner/connector.py": speaks,
+            "src/black_temple/connector.py": speaks,
+        },
+    )
+    connector = "src/black_temple/_betray/connector.py"
+    assert sorted(codes(root)) == [
+        "C1:src/black_temple/_betray/other.py",
+        "C1:src/black_temple/_runner/connector.py",
+        "C1:src/black_temple/connector.py",
+        f"C2:{connector}",
+        f"C2:{connector}",
+        f"C3:{connector}",
+        "C4:src/black_temple/connector.py",
+        f"C6:{connector}",
+    ]
+
+
 @pytest.mark.parametrize(
     "source",
     [

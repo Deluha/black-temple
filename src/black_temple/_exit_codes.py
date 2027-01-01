@@ -19,4 +19,4 @@ class ExitCode(enum.IntEnum):
     """A usage, file or internal error, an unexpected crash included."""
 
     BUDGET = 3
-    """The budget ran out before a decision."""
+    """The budget ran out before a decision, or too few trials of a rehearsal counted to decide."""
