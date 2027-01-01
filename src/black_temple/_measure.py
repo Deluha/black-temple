@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from black_temple._scope import Scope
     from black_temple._setup.model import Setup
     from black_temple._setup.rules import Rule
+    from black_temple._since import Since
     from black_temple._task import Task
     from black_temple._trial import Ended
 
@@ -75,6 +76,12 @@ class Plan:
     cap: int
     """The most trials of one task with one setup."""
     budget: Budget
+    rules: int
+    """How many rules the setup has."""
+    unaffected: int
+    """How many of them are left out because they are as they were at the revision."""
+    since: Since | None
+    """What the setup was compared with, if only what a change affects is to be measured."""
 
     def comparisons(self, task: Task) -> tuple[int, int]:
         """Return how many comparisons a task has at once, and how many more may follow."""
@@ -95,15 +102,21 @@ class Plan:
 
 
 def plan(
-    experiment: ExperimentFile, tasks: tuple[Task, ...], entries: Sequence[str], operator: Operator
+    experiment: ExperimentFile,
+    tasks: tuple[Task, ...],
+    entries: Sequence[str] | None,
+    operator: Operator,
+    since: Since | None = None,
 ) -> Plan:
     """Return what to measure of the setup as it is now.
 
     Args:
         experiment: The experiment file.
         tasks: Those of its tasks to measure with.
-        entries: What names the only rules to look at, as in ``rules`` of a task; empty for all.
+        entries: What names the only rules to look at, as in ``rules`` of a task; None for
+            all, while an empty sequence names none.
         operator: What changes the setup.
+        since: What to compare the setup with, to look only at the rules that a change affects.
 
     Raises:
         ExperimentError: An entry, or one of a task, names no rule of the setup.
@@ -112,7 +125,11 @@ def plan(
     setup = load_setup(experiment.root)
     # All tasks, because a rule that only a task left out now can exercise is not unexercised.
     found = scope(setup, experiment.tasks)
-    given = _given(setup, entries)
+    affected = frozenset(setup.rules) if since is None else since.affected(setup)
+    given = tuple(rule for rule in _given(setup, entries) if rule in affected)
+    unaffected = len(setup.rules) - len(affected)
+    limits = ["--rule names"] if entries is not None else []
+    limits += ["are new or changed"] if unaffected else []
     exercised = _exercised(found, tasks, given)
     items = tuple(_items(setup, exercised, operator))
     suited = {rule for item in items for rule in item.target.rules}
@@ -120,21 +137,26 @@ def plan(
         tasks=tasks,
         items=items,
         idle={
-            task.name: _why_idle(found.exercised[task.name], given, operator)
+            task.name: _why_idle(found.exercised[task.name], given, limits, operator)
             for task in tasks
             if all(task not in item.tasks for item in items)
         },
-        unexercised=_unexercised(found, given) if entries else found.unexercised,
+        unexercised=found.unexercised(given),
         unsuited=Counter(
             rule.path for rule in setup.rules if rule.id in exercised and rule.id not in suited
         ),
         cap=experiment.measure.trials,
         budget=experiment.budget,
+        rules=len(setup.rules),
+        unaffected=unaffected,
+        since=since,
     )
 
 
-def _given(setup: Setup, entries: Sequence[str]) -> tuple[Rule, ...]:
-    """Return the rules to look at, in the order of the setup."""
+def _given(setup: Setup, entries: Sequence[str] | None) -> tuple[Rule, ...]:
+    """Return the rules that the entries name, or all for None, in the order of the setup."""
+    if entries is None:
+        return setup.rules
     found: set[Rule] = set()
     for entry in entries:
         rules = matching(setup, entry)
@@ -147,12 +169,7 @@ def _given(setup: Setup, entries: Sequence[str]) -> tuple[Rule, ...]:
             )
             raise ExperimentError(message)
         found.update(rules)
-    return tuple(rule for rule in setup.rules if not entries or rule in found)
-
-
-def _unexercised(found: Scope, given: Iterable[Rule]) -> Counter[str]:
-    used = {rule for rules in found.exercised.values() for rule in rules}
-    return Counter(rule.path for rule in given if rule not in used)
+    return tuple(rule for rule in setup.rules if rule in found)
 
 
 def _exercised(
@@ -185,11 +202,13 @@ def _items(
                 yield Item(operator, target, shared, parts if len(target.rules) > 1 else ())
 
 
-def _why_idle(rules: Sequence[Rule], given: Iterable[Rule], operator: Operator) -> str:
+def _why_idle(
+    rules: Sequence[Rule], given: Iterable[Rule], limits: Sequence[str], operator: Operator
+) -> str:
     if not rules:
         return "the setup has no rule that every session loads, and the task names none in rules"
     if set(rules).isdisjoint(given):
-        return "it exercises none of the rules that --rule names"
+        return f"it exercises none of the rules that {' and that '.join(limits)}"
     return f"{operator.name} has nothing to change in the rules it exercises"
 
 

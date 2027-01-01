@@ -64,7 +64,7 @@ def discover(root: Path) -> list[SetupFile]:
         SetupError: A file that has to be read cannot be, or the settings are not JSON.
     """
     paths = walk(root)
-    kinds = {path: kind for path in paths if (kind := _kind(path))}
+    kinds = {path: kind for path in paths if (kind := kind_of(path))}
     present = _by_spelling(paths)
     if SETTINGS in kinds:
         for script in started_scripts(read_text(root, SETTINGS)):
@@ -179,7 +179,25 @@ def is_junction(folder: Path) -> bool:
     return getattr(folder.lstat(), "st_reparse_tag", 0) == _JUNCTION
 
 
-def _kind(path: str) -> str | None:
+def missing(root: Path, files: Iterable[SetupFile]) -> set[str]:
+    """Return the paths that the setup's files import or start as a hook, but where no file is.
+
+    Raises:
+        SetupError: A file that has to be read cannot be, or the settings are not JSON.
+    """
+    paths = {file.path for file in files}
+    present = _by_spelling(paths)
+    start = {p for p in paths if kind_of(p) == INSTRUCTIONS and not _is_passed_over(p, paths)}
+    # What the files of the last hop import is not looked for.
+    read = _with_imports(root, start, present, _MAX_HOPS - 1)
+    found = {target for path in read for target in _targets(root, path)}
+    if SETTINGS in paths:
+        found.update(script.path for script in started_scripts(read_text(root, SETTINGS)))
+    return {path for path in found if _find(root, path, present) is None}
+
+
+def kind_of(path: str) -> str | None:
+    """Return the kind of setup file that a file is by its path alone, or None."""
     if path == SETTINGS:
         return "settings"
     if path == _CONNECTORS:
@@ -222,24 +240,32 @@ def _by_spelling(paths: Iterable[str]) -> dict[str, list[str]]:
     return present
 
 
-def _with_imports(root: Path, start: Iterable[str], present: Mapping[str, list[str]]) -> set[str]:
+def _with_imports(
+    root: Path, start: Iterable[str], present: Mapping[str, list[str]], hops: int = _MAX_HOPS
+) -> set[str]:
     """Return ``start`` and every file it imports, directly or through other imports."""
     found = set(start)
     latest = found
-    for _ in range(_MAX_HOPS):
+    for _ in range(hops):
         latest = {target for path in latest for target in _imported(root, path, present)} - found
         found = found | latest
     return found
 
 
 def _imported(root: Path, path: str, present: Mapping[str, list[str]]) -> Iterator[str]:
+    for target in _targets(root, path):
+        if found := _find(root, target, present):
+            yield found
+
+
+def _targets(root: Path, path: str) -> Iterator[str]:
+    """Yield the paths that a file imports, whether or not they are there."""
     if not _is_markdown(path):  # an image or data file can be imported, but imports nothing
         return
     real = real_path(root, path)  # an import in a linked file is relative to the file itself
     for _, target in imports(read_text(root, path)):
-        named = target_path(real, target)
-        if named and (found := _find(root, named, present)):
-            yield found
+        if imported := target_path(real, target):
+            yield imported
 
 
 def _find(root: Path, path: str, present: Mapping[str, list[str]]) -> str | None:

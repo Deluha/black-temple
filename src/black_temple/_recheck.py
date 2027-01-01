@@ -43,6 +43,7 @@ from black_temple._report import (
     UNSUITED,
 )
 from black_temple._runner.contract import Action, Message, Status
+from black_temple._since import COMMIT
 from black_temple._stats import Decision, Verdict
 from black_temple._versions import REPORT_SCHEMA_VERSION
 from black_temple._workspace import Change, ChangeKind
@@ -377,6 +378,10 @@ def _read_rehearsal(table: Table, report: Report) -> set[ExitCode]:
     verdict = _rehearse.together(results)
     stated = table.choice("verdict", tuple(_rehearse.Verdict))
     report.expect("verdict", follows=stated == verdict, source="its findings")
+    if not results:  # only --since leaves nothing to rehearse, and then nothing was left open
+        follows = _has_since(table) and table.flag("narrowed")
+        report.expect("empty list of findings", follows=follows, source="its since and narrowed")
+        return {ExitCode.NOTHING}
     is_open = _rehearse.Result.UNDECIDED in results
     return _with_errors(table, _rehearse.EXIT_CODES[verdict], is_open=is_open)
 
@@ -390,7 +395,19 @@ def _read_shared(table: Table) -> tuple[str, Mapping[str, object]]:
     table.texts("not_copied")
     table.flag("narrowed")
     _hash_or_null(table, "setup_hash")
+    if _has_since(table):
+        _expect_commit(table, "since")
     return _runner(table)
+
+
+def _has_since(table: Table) -> bool:
+    return "since" in table and not table.is_null("since")  # a missing one is read as null
+
+
+def _expect_commit(table: Table, key: str) -> None:
+    if not COMMIT.fullmatch(table.text(key)):
+        error = table.error(key, "must be the full identifier of a commit")
+        raise error
 
 
 def _runner(table: Table) -> tuple[str, Mapping[str, object]]:

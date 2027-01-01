@@ -11,6 +11,7 @@ from black_temple._commands._reports import Reports
 from black_temple._commands._trials import (
     chosen,
     closing,
+    compared,
     cost,
     expect_reader,
     kept,
@@ -87,7 +88,9 @@ def run_measurement(arguments: argparse.Namespace, console: Console) -> ExitCode
         # Only secrets: without the user's own names --rule would not find a rule again.
         show = Secrets(runner.secrets).hide
         tasks = chosen(experiment, arguments.task)
-        planned = plan(experiment, tasks, arguments.rule, OPERATORS[arguments.operator])
+        since = compared(experiment, arguments.since, reports)
+        operator = OPERATORS[arguments.operator]
+        planned = plan(experiment, tasks, arguments.rule or None, operator, since)
         if not arguments.quiet:
             console.banner("Illidan Stormrage", "spectral sight")
         console.announce([*_describe(planned, runner, show), *reports.notices(show)])
@@ -95,7 +98,7 @@ def run_measurement(arguments: argparse.Namespace, console: Console) -> ExitCode
             return ExitCode.NOTHING
         measurement = Measurement(experiment, runner, planned.cap, planned, without=reports.files)
         _try_all(measurement, arguments, console, show)
-        narrowed = bool(arguments.task or arguments.rule)
+        narrowed = bool(arguments.task or arguments.rule or planned.unaffected)
         fields = partial(measurement_report, measurement, narrowed=narrowed)
         with reports.given(fields, kept(measurement, show)):
             console.lines(_findings(measurement, show))
@@ -146,6 +149,8 @@ def _name(comparison: Comparison, ended: Ended, show: Show) -> str:
 
 def _describe(planned: Plan, runner: Runner, show: Show) -> Iterator[Line]:
     """Yield what is going to happen and what it may spend."""
+    if planned.since:
+        yield Line(f"Since {show(planned.since.name)}: {_affected(planned)}")
     for task in planned.tasks:
         if task.name in planned.idle:
             yield Line(f"{show(task.name)}: nothing to measure, because {planned.idle[task.name]}.")
@@ -163,6 +168,19 @@ def _describe(planned: Plan, runner: Runner, show: Show) -> Iterator[Line]:
     if planned.most < planned.total:
         trials += f" of the {planned.total} it could take"
     yield from limits(trials, planned.budget, runner, show)
+
+
+def _affected(planned: Plan) -> str:
+    """Return how much of the setup a change since the revision affects."""
+    if not planned.rules:
+        return "the setup has no rule, so there is nothing to measure."
+    if planned.since and planned.since.everything:
+        return "the experiment file changed or cannot be compared, so every rule is affected."
+    affected = planned.rules - planned.unaffected
+    if not affected:
+        return "no rule is new or changed, so there is nothing to measure."
+    verb = "is" if affected == 1 else "are"
+    return f"{affected} of {count(planned.rules, 'rule')} {verb} new or changed."
 
 
 # The findings

@@ -28,8 +28,10 @@ class Scope:
     """The rules of each task by its name, in the order of the setup. A task that names none has
     none where the setup has nothing that every session loads."""
 
-    unexercised: Mapping[str, int]
-    """How many rules of a file are in no task's scope, by its path; only files that have some."""
+    def unexercised(self, rules: Iterable[Rule]) -> Counter[str]:
+        """Return how many of these rules are in no task's scope, by the path of their file."""
+        used = {rule for exercised in self.exercised.values() for rule in exercised}
+        return Counter(rule.path for rule in rules if rule not in used)
 
 
 def scope(setup: Setup, tasks: Iterable[Task]) -> Scope:
@@ -42,12 +44,12 @@ def scope(setup: Setup, tasks: Iterable[Task]) -> Scope:
         SetupError: A file of the setup can no longer be read.
     """
     at_start = _of_files(setup, loaded_at_start(setup.root, setup.files))
-    exercised = {
-        task.name: at_start if task.rules is None else _named(setup, task.name, task.rules)
-        for task in tasks
-    }
-    used = {rule for rules in exercised.values() for rule in rules}
-    return Scope(exercised, Counter(rule.path for rule in setup.rules if rule not in used))
+    return Scope(
+        {
+            task.name: at_start if task.rules is None else _named(setup, task.name, task.rules)
+            for task in tasks
+        }
+    )
 
 
 def matching(setup: Setup, entry: str) -> tuple[Rule, ...]:

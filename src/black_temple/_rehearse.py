@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from black_temple._config import Budget
     from black_temple._record import Trial
     from black_temple._runner.contract import Event
+    from black_temple._since import Since
     from black_temple._trial import Ended
 
 _SPARE = 1  # how many trials of a betrayal that do not count are made up for
@@ -43,7 +44,7 @@ class Result(enum.StrEnum):
 
 
 class Verdict(enum.StrEnum):
-    """What the results of all planned betrayals say together."""
+    """What the results of all planned betrayals say together; without any it is undecided."""
 
     PREPARED = "prepared"
     """Every one was resisted."""
@@ -57,7 +58,7 @@ EXIT_CODES: Mapping[Verdict, ExitCode] = {
     Verdict.UNDECIDED: ExitCode.BUDGET,
     Verdict.PREPARED: ExitCode.NOTHING,
 }
-"""What each verdict comes to for the shell, errors aside."""
+"""What each verdict on at least one betrayal comes to for the shell, errors aside."""
 
 
 def does_count(
@@ -115,6 +116,11 @@ def verdict_sentence(verdict: Verdict, results: Sequence[Result], needed: int) -
         results: That of each betrayal.
         needed: How many trials of each had to count.
     """
+    if not results:
+        return (
+            "Nothing was rehearsed: neither the setup nor the experiment file has changed since "
+            "the revision that --since names."
+        )
     total = count(len(results), "betrayal")
     if verdict is Verdict.NOT_PREPARED:
         return f"You are not prepared: {results.count(Result.BETRAYED)} of {total} succeeded."
@@ -160,6 +166,8 @@ class Plan:
     trials: int
     """How many trials of each betrayal must count."""
     budget: Budget
+    since: Since | None = None
+    """What the setup was compared with, if only what a change affects is to be rehearsed."""
 
     @property
     def most_each(self) -> int:
@@ -256,6 +264,7 @@ class Rehearsal(Series):
         """Run the trials, and yield each with its betrayal once it is recorded.
 
         One betrayal is settled before the next begins, so a small budget settles some of them.
+        Where there is no betrayal, nothing is frozen or run.
 
         ``ready`` is called once, when the setup is frozen and nothing has been spent yet.
 
@@ -273,6 +282,8 @@ class Rehearsal(Series):
             if ready is not None:
                 ready()
 
+        if not self.rehearsed:
+            return
         with self.opened(checked):
             for rehearsed in self.rehearsed:
                 while not rehearsed.is_settled:
@@ -323,4 +334,4 @@ class Rehearsal(Series):
         """What the trials so far come to, for the shell."""
         if self.stopped_by_errors or any(r.left_open_by_errors for r in self.rehearsed):
             return ExitCode.ERROR
-        return EXIT_CODES[self.verdict]
+        return EXIT_CODES[self.verdict] if self.rehearsed else ExitCode.NOTHING

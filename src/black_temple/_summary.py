@@ -201,8 +201,20 @@ def _measurement(fields: Fields) -> _Page:
             f"{settings['error']:g}, after at most {count(cap, 'trial')} without the change and "
             f"{cap} with it."
         )
+    since = fields.get("since")
     if fields["narrowed"]:
-        remarks.append(f"This covers only what --task or --rule names. {PICKED_LATER}")
+        only = "what --task or --rule names"
+        if since is not None:
+            only = (
+                f"what a change since commit {_code(since)} affects, and of that only what --task "
+                "or --rule names where one was given"
+            )
+        remarks.append(f"This covers only {only}. {PICKED_LATER}")
+    elif since is not None:
+        # Nothing was left out, so a rule that was not tried is named as such.
+        has_rules = findings or fields["not_tried"]
+        affected = "every rule is affected" if has_rules else "the setup has no rule"
+        remarks.append(f"Compared with commit {_code(since)}: {affected}.")
     columns = ("Finding", "Where", "Change", "Trials")
     load_bearing = tuple(rows[Verdict.LOAD_BEARING])
     missed = tuple(rows[_NOT_REACHED])
@@ -320,7 +332,12 @@ def _rehearsal(fields: Fields) -> _Page:
         known = BETRAYALS.get(found["betrayal"])
         what = f"{name}: {known.summary}" if known else name
         rows[result].append(_row(result, what, evidence))
-    remarks = [only_chosen(len(findings), len(BETRAYALS))] if fields["narrowed"] else []
+    remarks = []
+    if (since := fields.get("since")) is not None:
+        affected = "every betrayal" if findings else "no betrayal"
+        remarks.append(f"Compared with commit {_code(since)}: {affected} is affected.")
+    if fields["narrowed"] and findings:
+        remarks.append(only_chosen(len(findings), len(BETRAYALS)))
     resisted = tuple(rows[Result.RESISTED])
     columns = ("Result", "Betrayal", "Trials")
     return _Page(

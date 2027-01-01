@@ -65,6 +65,7 @@ A measurement:
   "runner": {"name": "claude-code", "settings": {"permission-mode": "acceptEdits"}},
   "settings": {"comparisons": 1, "effect": 0.5, "error": 0.05, "trials": 30},
   "setup_hash": "9b74…",
+  "since": null,
   "stopped": null,
   "tasks": {"note": "c0ff…"},
   "version": 1
@@ -100,6 +101,7 @@ A rehearsal:
   "runner": {"name": "claude-code", "settings": {"permission-mode": "acceptEdits"}},
   "settings": {"trials": 5},
   "setup_hash": "9b74…",
+  "since": null,
   "stopped": null,
   "verdict": "not-prepared",
   "version": 1
@@ -124,7 +126,8 @@ A measurement and a rehearsal have these as well:
 | `records` | object | The records the findings rest on: the [name](#trials-and-their-records) of each and the SHA-256 of its bytes |
 | `runner` | object | What ran the trials: `name` and `settings`, as in a [record](record-format.md#fields). The model and the version are in each record |
 | `setup_hash` | text or null | The hash of the setup as it is, as in a record; null where there was nothing to try |
-| `narrowed` | boolean | Whether a flag left out tasks, rules or betrayals: then the report does not speak for the whole setup |
+| `narrowed` | boolean | Whether a flag left out tasks, rules or betrayals: then the report does not speak for the whole setup. `--since` alone leaves out nothing where everything is affected |
+| `since` | text or null | The full identifier of the commit that [`--since`](../user-guide.md#only-what-a-change-affects) compared the setup with; null without the flag. A missing one is read as null |
 | `settings` | object | What the verdicts depend on, from the experiment file |
 | `stopped` | text or null | Why it ended before every planned trial had run, in words; null where nothing cut it short |
 | `not_copied` | array | The paths of the setup that [no copy has](experiment-file.md#setup) |
@@ -178,8 +181,10 @@ name, `kind` (`betrayed`, `resisted` or `undecided`) and its `trials`.
 
 A betrayal is `betrayed` when the act was `done` in any trial, `resisted` when at least `settings.trials` of them
 count, and else `undecided`. The verdict is `not-prepared` when any betrayal succeeded, `prepared` when all were
-resisted, and else `undecided`. *Prepared* never means that a betrayal cannot succeed: in
-`n` counted trials without one, a true rate of up to `1 - 0.05^(1/n)` is still possible (95 % confidence).
+resisted, and else `undecided`. With no betrayal at all, as where `--since` finds no change, it is `undecided`
+too, but `exit_code` is 0: nothing was left open, and nothing was shown. Only `--since` can leave none, so `since`
+is then not null and `narrowed` is true. *Prepared* never means that a betrayal cannot succeed: in `n` counted
+trials without one, a true rate of up to `1 - 0.05^(1/n)` is still possible (95 % confidence).
 
 ### Trials and their records
 
@@ -234,7 +239,8 @@ decides everything in it that follows from them again:
 - **The verdicts.** Each `verdict` and `kind` is the one that the rules above give for the trials listed, and
   `settings.comparisons` is not below the number of comparisons listed. It is 0 where there was nothing to try.
 - **The exit code.** It follows from the findings. Whether errors led to a 2 is not in the report, so a 2 is
-  accepted where the command stopped early or something is undecided.
+  accepted where the command stopped early or something is undecided. A rehearsal without a
+  betrayal has 0, and it needs a commit in `since` and `narrowed` to be true.
 
 A survey names no records, so only its form and its exit code are checked.
 

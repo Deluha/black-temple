@@ -51,6 +51,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_attest.py` | Reliquary of Souls | The manifest of a run, and the checks of `verify`; the chain is built in `_record.py` | 5 |
 | `_report.py` | Illidari Council | The JSON report | 6 |
 | `_summary.py` | Illidari Council | The pull-request summary, made from the fields of the report | 6 |
+| `_since.py` | Illidari Council | What a change since a revision affects, read from git | 6 |
 | `_recheck.py` | Reliquary of Souls | The checks of `verify` on a report and the records it names | 6 |
 
 The guarded modules — the exemptions checker C2 knows — are `_exec.py`, the only module that may

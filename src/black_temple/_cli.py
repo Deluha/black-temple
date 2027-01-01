@@ -123,6 +123,7 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
             "than once"
         ),
     )
+    _add_since(command)
     command.add_argument(
         "--operator",
         metavar="NAME",
@@ -158,6 +159,7 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
             "once"
         ),
     )
+    _add_since(command)
     _add_shared(
         command,
         quiet=(
@@ -225,6 +227,14 @@ def _sha256(text: str) -> str:
     return given
 
 
+def _revision(text: str) -> str:
+    """Return a revision given as an argument; whether there is such a one is for git to say."""
+    if not text.strip():
+        message = "must name a revision, but it is empty. Did the command that should name it fail?"
+        raise argparse.ArgumentTypeError(message)
+    return text
+
+
 def _output(text: str) -> Path:
     """Return the file of a report given as an argument, whose ending says in which form."""
     file = Path(text)
@@ -254,6 +264,19 @@ def _add_experiment(command: argparse.ArgumentParser, flag: str, *, only: str) -
         help=only,
     )
     command.add_argument("--dry-run", action="store_true", help="print the plan and run nothing")
+
+
+def _add_since(command: argparse.ArgumentParser) -> None:
+    """Add the flag of the commands that can leave out what a change does not affect."""
+    command.add_argument(
+        "--since",
+        metavar="REVISION",
+        type=_revision,
+        help=(
+            "try only what is affected by what changed in the setup since this revision, such as "
+            "a branch or a commit of its git repository"
+        ),
+    )
 
 
 def _add_report(command: argparse.ArgumentParser) -> None:

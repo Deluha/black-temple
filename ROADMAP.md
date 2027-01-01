@@ -756,6 +756,16 @@ Decided while commit 5 was built (2027-01-01, in the same way):
   not say whether earlier trials were counted again.
 - **`verify` refuses a summary** and points to the JSON report, which is what it can check.
 
+Decided while commit 6 was built (2027-01-01, in the same way):
+
+- **The report field `since`** holds the full identifier of the commit, or null without the flag. `narrowed` is
+  true only if a flag left something out, so `--since` alone leaves it false where everything was affected.
+- **An empty rehearsal** is *undecided* with exit code 0, never *prepared*. `verify` accepts one only if the report
+  names a commit in `since` and is narrowed.
+- **What counts as changed.** Files are compared without `git diff`, which could start programs and write the index.
+  Line ends alone are no change. The executable bit of a setup file is one for `rehearse`, because a hook that
+  cannot run guards nothing; `measure` looks at rules only. Where a case cannot be told, it counts as changed.
+
 ### Phase 7 — The Black Temple: release
 
 | Commit | Content |

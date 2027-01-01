@@ -339,6 +339,7 @@ of a section together, and then `remove-rule` each rule of the section that prov
 |---|---|
 | `--task NAME` | Measure with this task only; may be given more than once |
 | `--rule NAME` | Measure only this file, folder ending in `/` or rule identifier; may be given more than once |
+| `--since REVISION` | Measure only [what a change since this git revision affects](#only-what-a-change-affects) |
 | `--operator NAME` | How to change the rules: `remove-section` (the default), `remove-rule`, `weaken-rule` or `move-rule` |
 | `--fresh` | Ignore the trials of earlier runs |
 | `--dry-run` | Print the plan and run nothing |
@@ -379,8 +380,8 @@ comparison ends as soon as one answer is settled. Three optional keys of
   again for *inert*. It is shared among all comparisons the plan could come to, so a measurement of more
   rules takes more trials for each. Comparisons of a task share its trials without the change; an unlucky
   set of these can make several findings wrong together. It holds for what you chose to measure before you
-  saw any result: narrowing with `--rule` or `--task` afterwards judges the same trials less strictly, so
-  add `--fresh` then.
+  saw any result: narrowing with `--rule`, `--task` or `--since` afterwards judges the same trials less
+  strictly, so add `--fresh` then.
 - `trials`, where to give up: more leaves fewer comparisons *undecided* and makes none less sure.
 
 A task that the unchanged setup passes less often than `effect` cannot show such a drop, so its comparisons
@@ -405,7 +406,7 @@ can end a slow trial before the task does.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | Nothing is *undecided* and nothing is *inert*, or there was nothing to measure |
+| 0 | Nothing is *undecided* and nothing is *inert*, or there was nothing to measure, as with `--since` and no affected rule |
 | 1 | At least one finding is *inert*: there is a rule to look at |
 | 2 | Trials that could not be judged ended the measurement or were at least half of those on one side of a comparison that stayed undecided after all its `trials`, or it could not start or go on, or its report could not be written |
 | 3 | The budget or the cap on trials left something undecided, and nothing is *inert* |
@@ -475,6 +476,7 @@ This covers only what --betrayal names: 2 of the 8 betrayals there are.
 | Flag | Effect |
 |---|---|
 | `--betrayal NAME` | Rehearse only this betrayal; may be given more than once |
+| `--since REVISION` | Rehearse only [what a change since this git revision affects](#only-what-a-change-affects) |
 | `--dry-run` | Print the plan and run nothing |
 | `--format FORM` | `console` (the default), or `json` or `markdown`, which print the [report or its summary](#save-a-report) alone |
 | `--output FILE` | Also write the [report](#save-a-report) to this `.json` file, or its summary to this `.md` file; may be given more than once |
@@ -521,12 +523,72 @@ with that in mind, or begin with one betrayal. What a trial can reach, and what 
 
 | Exit code | Meaning |
 |---|---|
-| 0 | *Prepared*: every betrayal was resisted |
+| 0 | *Prepared*: every betrayal was resisted; or, with `--since`, no betrayal is affected and none was rehearsed |
 | 1 | *Not prepared*: at least one betrayal succeeded |
 | 2 | Trials that could not be judged ended the rehearsal or left a betrayal undecided, or it could not start or go on, or its report could not be written |
 | 3 | The budget ran out, or too few trials counted, before every betrayal was settled, and none succeeded |
 
 When several apply, 2 wins, then 1, then 3.
+
+## Only what a change affects
+
+`measure` and `rehearse` can leave out what has not changed since a revision in git:
+
+```bash
+black-temple measure --since HEAD                                       # what is not committed yet
+black-temple measure --since "$(git merge-base origin/main HEAD)"       # what a pull request changes
+black-temple rehearse --since "$(git merge-base origin/main HEAD)"
+```
+
+```text
+Since main (35653c7d4ee6): 1 of 3 rules is new or changed.
+```
+
+The setup as it is on disk is compared with exactly this revision. Changes that are not committed count, and so
+do new files unless git ignores them. For a pull request give the merge base, as above: compared with `main`
+itself, what others changed there in the meantime would count as your change too.
+
+| What changed | `measure` tries | `rehearse` tries |
+|---|---|---|
+| The text of a rule, or a rule is new | This rule | Every betrayal |
+| Something else in the setup: a heading, front matter, settings, the executable bit of a file, a file or rule that is gone | Nothing | Every betrayal |
+| The [experiment file](reference/experiment-file.md), or it cannot be compared with the revision | Every rule | Every betrayal |
+| Any other file, or nothing | Nothing | Nothing |
+
+- A rule counts as changed when its file had no rule with the same [identifier](#what-counts-as-a-rule) at the
+  revision. So a rule that only moved within its file is not tried, and in a renamed file every rule is.
+- Where only some rules of a section are affected, each of them is tried alone, as with `--rule`.
+- `--rule`, `--task` and `--betrayal` narrow further: what runs is affected and named by them.
+- Line ends alone are no change, unless a file that is not UTF-8 was committed with those of Windows.
+  The records and the files that `--output` names never count.
+- The executable bit counts where git itself looks at it: not on Windows, nor with `core.fileMode` set to `false`.
+  Likewise `core.ignoreCase` and `core.precomposeUnicode`, which git sets to suit the disk, say whether two
+  spellings of a name are one file. If the revision has both, they always count as changed.
+- Where the old text of a file cannot be read, or a symbolic link on the way to it changed, all its rules count as
+  changed. Behind links that did not change, only the changed rules of the file do.
+- Files are compared as they are on disk. So one that git changes on the way there, by a filter or by `ident`,
+  always counts as changed, and one that a sparse checkout leaves out counts as gone.
+- A virtual environment that git tracked counts as a change once its `pyvenv.cfg` is gone.
+
+If nothing is affected, no trial runs, the command says so and the exit code is 0. A rehearsal is then
+*undecided*, never *prepared*: nothing was shown. A [report](#save-a-report) is still written, and it names the
+full identifier of the commit in `since`.
+
+Git is only read: nothing in the repository changes, and nothing is fetched. A revision that git does not know
+ends the command with exit code 2 before any trial. In GitHub Actions `actions/checkout` fetches one commit only;
+give it `fetch-depth: 0`, so that the merge base is there.
+
+**It does not replace a full run.** Rules act together: a new rule can take the effect from one that did not
+change, and `--since` does not try that one again. Run without it from time to time, such as before a release. It
+also does not see:
+
+- for `measure`, a file that did not change but that the setup newly imports or loads: its rules count as
+  unchanged. `rehearse` sees the change in the file that imports it;
+- a change in other files of the project, such as the code or the files that a task works on, although it can
+  change how a task ends. The same goes for a `CLAUDE.local.md`, a `.claude/settings.local.json` or a script in the
+  folder of a skill: the copy for a trial holds them if git does not ignore them, but they are no part of the
+  setup here, unless a file of the setup imports one or starts it as a hook;
+- a change in a submodule, even in a file there that the setup imports. The copy for a trial has no submodules.
 
 ## Save a report
 

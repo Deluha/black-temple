@@ -11,6 +11,7 @@ from black_temple._errors import BlackTempleError, ExperimentError
 from black_temple._findings import shorten
 from black_temple._judge import Outcome
 from black_temple._redact import Secrets
+from black_temple._since import compare
 from black_temple._text import count, dollars
 from black_temple._workspace import WHY_OMITTED
 
@@ -18,11 +19,13 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterator, Sequence
     from types import FrameType
 
+    from black_temple._commands._reports import Reports
     from black_temple._config import Budget, ExperimentFile
     from black_temple._console import Console
     from black_temple._record import Trial
     from black_temple._runner.contract import Runner
     from black_temple._series import Series
+    from black_temple._since import Since
     from black_temple._task import Task
     from black_temple._trial import Ended
 
@@ -111,6 +114,11 @@ def chosen(experiment: ExperimentFile, names: Sequence[str]) -> tuple[Task, ...]
     known = [task.name for task in experiment.tasks]
     expect_known(names, known, f"{experiment.path.name} has no task")
     return tuple(task for task in experiment.tasks if not names or task.name in names)
+
+
+def compared(experiment: ExperimentFile, revision: str | None, reports: Reports) -> Since | None:
+    """Return what ``--since`` compares the setup with, or None without the flag."""
+    return None if revision is None else compare(experiment, revision, without=reports.files)
 
 
 def expect_known(names: Sequence[str], known: Collection[str], problem: str) -> None:

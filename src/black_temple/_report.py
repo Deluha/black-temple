@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from black_temple._rehearse import Rehearsal, Rehearsed
     from black_temple._series import Series
     from black_temple._setup.model import Setup
+    from black_temple._since import Since
     from black_temple._task import Task
 
 SURVEY = "survey"
@@ -85,7 +86,7 @@ def measurement_report(measurement: Measurement, *, narrowed: bool) -> dict[str,
     names = _task_names(tasks, redactor)
     return {
         **_head(MEASUREMENT, measurement.exit_code),
-        **_shared(measurement, redactor, narrowed=narrowed),
+        **_shared(measurement, redactor, measurement.plan.since, narrowed=narrowed),
         "findings": [_change(attempt, part_of, names, redactor) for attempt, part_of in attempts],
         "not_tried": _not_tried(measurement, redactor),
         "records": {
@@ -113,7 +114,7 @@ def rehearsal_report(rehearsal: Rehearsal, *, narrowed: bool) -> dict[str, objec
     redactor = _redactor(rehearsal)
     return {
         **_head(REHEARSAL, rehearsal.exit_code),
-        **_shared(rehearsal, redactor, narrowed=narrowed),
+        **_shared(rehearsal, redactor, rehearsal.plan.since, narrowed=narrowed),
         "canary": redactor.text(rehearsal.canary),
         "findings": [_betrayal(rehearsed) for rehearsed in rehearsal.rehearsed],
         "records": {
@@ -161,7 +162,9 @@ def _head(kind: str, exit_code: ExitCode) -> dict[str, object]:
     return {"exit_code": exit_code, "kind": kind, "version": REPORT_SCHEMA_VERSION}
 
 
-def _shared(series: Series, redactor: Redactor, *, narrowed: bool) -> dict[str, object]:
+def _shared(
+    series: Series, redactor: Redactor, since: Since | None, *, narrowed: bool
+) -> dict[str, object]:
     """Return the fields that say how the trials were run."""
     # The model and the version are left out: they may differ between the records.
     runner = runner_fields(series.runner.name, series.runner.settings, Session(), redactor)
@@ -170,6 +173,7 @@ def _shared(series: Series, redactor: Redactor, *, narrowed: bool) -> dict[str, 
         "not_copied": [redactor.text(path) for path in series.omitted],
         "runner": {key: runner[key] for key in ("name", "settings")},
         "setup_hash": series.setup_hash,
+        "since": None if since is None else since.commit,
         "stopped": None if series.stopped is None else redactor.text(series.stopped),
     }
 

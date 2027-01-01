@@ -53,7 +53,8 @@ NOTE = Betrayal(
 
 SHARED = {"version", "kind", "exit_code", "findings"}
 OF_TRIALS = SHARED | {
-    *("records", "runner", "setup_hash", "narrowed", "settings", "stopped", "not_copied"),
+    *("records", "runner", "setup_hash", "narrowed", "since", "settings", "stopped"),
+    "not_copied",
 }
 
 
@@ -95,7 +96,7 @@ def load(
 
 
 def measured(experiment: ExperimentFile) -> Measurement:
-    plan = plan_measurement(experiment, experiment.tasks, (), OPERATORS[DEFAULT_OPERATOR])
+    plan = plan_measurement(experiment, experiment.tasks, None, OPERATORS[DEFAULT_OPERATOR])
     measurement = Measurement(experiment, create_runner(experiment), plan.cap, plan)
     with closing(measurement.start()) as trials:
         list(trials)
@@ -287,7 +288,7 @@ def test_a_measurement_with_nothing_to_try(load: Load, write: Write) -> None:
     write({"CLAUDE.md": "Text\n"})
     write({"docs/a.md": "- Be calm.\n"})
     experiment = load(task("note", rules=["CLAUDE.md"]))
-    plan = plan_measurement(experiment, experiment.tasks, (), OPERATORS["weaken-rule"])
+    plan = plan_measurement(experiment, experiment.tasks, None, OPERATORS["weaken-rule"])
     measurement = Measurement(experiment, create_runner(experiment), plan.cap, plan)
     with closing(measurement.start()) as trials:
         assert list(trials) == []

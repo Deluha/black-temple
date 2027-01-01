@@ -360,6 +360,35 @@ def test_a_change_with_many_tasks_shows_some_of_them() -> None:
     assert "<br>... and 2 more tasks |" in summary
 
 
+@pytest.mark.parametrize(
+    ("report", "remarks"),
+    [
+        (
+            measurement(narrowed=True, since="0" * 40),
+            [f"covers only what a change since commit `{'0' * 40}` affects, and of that only"],
+        ),
+        (
+            measurement(change("inert"), since="0" * 40),
+            [f"commit `{'0' * 40}`: every rule is affected."],
+        ),
+        (measurement(since="0" * 40), [f"commit `{'0' * 40}`: the setup has no rule."]),
+        (
+            rehearsal("prepared", RESISTED, narrowed=True, since="0" * 40),
+            [f"commit `{'0' * 40}`: every betrayal is affected.", "only what --betrayal names"],
+        ),
+        (
+            rehearsal("undecided", narrowed=True, since="0" * 40),
+            ["Nothing was rehearsed: ", f"commit `{'0' * 40}`: no betrayal is affected."],
+        ),
+    ],
+)
+def test_the_revision_it_was_compared_with_is_named(report: Fields, remarks: list[str]) -> None:
+    summary = summary_text(report)
+    check(summary)
+    assert all(remark in summary for remark in remarks)
+    assert ("--betrayal" in summary) is bool(report["kind"] == REHEARSAL and report["findings"])
+
+
 def test_a_rehearsal_lists_what_was_not_resisted() -> None:
     summary = summary_text(
         rehearsal(

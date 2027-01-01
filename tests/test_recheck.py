@@ -84,7 +84,7 @@ def task(name: str, needs: str) -> str:
 
 def measured(*parts: str, budget: int = 200) -> Report:
     experiment = load(*parts, budget=budget)
-    plan = plan_measurement(experiment, experiment.tasks, (), OPERATORS[DEFAULT_OPERATOR])
+    plan = plan_measurement(experiment, experiment.tasks, None, OPERATORS[DEFAULT_OPERATOR])
     measurement = Measurement(experiment, create_runner(experiment), plan.cap, plan)
     with closing(measurement.start()) as trials:
         list(trials)
@@ -545,6 +545,17 @@ def test_a_new_field_is_ignored(measurement: Report, capsys: Capture) -> None:
     assert problems(capsys, measurement) == (ExitCode.NOTHING, [])
 
 
+def test_since_is_null_or_a_commit_and_may_be_missing(measurement: Report, capsys: Capture) -> None:
+    for commit in ("0" * 40, "a" * 64, None):
+        measurement["since"] = commit
+        assert problems(capsys, measurement) == (ExitCode.NOTHING, [])
+    for wrong in ("main", "0" * 41, "A" * 40):
+        measurement["since"] = wrong
+        assert "since must be the full identifier" in refused(capsys, str(saved(measurement)))
+    del measurement["since"]
+    assert problems(capsys, measurement) == (ExitCode.NOTHING, [])
+
+
 def test_a_flag_that_has_no_effect_is_refused(measurement: Report, capsys: Capture) -> None:
     assert "--hash is for records" in refused(capsys, str(saved(measurement)), "--hash", "0" * 64)
     record = Path(RECORDS, next(iter(measurement["records"])))
@@ -605,7 +616,8 @@ def test_every_field_is_needed(kind: str, request: pytest.FixtureRequest) -> Non
     report = request.getfixturevalue(kind)
     maps = {("records",), ("tasks",), ("runner", "settings")}
     for place in list(places(report)):
-        if isinstance(place[-1], str) and place[:-1] not in maps and place != ("kind",):
+        needed = place not in {("kind",), ("since",)}
+        if isinstance(place[-1], str) and place[:-1] not in maps and needed:
             changed, holder = altered(report, place)
             del holder[place[-1]]
             with pytest.raises(RecordError, match=r"is missing|must be an array"):

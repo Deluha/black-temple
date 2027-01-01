@@ -19,6 +19,10 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 - `black-temple verify` also checks a report: that each record it names is there and unchanged, that each trial is
   listed as its record has it, and that the verdicts and the exit code follow. `--records` says where the records
   are. It cannot see a trial that the report does not name. See the [user guide](docs/user-guide.md#verify-a-report).
+- `measure` and `rehearse` take `--since REVISION` and then try only what a change since this git revision affects:
+  new and changed rules, and every betrayal if any file of the setup changed. A changed experiment file affects
+  everything. If nothing is affected, no trial runs and the exit code is 0, but a rehearsal is never *prepared*
+  then. The report names the commit in `since`. See the [user guide](docs/user-guide.md#only-what-a-change-affects).
 - Phase 5, Reliquary of Souls: `black-temple verify` checks the records of a run, or one record, and exits with 1
   when something does not agree. With `--hash` it compares the run's manifest with a hash you kept, which is
   what shows a later change; `run`, `measure` and `rehearse` print that hash. See the
