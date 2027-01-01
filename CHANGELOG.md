@@ -16,6 +16,8 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   [reference](docs/reference/operators.md).
 - Record format 1 has a new optional field, `variant`: for a trial of a changed setup it names the operator
   and the rules it changed.
+- Experiment file, version 1: the optional table `[measure]` (`effect`, `error`, `trials`) and the optional
+  key `rules` of a task, both for the coming `black-temple measure`.
 - Phase 2, Supremus: `black-temple run` gives an agent the tasks of an experiment file in disposable
   copies of the setup, judges what it did without asking a model, and stops at a budget. What it does not
   copy, and a copy it cannot remove, it names. Runners: Claude Code without a terminal, and a scripted one

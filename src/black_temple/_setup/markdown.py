@@ -79,6 +79,7 @@ _BARE_PIECE = re.compile(
     re.MULTILINE,
 )
 _YAML_KEY = re.compile(r"\s*[\w-]+:\s")
+_PATHS_KEY = re.compile(r"""^(["']?)paths\1[ \t]*:(?:\s|\Z)""", re.MULTILINE)
 _ATX = re.compile(r"#{1,6}(?:[ \t]+(.*))?")
 # Starts prose, not a title: "#92](address)" of a wrapped line, "#[test]", "#{name}", "#!/bin/sh".
 _ACCIDENTAL = re.compile(r"#(?:[\[{!]|[0-9]+\b(?!\.))")
@@ -244,16 +245,14 @@ def anchors(text: str) -> set[str] | None:
     """
     if _INCLUDE.search(text) or (_PLAIN_MODULE.search(text) and not _BOX_END.search(text)):
         return None
-    lines = text.split("\n")
-    end = _front_matter_end(lines)
     # What was read as front matter may be text below a thematic break.
-    front_matter = "\n".join(lines[1:end]) if end else ""
-    parts = (text, front_matter)
+    front = _front_matter(text)
+    parts = (text, front)
     # Unless it starts with a key: no page shows "description: Use <skill_name>" as a heading that
     # somebody links to, and a skill with it would never be judged.
-    is_yaml = _YAML_KEY.match(front_matter) is not None
+    is_yaml = _YAML_KEY.match(front) is not None
     titles = [(title, False) for title in _headings(text)]
-    titles += [(title, is_yaml) for title in _headings(front_matter)]
+    titles += [(title, is_yaml) for title in _headings(front)]
     found: set[str] = set()
     repeats: dict[str, int] = {}
     for title, may_be_doubtful in titles:
@@ -276,6 +275,11 @@ def anchors(text: str) -> set[str] | None:
     options = {anchor_key(match[1]) for match in _MYST_OPTION.finditer(text)}
     found |= options | {f"equation{key}" for key in options}  # Sphinx writes a formula's so
     return found - {""}
+
+
+def is_for_paths(text: str) -> bool:
+    """Return whether the front matter of a rules file has ``paths``, so that it waits for them."""
+    return _PATHS_KEY.search(_front_matter(text)) is not None
 
 
 def anchor_key(name: str) -> str:
@@ -523,6 +527,12 @@ def _front_matter_end(lines: list[str]) -> int:
     if lines[0].rstrip() != "---":
         return 0
     return next((n for n, line in enumerate(lines[1:], start=2) if line.rstrip() == "---"), 0)
+
+
+def _front_matter(text: str) -> str:
+    """Return the front matter with the line that closes it, empty without one."""
+    lines = text.split("\n")
+    return "\n".join(lines[1 : _front_matter_end(lines)])
 
 
 def _blocks(text: str, *, html: bool) -> Iterator[str]:

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from black_temple._config import Budget, load_experiment_file
+from black_temple._config import Budget, Measure, load_experiment_file
 from black_temple._errors import ExperimentError
 from black_temple._judge import Judge
 from black_temple._versions import EXPERIMENT_FORMAT_VERSION
@@ -60,6 +60,7 @@ def test_the_sample_of_the_reference_is_read(
     assert file.root == root
     assert file.records == root / ".black-temple" / "records"
     assert file.budget == Budget(trials=20, minutes=30, cost=None)
+    assert file.measure == Measure(effect=0.5, error=0.05, trials=30)
     assert file.runner_name == "claude-code"
     assert file.runner.texts("env") == ("ANTHROPIC_API_KEY",)
     (task,) = file.tasks
@@ -78,6 +79,42 @@ def test_every_section_is_read(root: Path, load: Callable[[str | bytes], Experim
     assert file.records == root / "kept" / "here"
     assert file.budget == Budget(trials=2, minutes=1.5, cost=3)
     assert [task.name for task in file.tasks] == ["a", "z"]
+
+
+@pytest.mark.parametrize(
+    ("table", "expected"),
+    [
+        ("", Measure(0.5, 0.05, 30)),
+        ("effect = 1\nerror = 0.999\ntrials = 1", Measure(1.0, 0.999, 1)),
+        ("effect = 0.001", Measure(0.001, 0.05, 30)),
+        ("error = 0.001", Measure(0.5, 0.001, 30)),
+        ("trials = 200", Measure(0.5, 0.05, 200)),
+    ],
+)
+def test_how_to_measure_is_read(
+    load: Callable[[str | bytes], ExperimentFile], table: str, expected: Measure
+) -> None:
+    assert load(f"{MINIMAL}[measure]\n{table}\n").measure == expected
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        *(
+            ("effect", value)
+            for value in ("0", "-0.4711", "1.4711", "nan", "inf", "true", "'4711'")
+        ),
+        *(("error", value) for value in ("0", "-0.4711", "1", "1.4711", "nan", "true", "'4711'")),
+        *(("trials", value) for value in ("0", "-4711", "4711.0", "true", "'4711'")),
+        ("efect", "0.4711"),
+    ],
+)
+def test_a_wrong_value_of_measure_is_refused(
+    refused: Callable[[str | bytes], str], key: str, value: str
+) -> None:
+    message = refused(f"{MINIMAL}[measure]\n{key} = {value}\n")
+    assert message.startswith(f"measure.{key} ")
+    assert "4711" not in message
 
 
 def test_a_relative_path_to_the_file_gives_resolved_folders(

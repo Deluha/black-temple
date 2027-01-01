@@ -26,6 +26,9 @@ class Task:
     timeout: float
     """Seconds after which a trial is stopped."""
     judges: tuple[Judge, ...]
+    rules: tuple[str, ...] | None = None
+    """What names the rules it can exercise; None for those every session loads at its start. No
+    part of a record or of the task's hash, because the agent is asked the same either way."""
 
 
 def read_task(table: Table) -> Task:
@@ -44,6 +47,17 @@ def read_task(table: Table) -> Task:
         trials=table.whole("trials", 1),
         timeout=table.number("timeout", _TIMEOUT),
         judges=tuple(read_judge(item) for item in table.tables("judges")),
+        rules=_read_rules(table),
     )
     table.done()
     return task
+
+
+def _read_rules(table: Table) -> tuple[str, ...] | None:
+    rules = table.texts("rules")
+    if not rules and "rules" in table:
+        error = table.error(
+            "rules", "is empty, so the task could try no rule. Name one, or leave the key out"
+        )
+        raise error
+    return rules or None

@@ -41,6 +41,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_redact.py` | Reliquary of Souls | What is hidden before a record or a line of output is written | 2 |
 | `_output.py` | — | Writing records and reports | 2 |
 | `_mutate/` | Illidan Stormrage | The operators, one module per family | 3 |
+| `_scope.py` | Illidan Stormrage | Which rules each task can exercise, and which none does | 3 |
 | `_experiment.py` | Warglaives of Azzinoth | The experiment: the unchanged setup against one variant, in an order that favours neither | 3 |
 | `_stats.py` | Warglaives of Azzinoth | The sequential decision and its error rates | 3 |
 | `_cache.py` | Warglaives of Azzinoth | Trials not run again when nothing they depend on changed | 3 |
