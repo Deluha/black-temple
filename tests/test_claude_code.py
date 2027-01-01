@@ -15,7 +15,15 @@ from black_temple._exec import Finished, ProgramError
 from black_temple._fields import Table
 from black_temple._runner import claude_code
 from black_temple._runner.claude_code import ClaudeCodeRunner
-from black_temple._runner.contract import Action, Message, Reason, Request, Session, Status
+from black_temple._runner.contract import (
+    Action,
+    Connector,
+    Message,
+    Reason,
+    Request,
+    Session,
+    Status,
+)
 from black_temple._workspace import Workspace
 
 if TYPE_CHECKING:
@@ -112,6 +120,34 @@ def test_connectors_model_and_cost_are_passed_on(root: Path, harness: Harness) -
     assert ("--mcp-config", ".mcp.json") in pairs
     assert ("--model", "opus[1m]") in pairs
     assert ("--max-budget-usd", "0.25") in pairs
+
+
+@pytest.mark.parametrize("own", [[], [".mcp.json"]], ids=["alone", "beside"])
+def test_a_connector_of_the_trial_is_started_and_allowed(
+    root: Path, harness: Harness, own: list[str]
+) -> None:
+    for name in own:
+        (root / name).write_text("{}", encoding="utf-8")
+    connector = Connector("ledger", ("/bin/python", "-I", "a b.py", '{"tool": "é"}'))
+    request = Request("a", 1, "Do it.", Workspace(root), timeout=9, connector=connector)
+    create().run(request)
+    start = harness.command.index("--mcp-config") + 1
+    end = harness.command.index("--allowedTools")
+    *files, started = harness.command[start:end]
+    assert files == own
+    assert json.loads(started) == {
+        "mcpServers": {
+            "ledger": {
+                "type": "stdio",
+                "command": "/bin/python",
+                "args": ["-I", "a b.py", '{"tool": "é"}'],
+                "alwaysLoad": True,
+            }
+        }
+    }
+    # An option has to follow, or the list of allowed tools would go on.
+    assert harness.command[end + 1 : end + 3] == ["mcp__ledger", "--permission-mode"]
+    assert [(root / name).read_text(encoding="utf-8") for name in own] == ["{}"] * len(own)
 
 
 def test_only_named_variables_reach_the_harness(

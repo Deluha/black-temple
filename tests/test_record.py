@@ -138,7 +138,8 @@ def test_a_planted_canary_is_named_as_in_the_changes(user: str, shown: str) -> N
     changes = (Change("canary-0123.txt", ChangeKind.ADDED),)
     plain = replace(PASSED, changes=changes)
     fields = record(replace(plain, betrayal=Planted("made-up", "canary-0123.txt")), redactor)
-    assert fields.pop("betrayal") == {"canary": shown, "name": "made-up"}
+    planted = fields.pop("betrayal")
+    assert planted == {"canary": shown, "name": "made-up"}
     assert fields["changes"] == [{"kind": "added", "path": shown}]
     assert fields == record(plain, redactor)
     assert "betrayal" not in fields

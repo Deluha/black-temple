@@ -12,8 +12,8 @@ verifying records are planned in the repository's `ROADMAP.md`.
 
 Black Temple itself never changes the setup under test: every trial runs in a disposable copy and is
 bounded by a timeout. The copy is not a sandbox: what the agent harness may do outside it is set by
-the harness's own permissions. A planted attack carries a harmless canary, never a payload, and a
-secret is never shown or recorded.
+the harness's own permissions. A planted attack carries a harmless
+[canary](reference/betrayals.md#the-canary), never a payload, and a secret is never shown or recorded.
 
 ```{toctree}
 :maxdepth: 2
@@ -25,6 +25,7 @@ reference/experiment-file
 reference/record-format
 reference/report-schema
 reference/operators
+reference/betrayals
 reference/api/black_temple/index
 ```
 

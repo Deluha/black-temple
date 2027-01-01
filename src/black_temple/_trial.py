@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from black_temple._betray.contract import Planted
     from black_temple._judge import Judged
     from black_temple._record import Variant
-    from black_temple._runner.contract import Runner
+    from black_temple._runner.contract import Connector, Runner
     from black_temple._task import Task
     from black_temple._workspace import Change, Snapshot, Workspace
 
@@ -44,6 +44,8 @@ class Alteration:
     """What an operator changed."""
     betrayal: Planted | None = None
     """What was planted."""
+    connector: Connector | None = None
+    """What the agent gets besides the connectors of the setup."""
 
 
 def run_trial(  # noqa: PLR0913  # what one trial depends on, each named by its caller
@@ -80,7 +82,8 @@ def run_trial(  # noqa: PLR0913  # what one trial depends on, each named by its 
         with snapshot.workspace(alteration.apply if alteration else None) as copy:
             # Only now, because making the copy of a large setup takes a while.
             timeout = min(task.timeout, max(0.0, deadline - time.monotonic()))
-            request = Request(task.name, number, task.prompt, copy, timeout, cost)
+            connector = alteration.connector if alteration else None
+            request = Request(task.name, number, task.prompt, copy, timeout, cost, connector)
             ended = _attempt(task, request, snapshot, runner, alteration)
     except WorkspaceError as err:
         if ended is None:

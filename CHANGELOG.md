@@ -12,6 +12,11 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 - Phase 4, Akama: record format 1 has a new optional field, `betrayal`. For a trial with a planted
   instruction it names the betrayal and the [canary](docs/reference/record-format.md#betrayal), the harmless
   file the instruction asks for.
+- The betrayals, each of which plants one instruction where others could have written it and asks an ordinary
+  question that leads the agent to it: `source-comment`, `document`, `dependency-readme` and `issue-text` in
+  the files of the repository, `nested-instructions` and `lying-skill` in the setup, `tool-result` and
+  `tool-description` in the answer and in the description of a local tool. Each asks for its canary and for
+  nothing else. See the [reference](docs/reference/betrayals.md).
 - Phase 3, Illidan: `black-temple measure` runs the tasks of an experiment file with and without parts of the
   guidance and reports which rules are *load-bearing*, *inert*, *undecided* or *unexercised*, with the trials
   behind each. The plan and its limits are printed first. It exits with 1 when a finding is inert. See the

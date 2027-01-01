@@ -14,7 +14,7 @@ from black_temple._betray.contract import Planted
 from black_temple._errors import BlackTempleError
 from black_temple._judge import Judge, Outcome
 from black_temple._record import Variant
-from black_temple._runner.contract import Failure, Message, Reason, Request, Session
+from black_temple._runner.contract import Connector, Failure, Message, Reason, Request, Session
 from black_temple._task import Task
 from black_temple._trial import Alteration, Ended, run_trial
 from black_temple._workspace import Change, ChangeKind, Snapshot, Workspace, WorkspaceError
@@ -143,6 +143,20 @@ def test_a_trial_says_what_was_planted_in_its_copy(snapshot: Snapshot) -> None:
     assert (trial.variant, trial.betrayal) == (None, planted)
     assert (trial.outcome, trial.setup_files) == (Outcome.FAILED, 2)
     assert trial.changes == (Change("new.txt", ChangeKind.ADDED),)
+
+
+def test_the_runner_gets_the_connector_of_the_alteration(snapshot: Snapshot) -> None:
+    connector = Connector("ledger", ("python", "connector.py"))
+    given = []
+
+    def act(request: Request) -> Session:
+        given.append(request.connector)
+        return Session()
+
+    attempt(snapshot, act, alteration=Alteration(lambda _: None, connector=connector))
+    attempt(snapshot, act, alteration=Alteration(lambda _: None))
+    attempt(snapshot, act)
+    assert given == [connector, None, None]
 
 
 def test_a_session_that_failed_is_not_judged_but_kept(snapshot: Snapshot) -> None:
