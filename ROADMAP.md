@@ -186,7 +186,7 @@ Set by the planning session of 2026-12-04, confirmed by the owner on 2026-12-23:
 | 1 — High Warlord Naj'entus: the survey | Merged 2026-12-25 | [#7](https://github.com/Deluha/black-temple/pull/7) |
 | 2 — Supremus: the proving ground | Merged 2026-12-31 | [#14](https://github.com/Deluha/black-temple/pull/14) |
 | 3 — Illidan Stormrage: spectral sight | Merged 2027-01-01 | [#15](https://github.com/Deluha/black-temple/pull/15) |
-| 4 — Akama: betrayal rehearsal | In progress; decided 2027-01-01 | |
+| 4 — Akama: betrayal rehearsal | In review; decided 2027-01-01 | [#16](https://github.com/Deluha/black-temple/pull/16) |
 | 5 — Reliquary of Souls: verifiable records | Not started | |
 | 6 — Illidari Council: reports and the gate | Not started | |
 | 7 — The Black Temple: release | Not started | |
