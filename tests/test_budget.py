@@ -74,6 +74,15 @@ def test_a_cost_that_is_not_known_stops_a_run_with_a_limit(clock: Clock) -> None
     assert "not known" in (spending.over() or "")
 
 
+def test_a_cost_that_is_not_known_is_told_before_what_more_trials_would_not_help(
+    clock: Clock,
+) -> None:
+    spending = Spending(Budget(trials=1, minutes=1, cost=1.0), clock)
+    spending.add(None)
+    clock.now += 60
+    assert "not known" in (spending.over() or "")
+
+
 def test_a_limit_below_a_cent_step_is_told_as_it_is(clock: Clock) -> None:
     spending = Spending(Budget(trials=9, minutes=1, cost=0.015), clock)
     spending.add(0.01)

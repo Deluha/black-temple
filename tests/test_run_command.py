@@ -246,6 +246,42 @@ def test_a_path_that_is_not_copied_cannot_steer_the_terminal(
     assert "Not copied: a\\x1b[2J\\nb. " in capsys.readouterr().out
 
 
+def test_a_secret_in_the_name_of_a_path_or_a_task_is_never_shown(
+    root: Path, write: Write, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hidden = "hollow-lantern-seven"
+    monkeypatch.setenv("SOME_TOKEN", hidden)
+    file = root / "black-temple.toml"
+    named = file.read_text(encoding="utf-8").replace('"note"', f'"{hidden}"')
+    write({f"{hidden}-env/pyvenv.cfg": "", "black-temple.toml": named})
+    main(["run"])
+    printed = capsys.readouterr()
+    assert "hollow" not in printed.out + printed.err
+    assert "Not copied: [redacted]-env. " in printed.out
+    assert "\n[redacted]: " in printed.out
+
+
+@pytest.mark.parametrize(("command", "named"), [("run", 2), ("measure", 3)])
+def test_a_secret_in_the_message_of_an_error_is_never_shown(
+    write: Write,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+    named: int,
+) -> None:
+    hidden = "hollow-sound-of-hooves"
+    monkeypatch.setenv("SHADOWMOON_TOKEN", hidden)
+    write({"black-temple.toml": SCRIPTED.replace('"note"', f'"{hidden}"')})
+    assert main([command, "--task", "nope"]) == ExitCode.ERROR
+    entry = f'name = "note"\nrules = ["{hidden}/"]\nprompt'
+    write({"black-temple.toml": SCRIPTED.replace('name = "note"\nprompt', entry)})
+    main([command])  # run does not look at the rules
+    assert main([command, f"{hidden}.toml"]) == ExitCode.ERROR
+    errors = capsys.readouterr().err
+    assert "hollow" not in errors
+    assert errors.count("[redacted]") == named
+
+
 def test_a_run_whose_notice_nobody_reads_starts_no_trial(
     root: Path, write: Write, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -269,7 +305,7 @@ def test_a_copy_that_stays_behind_is_named_when_the_output_fails(
     def refuse(*_: object, **__: object) -> None:
         raise PermissionError(13, "Permission denied")
 
-    def leave(_: object) -> list[object]:
+    def leave(*_: object) -> list[object]:
         monkeypatch.setattr("shutil.rmtree", refuse)
         message = "the output is gone"
         raise BlackTempleError(message)

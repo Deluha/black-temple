@@ -57,8 +57,8 @@ They run the agent with and without something, and compare.
 - **[muteval](https://github.com/AshwinUgale/muteval) 0.12.0** asks the reverse question: it degrades the
   system under test and reports how many of the degraded versions your evaluation suite catches.
 
-**Choose ablate-cli** to measure one instruction file today. Black Temple plans to measure rules across
-the whole setup, with the difference the setup makes under attack in the same tool.
+**Choose ablate-cli** to measure one instruction file. Black Temple measures rules across the
+whole setup, and plans to measure the difference the setup makes under attack in the same tool.
 
 ## Planting attacks
 

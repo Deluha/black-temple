@@ -13,6 +13,7 @@ import pytest
 from black_temple._config import load_experiment_file
 from black_temple._judge import Outcome
 from black_temple._record import Variant
+from black_temple._runner.contract import Failure, Reason, Session
 from black_temple._runner.registry import create_runner
 from black_temple._series import Series
 from black_temple._trial import Alteration
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from black_temple._runner.contract import Request
     from black_temple._workspace import Workspace
 
 EXPERIMENT = """\
@@ -39,6 +41,21 @@ name = "a"
 prompt = "Go."
 judges = [{ kind = "file-contains", path = "CLAUDE.md", text = "Be brief." }]
 """
+
+
+class Ends:
+    """A runner whose every session ends in the same way and does not say what it cost."""
+
+    name = "ends"
+    calls_model = False
+    secrets = ()
+
+    def __init__(self, reason: Reason | None) -> None:
+        self.settings: dict[str, str] = {}
+        self._failure = Failure(reason, "It broke.") if reason else None
+
+    def run(self, _: Request) -> Session:
+        return Session(failure=self._failure)
 
 
 @pytest.fixture
@@ -83,3 +100,41 @@ def test_the_hash_of_a_changed_copy_is_known_before_there_is_one(
     record = json.loads((series.folder / "a-1-with.json").read_text(encoding="utf-8"))
     assert record["judgement"]["outcome"] == "failed"
     assert (series.folder / "a-1-without.json").is_file()
+
+
+@pytest.mark.parametrize(
+    ("reason", "said", "by_errors", "by_cost"),
+    [
+        (Reason.HARNESS_ERROR, "ended in an error and did not say what it cost", True, False),
+        (Reason.UNREADABLE, "so the limit of $5.00 cannot be kept. Correct the error", True, False),
+        (Reason.NOT_STARTED, "could not be started", True, False),
+        (Reason.BUDGET, "the budget ended the last trial", False, False),
+        (None, "Take cost out of [budget]", False, True),
+    ],
+)
+def test_a_cost_that_is_not_known_is_blamed_on_the_error_if_there_was_one(
+    series: Series, reason: Reason | None, said: str, by_errors: bool, by_cost: bool
+) -> None:
+    budget = dataclasses.replace(series.experiment.budget, cost=5.0)
+    series.experiment = dataclasses.replace(series.experiment, budget=budget)
+    series.runner = Ends(reason)
+    (task,) = series.experiment.tasks
+    with series.opened():
+        series.try_task(task, 1, name="a-1.json")
+        goes_on = series.may_go_on()
+    assert not goes_on
+    assert said in (series.stopped or "")
+    assert ("Take cost out" in (series.stopped or "")) is by_cost
+    assert (series.stopped_by_errors, series.stopped_by_unknown_cost) == (by_errors, by_cost)
+
+
+def test_without_a_limit_an_error_of_unknown_cost_stops_nothing(series: Series) -> None:
+    series.runner = Ends(Reason.HARNESS_ERROR)
+    (task,) = series.experiment.tasks
+    with series.opened():
+        series.try_task(task, 1, name="a-1.json")
+        goes_on = series.may_go_on()
+        series.try_task(task, 2, name="a-2.json")
+        goes_on_after_all = series.may_go_on()
+    assert (goes_on, goes_on_after_all) == (True, False)
+    assert (series.stopped_by_errors, series.stopped_by_unknown_cost) == (False, False)

@@ -8,14 +8,16 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from black_temple._budget import Spending
+from black_temple._judge import Outcome
 from black_temple._output import RunDirectory
 from black_temple._record import record, record_text
 from black_temple._runner.contract import Reason
+from black_temple._text import dollars
 from black_temple._trial import run_trial
 from black_temple._workspace import Snapshot
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
     from black_temple._config import ExperimentFile
@@ -72,8 +74,27 @@ class Series:
 
     def may_go_on(self) -> bool:
         """Return whether another trial may start; if not, ``stopped`` says why."""
-        self.stopped = _useless(self.trials) or self._spending.over()
+        self.stopped = self._useless() or self._spending.over()
         return self.stopped is None
+
+    @property
+    def stopped_by_errors(self) -> bool:
+        """Whether it stopped because its trials could not be judged, not because of the budget."""
+        return (
+            self.stopped is not None
+            and self._useless() is not None
+            and self.trials[-1].reason is not Reason.BUDGET
+        )
+
+    @property
+    def stopped_by_unknown_cost(self) -> bool:
+        """Whether it stopped because a judged trial did not say what it cost, despite a limit."""
+        return (
+            self.stopped is not None
+            and self.experiment.budget.cost is not None
+            and any(trial.session.cost is None for trial in self.trials)
+            and self._useless() is None
+        )
 
     def try_task(
         self,
@@ -110,16 +131,24 @@ class Series:
         self._spending.add(ended.trial.session.cost)
         return ended
 
-
-def _useless(trials: Sequence[Trial]) -> str | None:
-    """Return why a further trial would be a waste, judging by the last ones."""
-    if not trials:
+    def _useless(self) -> str | None:
+        """Return why a further trial would be a waste, judging by the last ones."""
+        if not self.trials:
+            return None
+        trial, limit = self.trials[-1], self.experiment.budget.cost
+        if trial.reason is Reason.NOT_STARTED:
+            return "the agent could not be started, and the next trial would fail the same way."
+        if trial.reason is Reason.BUDGET:
+            return "the budget ended the last trial. Raise it in the experiment file."
+        last = [trial.reason for trial in self.trials[-_HARNESS_ERRORS:]]
+        if last == [Reason.HARNESS_ERROR] * _HARNESS_ERRORS:
+            return (
+                f"the last {_HARNESS_ERRORS} trials all ended in a harness error. Correct it first."
+            )
+        # Not the limit is to blame: a trial without an error may well say what it cost.
+        if limit is not None and trial.outcome is Outcome.ERROR and trial.session.cost is None:
+            return (
+                "the last trial ended in an error and did not say what it cost, so the limit of "
+                f"{dollars(limit)} cannot be kept. Correct the error first."
+            )
         return None
-    if trials[-1].reason is Reason.NOT_STARTED:
-        return "the agent could not be started, and the next trial would fail the same way."
-    if trials[-1].reason is Reason.BUDGET:
-        return "the budget ended the last trial. Raise it in the experiment file."
-    last = [trial.reason for trial in trials[-_HARNESS_ERRORS:]]
-    if last == [Reason.HARNESS_ERROR] * _HARNESS_ERRORS:
-        return f"the last {_HARNESS_ERRORS} trials all ended in a harness error. Correct it first."
-    return None

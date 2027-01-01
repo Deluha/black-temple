@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import signal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from black_temple._console import Line, Style
 from black_temple._errors import BlackTempleError, ExperimentError
@@ -23,6 +23,10 @@ if TYPE_CHECKING:
     from black_temple._series import Series
     from black_temple._task import Task
     from black_temple._trial import Ended
+
+    Show = Callable[[str], str]
+
+_Yielded = TypeVar("_Yielded")
 
 _DETAILS = 20  # lines under one trial
 _MAX_DETAIL = 500  # characters
@@ -57,7 +61,7 @@ def requests_to_end_interrupt() -> Iterator[None]:
 
 
 @contextlib.contextmanager
-def closing(trials: Generator[Ended, None, None]) -> Iterator[Iterator[Ended]]:
+def closing(trials: Generator[_Yielded, None, None]) -> Iterator[Iterator[_Yielded]]:
     """Remove the copies on the way out; a failure to do so becomes a note of what went wrong."""
     try:
         yield trials
@@ -124,14 +128,14 @@ def ran(series: Series, planned: str) -> str:
     return f"{len(series.trials)} of {planned}"
 
 
-def limits(trials: str, budget: Budget, runner: Runner) -> Iterator[Line]:
+def limits(trials: str, budget: Budget, runner: Runner, show: Show) -> Iterator[Line]:
     """Yield what the ``trials``, a text such as ``4 trials``, may spend and what runs them."""
     parts = [trials, count(budget.minutes, "minute")]
     if budget.cost is not None:
         parts.append(dollars(budget.cost))
     yield Line(f"At most {', '.join(parts)}.")
     settings = ", ".join(f"{key} {value}" for key, value in runner.settings.items())
-    yield Line(f"Runner: {runner.name}{f' ({settings})' if settings else ''}.")
+    yield Line(f"Runner: {runner.name}{f' ({show(settings)})' if settings else ''}.")
     if runner.calls_model:
         yield Line("Each trial sends the prompt and files of the setup to a model and costs money.")
         yield Line(

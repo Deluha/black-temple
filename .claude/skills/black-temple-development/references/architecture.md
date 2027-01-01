@@ -44,6 +44,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_scope.py` | Illidan Stormrage | Which rules each task can exercise, and which none does | 3 |
 | `_experiment.py` | Warglaives of Azzinoth | The experiment: the unchanged setup against one variant, in an order that favours neither | 3 |
 | `_stats.py` | Warglaives of Azzinoth | The sequential decision and its error rates | 3 |
+| `_measure.py` | Illidan Stormrage | The plan and the measurement: what is tried in which order, and what the exit code says of it | 3 |
 | `_cache.py` | Warglaives of Azzinoth | Trials not run again when nothing they depend on changed | 3 |
 | `_betray/` | Akama | The betrayals, one module per family, each with its canary | 4 |
 | `_attest.py` | Reliquary of Souls | The chain, the manifest, signing and the in-toto export | 5 |

@@ -6,7 +6,7 @@ import math
 from functools import cache
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from black_temple._stats import (
@@ -112,14 +112,15 @@ def test_the_evidence_of_a_drop_reads_the_same_from_the_failures(
     assert math.isclose(there, back, abs_tol=1e-9)
 
 
+@example(Side(30, 30), Side(30, 30), 0.3205132854631714)
 @given(TRIED, TRIED, st.floats(0.01, 0.99))
 def test_the_best_rates_beat_a_fine_grid(unchanged: Side, changed: Side, effect: float) -> None:
     best = _best_at_drop(unchanged, changed, effect)
     steps = 1000
     grid = max(
-        _at_rates(unchanged, effect + drop, changed, drop)
+        # Rounding can put the last rate just above 1; left out, the grid would miss its own end.
+        _at_rates(unchanged, min(effect + drop, 1.0), changed, drop)
         for drop in ((1 - effect) * step / steps for step in range(steps + 1))
-        if effect + drop <= 1
     )
     # Too low would overstate the evidence, so only rounding is allowed on that side.
     assert grid - 1e-9 <= best <= grid + 0.05

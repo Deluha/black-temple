@@ -163,8 +163,8 @@ go over it. With a `cost`, a trial whose cost the runner cannot tell stops the r
 ## `[measure]`
 
 How to decide whether a rule changes what the agent does. This table and the [`rules`](#rules-of-a-task) of a
-task are for the command `black-temple measure`, which is still to come: this release checks their form and
-does nothing else with them. Without the table, or without a key of it, the default holds.
+task are for [`black-temple measure`](../user-guide.md#measure-which-rules-matter); `run` only checks their
+form. Without the table, or without a key of it, the default holds.
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
@@ -207,7 +207,7 @@ A rule is worth trying only on a task that can show its effect. Each entry of `r
 | `"CLAUDE.md#af818af190"` | the one rule with that [identifier](../user-guide.md#what-counts-as-a-rule), which changes with the rule's text |
 
 A path is relative to the setup. A symbolic link names the rules of the file it leads to. An entry that
-matches no rule will be an error of the measurement, not of `run`.
+matches no rule is an error of the measurement, not of `run`.
 
 Without `rules`, a task stands for the rules that every session loads at its start: those of `CLAUDE.md` and
 `AGENTS.md` at the top of the setup and in its `.claude/`, as far as Claude Code

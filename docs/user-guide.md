@@ -1,8 +1,8 @@
 # User guide
 
 ```{note}
-This guide grows with each phase of the roadmap. Surveying a setup and running tasks against it work
-today; measuring the guidance, rehearsing betrayals, verifying a record and gating a pipeline on the findings
+This guide grows with each phase of the roadmap. Surveying a setup, running tasks against it and
+measuring its rules work today; rehearsing betrayals, verifying a record and gating a pipeline on the findings
 follow.
 ```
 
@@ -259,6 +259,149 @@ spending limit.
   such as its own. Check it once with a task whose answer only the guidance gives, for instance a
   rule that says how to name a file. If it is not loaded, set `TMPDIR` to another folder, which must lie
   outside the setup.
+
+## Measure which rules matter
+
+A measurement runs the tasks of an [experiment file](reference/experiment-file.md) with and without a part of
+the guidance and compares how often they pass. It changes only copies, never your files. Without a model no
+rule has an effect, so this example to try for free lets the judge look at the guidance itself. Save it as
+`black-temple.toml` beside a `CLAUDE.md`:
+
+```markdown
+# Style
+
+- Use British English.
+- Keep lines short.
+
+# Work
+
+- Add a test for every change.
+- Never push to main.
+```
+
+```toml
+version = 1
+
+[runner]
+name = "scripted"
+
+[[runner.session]]
+task = "fix-bug"
+steps = [{ say = "done" }]
+
+[budget]
+trials = 200
+minutes = 10
+
+[[task]]
+name = "fix-bug"
+prompt = "Fix the bug in parse()."
+judges = [{ kind = "file-contains", path = "CLAUDE.md", text = "Add a test" }]
+```
+
+```bash
+black-temple measure --dry-run   # only the plan
+black-temple measure
+black-temple measure --rule docs/style.md --task fix-bug other.toml
+```
+
+The plan comes first, then a line for each trial, then the findings:
+
+```text
+fix-bug: 2 comparisons, then up to 4 more of single rules
+Each ends as soon as it is settled, after at most 30 trials without the change and 30 with it.
+At most 200 trials of the 210 it could take, 10 minutes.
+Runner: scripted.
+```
+
+```text
+inert         CLAUDE.md:1  "Style"  remove-section, 2 rules
+  fix-bug: 9 of 9 passed without the change, 10 of 10 with it
+inert         CLAUDE.md:9  "Work"  remove-rule, CLAUDE.md#695364029c
+  fix-bug: 9 of 9 passed without the change, 10 of 10 with it
+load-bearing  CLAUDE.md:6  "Work"  remove-section, 2 rules
+  fix-bug: 9 of 9 passed without the change, 0 of 4 with it
+load-bearing  CLAUDE.md:8  "Work"  remove-rule, CLAUDE.md#658320a454
+  fix-bug: 9 of 9 passed without the change, 0 of 4 with it
+Inert means that no effect was found on these tasks, never that a rule is useless.
+```
+
+Here "the change" is what the [operator](reference/operators.md) does: `remove-section` took out the two rules
+of a section together, and then `remove-rule` each rule of the section that proved load-bearing.
+
+| Flag | Effect |
+|---|---|
+| `--task NAME` | Measure with this task only; may be given more than once |
+| `--rule NAME` | Measure only this file, folder ending in `/` or rule identifier; may be given more than once |
+| `--operator NAME` | How to change the rules: `remove-section` (the default), `remove-rule`, `weaken-rule` or `move-rule` |
+| `--fresh` | Ignore the trials of earlier runs |
+| `--dry-run` | Print the plan and run nothing |
+| `-q`, `--quiet` | Print the plan, what is not copied, trials that ended in an error, the findings and why a measurement stopped early, nothing else |
+| `--no-color` | Print without colour, as for the survey |
+
+### What a measurement finds
+
+| Finding | Meaning | What to do |
+|---|---|---|
+| `inert` | Without the rules the tasks pass about as often: a drop as large as `effect` is ruled out | Look at the rule. Remove it, or add a task that it should matter for |
+| `load-bearing` | Without the rules at least one task passes less often | Keep it |
+| `undecided` | The trials settle neither; the line below says why | What that line says |
+| `unexercised` | No task of the file names these rules, so nothing was tried | Name the rules in a task's [`rules`](reference/experiment-file.md#rules-of-a-task), if they matter |
+
+With several tasks, one that passes less often is enough for *load-bearing*; *inert* takes all of them. An inert
+section says nothing about each of its rules alone. Where a section is load-bearing and each of its rules
+alone is inert, they matter only together or with their heading: remove at most one of them, then measure
+again. A line *not tried* counts rules that the operator cannot change, or not without changing another one;
+*not tried alone* counts those of a load-bearing section that were tried only together with it.
+
+A finding is about these tasks, this model and this version of the harness. *Inert* does not mean useless: a
+rule against a rare accident shows no effect until a task invites the accident.
+
+### How it decides
+
+After each trial a sequential test looks at how often a task passed with and without the change, and the
+comparison ends as soon as one answer is settled. Three optional keys of
+[`[measure]`](reference/experiment-file.md#measure) set how sure it has to be:
+
+- `effect`, the smallest drop that matters. The default 0.5 finds rules that decide whether a task passes,
+  not those that help a little: a rule that lifts a task from 70 % to 90 % can come out *inert*. A smaller
+  effect takes many more trials. With `effect = 1.0` only a drop from always to never counts: one passed
+  trial on each side is then enough for *inert*, also for a rule without which the task fails half the time.
+- `error`, the chance that a whole measurement holds one or more wrong *load-bearing* findings, and the same
+  again for *inert*. It is shared among all comparisons the plan could come to, so a measurement of more
+  rules takes more trials for each. Comparisons of a task share its trials without the change; an unlucky
+  set of these can make several findings wrong together. It holds for what you chose to measure before you
+  saw any result: narrowing with `--rule` or `--task` afterwards judges the same trials less strictly, so
+  add `--fresh` then.
+- `trials`, where to give up: more leaves fewer comparisons *undecided* and makes none less sure.
+
+A task that the unchanged setup passes less often than `effect` cannot show such a drop, so its comparisons
+stay *undecided*. Use tasks that the setup passes nearly always; find out with `black-temple run`.
+
+### What it costs
+
+With the defaults and a task that always passes, a rule without an effect takes about 8 to 17 trials on each
+side, one that decides the task fewer, and the trials without the change are shared. So start small: one
+task, and `--rule` with one file. Where money is at stake set `cost` in the
+[budget](reference/experiment-file.md#budget). When the budget ends a measurement, the findings so far are
+printed, and the next run goes on from there: a trial whose setup, task, runner, model and version are the
+same [counts again](reference/record-format.md#when-a-record-counts-again). Any change in the setup makes
+its trials new ones, and so does a new file, such as the output of the command saved there.
+
+A task's `timeout` is 300 seconds unless it says otherwise. Give the budget more `minutes` than that, or it
+can end a slow trial before the task does.
+
+### What a measurement gives back
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Nothing is *undecided* and nothing is *inert*, or there was nothing to measure |
+| 1 | At least one finding is *inert*: there is a rule to look at |
+| 2 | Trials that could not be judged ended the measurement or were at least half of those on one side of a comparison that stayed undecided after all its `trials`, or it could not start or go on |
+| 3 | The budget or the cap on trials left something undecided, and nothing is *inert* |
+
+When several apply, 2 wins, then 1, then 3. What a trial can reach, and what an interrupt does, is
+[the same as for a run](#what-a-trial-can-reach).
 
 ## Use it from Python
 

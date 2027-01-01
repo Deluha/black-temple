@@ -280,6 +280,33 @@ def test_a_comparison_ends_where_a_setup_cannot_be_judged(
     assert experiment.stopped is None
 
 
+@pytest.mark.parametrize(
+    ("unchanged", "changed", "expected"),
+    [
+        ("PPPP", "PPPP", False),
+        ("PPPP", "PPPE", False),
+        ("PPPE", "PPPE", False),
+        ("PPPP", "PPEE", True),
+        ("PEPE", "PPPP", True),
+        ("PPPP", "PEE", False),  # the next trials may still settle it
+        ("EEEE", "PPP", True),
+        ("EEE", "EEE", False),
+    ],
+)
+def test_half_of_the_trials_of_a_setup_in_errors_leave_a_comparison_open(
+    prepare: Prepare, unchanged: str, changed: str, expected: bool
+) -> None:
+    ends = {"P": Outcome.PASSED, "E": Outcome.ERROR}
+    experiment = prepare(task("a"), session("a", OK), cap=4)
+    with experiment.opened():
+        comparison = compare(experiment, line=2)
+    comparison.unchanged[:] = [ends[end] for end in unchanged]
+    comparison.changed[:] = [ends[end] for end in changed]
+    assert comparison.left_open_by_errors(4) is expected
+    comparison.verdict = Verdict.INERT
+    assert not comparison.left_open_by_errors(4)
+
+
 def test_a_pool_that_cannot_be_judged_costs_no_further_trial(prepare: Prepare) -> None:
     experiment = prepare(task("a"), session("a", OK), cap=2)
     experiment.runner = TimesOut(experiment.runner, WITH)

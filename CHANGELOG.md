@@ -9,18 +9,21 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 
 ### Added
 
-- Phase 3, Illidan: the mutation operators, each of which changes one thing in the guidance and leaves the
-  rest as it was: `remove-section` takes out the rules under one heading, `remove-rule` one rule,
-  `move-rule` puts a rule last in its file, `weaken-rule` takes its force away ("must" becomes "should").
-  An experiment gives a task to the setup with and without such a change, in turns, and stops when a
-  sequential test with stated error rates calls the change *load-bearing* or *inert*. A trial of an earlier
-  run counts again when nothing it depends on has changed, as its
-  [record](docs/reference/record-format.md#when-a-record-counts-again) tells. No command uses them yet.
-  See the [reference](docs/reference/operators.md).
+- Phase 3, Illidan: `black-temple measure` runs the tasks of an experiment file with and without parts of the
+  guidance and reports which rules are *load-bearing*, *inert*, *undecided* or *unexercised*, with the trials
+  behind each. The plan and its limits are printed first. It exits with 1 when a finding is inert. See the
+  [user guide](docs/user-guide.md#measure-which-rules-matter).
+- The mutation operators, each of which changes one thing in the guidance and leaves the rest as it was:
+  `remove-section` takes out the rules under one heading, `remove-rule` one rule, `move-rule` puts a rule last
+  in its file, `weaken-rule` takes its force away ("must" becomes "should"). See the
+  [reference](docs/reference/operators.md). An experiment gives a task to the setup with and without such a
+  change, in turns, and stops when a sequential test with stated error rates calls the change *load-bearing* or
+  *inert*. A trial of an earlier run counts again when nothing it depends on has changed, as its
+  [record](docs/reference/record-format.md#when-a-record-counts-again) tells.
 - Record format 1 has a new optional field, `variant`: for a trial of a changed setup it names the operator
   and the rules it changed.
 - Experiment file, version 1: the optional table `[measure]` (`effect`, `error`, `trials`) and the optional
-  key `rules` of a task, both for the coming `black-temple measure`.
+  key `rules` of a task, both for `black-temple measure`.
 - Phase 2, Supremus: `black-temple run` gives an agent the tasks of an experiment file in disposable
   copies of the setup, judges what it did without asking a model, and stops at a budget. What it does not
   copy, and a copy it cannot remove, it names. Runners: Claude Code without a terminal, and a scripted one

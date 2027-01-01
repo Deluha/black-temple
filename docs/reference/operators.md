@@ -3,9 +3,7 @@
 A mutation operator makes one change to the guidance of a setup, such as removing one rule, so that trials
 with and without the change can be compared.
 
-```{note}
-Nothing uses the operators yet: measuring is planned in the repository's `ROADMAP.md`.
-```
+[`black-temple measure`](../user-guide.md#measure-which-rules-matter) applies them in its trials.
 
 ## The contract
 

@@ -82,6 +82,20 @@ class Comparison:
             for outcomes in (self.unchanged, self.changed)
         )
 
+    def left_open_by_errors(self, cap: int) -> bool:
+        """Return whether it is undecided because too few of its trials could be judged.
+
+        That is so where a setup ``cannot_be_judged``, or where both have all their trials and at
+        least half of those of one ended in an error.
+        """
+        if self.verdict is not Verdict.UNDECIDED:
+            return False
+        sides = (self.unchanged, self.changed)
+        return self.cannot_be_judged(cap) or (
+            all(len(outcomes) >= cap for outcomes in sides)
+            and any(2 * outcomes.count(Outcome.ERROR) >= len(outcomes) for outcomes in sides)
+        )
+
 
 @dataclass
 class Experiment(Series):

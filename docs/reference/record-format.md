@@ -5,8 +5,8 @@ It is a JSON file in UTF-8 with sorted keys. This page is the reference of recor
 
 ## Where records are
 
-`black-temple run` makes one folder per run, named after its start in UTC, in the folder the
-[experiment file](experiment-file.md#records) names, and one file per trial in it:
+`black-temple run` and `black-temple measure` make one folder per run, named after its start in UTC, in the
+folder the [experiment file](experiment-file.md#records) names, and one file per trial in it:
 
 ```text
 .black-temple/records/
@@ -177,8 +177,8 @@ Look at a record before you publish it.
 ## When a record counts again
 
 The records are also a cache: a trial of an earlier run need not be run and paid for again while nothing it
-depends on has changed. This is for the command `black-temple measure`, which is still to come: this release
-writes the records and does not read them back.
+depends on has changed. Only [`black-temple measure`](../user-guide.md#measure-which-rules-matter) reads them
+back, those of `black-temple run` included; `run` itself always runs its trials.
 
 A record in the folder of a run counts again when all of this holds:
 

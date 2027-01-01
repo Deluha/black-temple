@@ -531,7 +531,8 @@ Decided (2026-12-31, by the session under the owner's delegation; the owner can 
 - **Command.** `black-temple measure [FILE] [--task NAME] [--rule NAME] [--operator NAME] [--fresh]
   [--dry-run]` and the shared flags. No Python function yet.
 - **Exit codes.** 1 for at least one inert finding: there is a rule to look at. 2 when trials that could
-  not be judged stopped the run or left a comparison undecided. 3 when a budget or the cap left one
+  not be judged stopped the run, or were at least half of those on one side of a comparison left undecided
+  at the cap. 3 when a budget or the cap left one
   undecided. 0 otherwise, *load-bearing* and *unexercised* included.
 - **Report.** One block per finding, the inert ones first:
 

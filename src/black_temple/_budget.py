@@ -34,18 +34,19 @@ class Spending:
     def over(self) -> str | None:
         """Return why no further trial may start and what to do about it, or None if one may."""
         budget = self._budget
+        # First, because more trials or minutes would not help.
+        if budget.cost is not None and self._cost is None:
+            return (
+                f"what a trial cost is not known, so the limit of {dollars(budget.cost)} cannot be "
+                "kept. Take cost out of [budget] to run without that limit."
+            )
         if self._trials >= budget.trials:
             return f"the budget allows {count(budget.trials, 'trial')}. Raise trials in [budget]."
         if self._clock() >= self.deadline:
             time_up = count(budget.minutes, "minute")
             return f"the budget's time is up, which is {time_up}. Raise minutes in [budget]."
-        if budget.cost is None:
+        if budget.cost is None or self._cost is None:
             return None
-        if self._cost is None:
-            return (
-                f"what a trial cost is not known, so the limit of {dollars(budget.cost)} cannot be "
-                "kept. Take cost out of [budget] to run without that limit."
-            )
         # Ten times 0.1 is a little less than 1.0 when it is added up.
         if self._cost >= budget.cost or math.isclose(self._cost, budget.cost):
             spent = f"{dollars(self._cost)} of {dollars(budget.cost)}"
