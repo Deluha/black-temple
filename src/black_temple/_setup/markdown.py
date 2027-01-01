@@ -66,8 +66,11 @@ _DEFINITION = rf"{_LINK_LABEL}:\s*(?:<[^<>\n]*>|{_BARE_TARGET})(?:\s+{_LINK_TITL
 _LINK_DEFINITION = re.compile(rf"^{_OUTER_MARK}*{_DEFINITION}", re.MULTILINE)
 # Wider than CommonMark's, because guidance has names like <good_example>. It may go on in the next
 # line, but not behind a blank one.
-_ANY_TAG = re.compile(r"(?<!\\)<(/?)([A-Za-z][\w.-]*)(?=\s|/?>)(?:[^<>\n]|\n(?![ \t]*\n))*>")
-_ONLY_TAGS = re.compile(rf"(?:\s|{_ANY_TAG.pattern}|<!--(?:(?!-->).)*+-->)*+")
+_TAG_NAME = r"[A-Za-z][\w.-]*"
+_TAG_REST = r"(?=\s|/?>)(?:[^<>\n]|\n(?![ \t]*\n))*>"
+_ANY_TAG = re.compile(rf"(?<!\\)<(/?)({_TAG_NAME}){_TAG_REST}")
+# Without a capturing group: up to Python 3.12 one inside a possessive repeat can raise SystemError.
+_ONLY_TAGS = re.compile(rf"(?:\s|(?<!\\)</?{_TAG_NAME}{_TAG_REST}|<!--(?:(?!-->).)*+-->)*+")
 # HTML gives these no closing tag.
 _VOID_TAG = re.compile("area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr")
 # One piece of what a reader of the page does not see. A text may be cut in several ways: "@a\ <b>"
