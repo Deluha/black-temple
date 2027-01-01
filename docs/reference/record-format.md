@@ -5,8 +5,8 @@ It is a JSON file in UTF-8 with sorted keys. This page is the reference of recor
 
 ## Where records are
 
-`black-temple run` makes one folder per run, named after its start in UTC, in the folder the
-[experiment file](experiment-file.md#records) names, and one file per trial in it:
+`black-temple run` and `black-temple measure` make one folder per run, named after its start in UTC, in the
+folder the [experiment file](experiment-file.md#records) names, and one file per trial in it:
 
 ```text
 .black-temple/records/
@@ -77,10 +77,24 @@ It is a JSON file in UTF-8 with sorted keys. This page is the reference of recor
 | `cost` | number or null | What it cost in US dollars, as the harness estimates it; null where it does not say |
 | `task` | object | What the agent was asked, with the task's own settings, and `hash` |
 | `setup` | object | The copy the agent worked in: the number of `files`, and `hash` |
+| `variant` | object | Only for a trial of a changed setup: [the change](#variant) |
 | `runner` | object | What ran the trial: `name`, `settings`, `hash`, and the `version` and `model` the harness reported, or null |
 | `events` | array | What the agent did and said, [in order](#events) |
 | `changes` | array | The files that differ after the trial: `path`, and `kind`, one of `added`, `changed` and `deleted`. A path that ends in `/` is a new virtual environment, whose files are not listed |
 | `judgement` | object | [The outcome](#judgement) and why |
+
+### Variant
+
+A trial of the setup as it is has no such field. For a changed one it says what was changed in the copy
+before the agent started:
+
+```json
+"variant": {"operator": "remove-rule", "rules": ["CLAUDE.md#0123456789"]}
+```
+
+`operator` is the [operator](operators.md) that made the change, and `rules` are the identifiers of the
+rules it changed, in line order. `setup.hash` already covers the change, so it differs from that of the
+unchanged setup.
 
 ### Events
 
@@ -159,6 +173,39 @@ of it is hidden. Known to slip through are, among others:
 Ordinary text may be hidden as well: `password: str` in a program reads `password: [redacted]`.
 
 Look at a record before you publish it.
+
+## When a record counts again
+
+The records are also a cache: a trial of an earlier run need not be run and paid for again while nothing it
+depends on has changed. Only [`black-temple measure`](../user-guide.md#measure-which-rules-matter) reads them
+back, those of `black-temple run` included; `run` itself always runs its trials.
+
+A record in the folder of a run counts again when all of this holds:
+
+- its `outcome` is `passed` or `failed`; an error is tried again;
+- `task.hash` and `setup.hash` are those of the trial to run, and so is the `operator` of the `variant`, or
+  neither has one;
+- the `name` and the `settings` of the `runner` are the same;
+- its `model` and `version` are those of the record that started last among the ones that fit so far. What
+  the harness would report today is known only after a trial: when a new one reports something else, none of
+  the earlier trials count any more. A new trial that ends in an error is compared by whichever of the two
+  it reports.
+
+No earlier trial counts for a task whose name, prompt or judges the [redaction](#redaction) alters, and none
+at all when it alters the `settings` of the `runner`. A record shows only what the redaction left, so an
+edit of the hidden part, such as `password: int` to `password: bytes`, would go unseen; and a hash of the
+whole text would help to guess what is hidden.
+
+The sessions of the `scripted` runner are not part of its `settings`, so after you change one the earlier
+trials still count, and `--fresh` leaves them out. `setup.hash` does not cover the executable bit of a file,
+so the same holds after a `chmod`.
+
+A file that cannot be read as a record of this version, or whose `task` or `runner` no longer fits its hash,
+is passed over and counted, never an error. No link is followed, neither to a record nor to the folder of a
+run. The number in `trial` goes on after the earlier trials that count, so the first one of a run need not
+be 1.
+
+To forget the trials of a run, delete its folder.
 
 ## Reading a record
 

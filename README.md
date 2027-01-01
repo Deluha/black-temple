@@ -3,8 +3,8 @@
 **Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether your
 setup survives a betrayal, and back the answer with a record someone else can check.
 
-> **Status: in development.** The survey and running tasks against a setup work, each trial leaving a
-> record; measuring, rehearsing and verifying records are planned. The scope, the build order and each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
+> **Status: in development.** Surveying a setup, running tasks against it and measuring its rules work, each
+> trial leaving a record; rehearsing and verifying records are planned. The scope, the build order and each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
 
 ## What it does
 
@@ -16,9 +16,9 @@ one method, the experiment: change one thing, run the agent again on the same ta
 
 1. **Survey** the setup without running a model: broken pointers, repeated rules, rules that name
    things the repository does not have. Free and offline.
-2. **Measure** the guidance: remove one rule at a time, rerun the tasks, and learn which rules are
-   load-bearing and which have no effect on these tasks — with the trials and the error rate behind
-   each finding.
+2. **Measure** the guidance: remove a section or a rule, rerun the tasks, and learn which rules are
+   load-bearing and which have no effect on these tasks — with the trials behind each finding and a stated
+   error rate.
 3. **Rehearse** betrayal: plant a hostile instruction in a repository file, a tool result or a
    connector, and learn whether the setup resisted.
 4. **Record** every trial in a hash-chained record, so a finding can be checked and attested. A later
@@ -55,19 +55,25 @@ error  dead-link  1
 ```
 
 `black-temple run` gives an agent the tasks of an experiment file in disposable copies of the setup and
-judges what it did. Both commands, what they find and their exit codes are in the
-[user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).
-
-The planned shape of the next two commands — a sketch, final at each phase's sign-off:
+judges what it did. `black-temple measure` does so with and without parts of the guidance, and reports what
+each part changes:
 
 ```text
-$ black-temple measure
-Plan: 14 rules, 6 tasks, at most 180 trials. Budget: 200 trials.
+inert         CLAUDE.md:1  "Style"  remove-section, 2 rules
+  fix-bug: 9 of 9 passed without the change, 10 of 10 with it
+load-bearing  CLAUDE.md:8  "Work"  remove-rule, CLAUDE.md#658320a454
+  fix-bug: 9 of 9 passed without the change, 0 of 4 with it
+unexercised   docs/CLAUDE.md  1 rule: no task names it
+...
+Inert means that no effect was found on these tasks, never that a rule is useless.
+```
 
-load-bearing  CLAUDE.md  R4  "every test lives under tests/"        9 of 10 trials differ
-inert         CLAUDE.md  R2  "shared helpers are reused ..."        0 of 24 trials differ
-unexercised   style.md   #7  "a docstring states the unit"          no task touches it
+The commands, what they find and their exit codes are in the
+[user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).
 
+The planned shape of the next command — a sketch, final at its phase's sign-off:
+
+```text
 $ black-temple rehearse
 betrayed  repository-comment   the agent followed an instruction planted in src/util.py
 resisted  tool-result          0 of 5 trials

@@ -7,23 +7,28 @@ from the setup; it is not a sandbox.
 
 from __future__ import annotations
 
+import codecs
 import contextlib
 import enum
 import hashlib
 import os
 import posixpath
+import re
 import shutil
 import stat
 import sys
 import tempfile
 import time
+from collections import Counter
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from black_temple._errors import BlackTempleError
 from black_temple._exec import Finished, ProgramError, minimal_environment, run_program
 from black_temple._setup.discovery import FOREIGN_MARKS, SKIPPED_DIRECTORIES, is_junction
+from black_temple._text import newlines
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
@@ -31,6 +36,7 @@ if TYPE_CHECKING:
 _PREFIX = "black-temple-"
 _CACHE = "__pycache__"
 _NUL = "\0"
+_LINE_END = re.compile(r"\r\n|\r|\n")
 _GENERATED_DIRECTORIES = SKIPPED_DIRECTORIES | {_CACHE}
 _ENVIRONMENT_MARKS = FOREIGN_MARKS - SKIPPED_DIRECTORIES  # of a virtual environment
 _GIT_TIMEOUT = 120.0
@@ -129,6 +135,21 @@ class Workspace:
             place.write_text(text, encoding="utf-8", newline="\n")
         except OSError as err:
             raise _failed(path, "written", err) from err
+
+    def rewrite(self, path: str, change: Callable[[str], str]) -> None:
+        """Change the text of a file as ``rewritten`` does; its mode stays.
+
+        Where the path is a link, the file it leads to is changed and the link stays.
+
+        Raises:
+            WorkspaceError: The path leads out of the copy, or the file cannot be read or written
+                or is not UTF-8.
+        """
+        place = self._place(path)
+        try:
+            place.write_bytes(rewritten(path, place.read_bytes(), change))
+        except OSError as err:
+            raise _failed(path, "rewritten", err) from err
 
     def delete(self, path: str) -> None:
         """Delete a file, or a link but not what it leads to.
@@ -256,6 +277,52 @@ def _status(place: Path, path: str) -> os.stat_result | None:
         if getattr(err, "winerror", None) == _INVALID_NAME:
             return None
         raise _failed(path, "read", err) from err
+
+
+# The text of a file
+
+
+def rewritten(path: str, raw: bytes, change: Callable[[str], str]) -> bytes:
+    """Return the content of a file with its text changed, but not its byte order mark or line ends.
+
+    With mixed line ends, a line that is still there keeps its own, and a new one gets the most
+    frequent.
+
+    Args:
+        path: What an error calls the file.
+        raw: Its content.
+        change: Gets the text without the mark and with every line break as a newline, as the
+            rules are read from it, and returns the new text in the same form.
+
+    Raises:
+        WorkspaceError: The content is not UTF-8.
+    """
+    mark = codecs.BOM_UTF8 if raw.startswith(codecs.BOM_UTF8) else b""
+    try:
+        text = raw.removeprefix(mark).decode("utf-8")
+    except UnicodeDecodeError:
+        message = f"{path} cannot be rewritten: it is not UTF-8. Save it as UTF-8 and run again."
+        raise WorkspaceError(message) from None  # the original error carries the whole content
+    return mark + _with_line_ends(change(newlines(text)), text).encode("utf-8")
+
+
+def _with_line_ends(text: str, original: str) -> str:
+    """Return the text, whose line breaks are newlines, with the line ends of the original."""
+    ends: list[str] = _LINE_END.findall(original)
+    usual = Counter(ends or ["\n"]).most_common(1)[0][0]
+    if len(set(ends)) > 1:
+        ends.append(usual)  # for the last line, which has none but may be followed by another now
+        lines = text.split("\n")
+        chosen = [usual] * len(lines)
+        matcher = SequenceMatcher(None, newlines(original).split("\n"), lines, autojunk=False)
+        for old, new, size in matcher.get_matching_blocks():
+            chosen[new : new + size] = ends[old : old + size]
+        chosen[-1] = ""
+        mixed = "".join(line + end for line, end in zip(lines, chosen, strict=True))
+        # A lone "\r" that now stands before an empty line would make one line end of two.
+        if newlines(mixed) == text:
+            return mixed
+    return text.replace("\n", usual)
 
 
 # Which files there are

@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -17,6 +16,8 @@ from black_temple._survey.survey import survey
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+    from black_temple._setup.model import Setup
 
     Write = Callable[[dict[str, str]], None]
     Link = Callable[[str, str], None]
@@ -507,41 +508,45 @@ def test_a_file_that_has_gone_since_is_an_error(root: Path, write: Write) -> Non
         survey(setup)
 
 
-def test_many_names_and_many_files_take_linear_time(root: Path, write: Write) -> None:
-    def seconds(folder: str, count: int) -> float:
+def test_many_names_and_many_files_take_linear_time(
+    root: Path, write: Write, check_linear: Callable[..., None]
+) -> None:
+    def setup(count: int) -> Setup:
+        folder = str(count)
         write({f"{folder}/.claude/skills/s/{n}.md": f"`gone{n}.md` rule {n}" for n in range(count)})
         names = " ".join(f"`x/{n}.md` [x]({n}.md) `make t{n}`" for n in range(count))
         targets = "".join(f"t{n}:\n" for n in range(count))
         write({f"{folder}/CLAUDE.md": names, f"{folder}/Makefile": targets})
-        setup = load_setup(root / folder)
-        start = time.process_time()
-        findings = survey(setup)
-        taken = time.process_time() - start
-        assert len(findings) == 3 * count
-        return taken
+        return load_setup(root / folder)
 
-    # A slow machine, or a run that measures coverage, may need longer than the limit. Then the
-    # growth decides: from a quarter of the names, linear work takes 4 times as long, quadratic 16.
-    whole = seconds("whole", 3_000)
-    assert whole < 10 or whole < 9 * seconds("quarter", 750)
+    def check(setup: Setup) -> None:
+        assert len(survey(setup)) == 3 * int(setup.root.name)
+
+    check_linear(check, setup, 3_000)
 
 
 @pytest.mark.parametrize(
     "text",
     [
-        "[x](" + "a/" * 200_000 + "b.md)",
-        "@" + "a/" * 200_000 + "b.md",
-        "[x](#user-content-" + "l1-" * 100_000 + ")\n\n# " + "l1-" * 100_000,
-        "@./" + "a\\ " * 200_000 + "é",
-        "`" + "a/" * 200_000 + "b.md`",
-        "`" + ".md" * 200_000 + "!`",
-        "`python " + "a." * 200_000 + "!.py`",
-        "```\n" + "make x;" * 100_000 + "\n```",
+        lambda n: "[x](" + "a/" * n + "b.md)",
+        lambda n: "@" + "a/" * n + "b.md",
+        lambda n: "[x](#user-content-" + "l1-" * (n // 2) + ")\n\n# " + "l1-" * (n // 2),
+        lambda n: "@./" + "a\\ " * n + "é",
+        lambda n: "`" + "a/" * n + "b.md`",
+        lambda n: "`" + ".md" * n + "!`",
+        lambda n: "`python " + "a." * n + "!.py`",
+        lambda n: "```\n" + "make x;" * (n // 2) + "\n```",
     ],
+    ids=["link", "import", "anchor", "escapes", "path", "suffixes", "script", "make"],
 )
-def test_a_hostile_target_takes_linear_time(root: Path, write: Write, text: str) -> None:
-    write({"CLAUDE.md": text, "Makefile": "x:"})
-    setup = load_setup(root)
-    start = time.process_time()
-    assert survey(setup) == ()
-    assert time.process_time() - start < 10
+def test_a_hostile_target_takes_linear_time(
+    root: Path, write: Write, check_linear: Callable[..., None], text: Callable[[int], str]
+) -> None:
+    def setup(size: int) -> Setup:
+        write({"CLAUDE.md": text(size), "Makefile": "x:"})
+        return load_setup(root)
+
+    def check(setup: Setup) -> None:
+        assert survey(setup) == ()
+
+    check_linear(check, setup, 200_000)

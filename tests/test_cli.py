@@ -220,6 +220,67 @@ def test_a_usage_error_ends_the_program(
 
 
 @pytest.mark.parametrize(
+    "hidden",
+    [
+        "hollow-sound-of-hooves",
+        "hollow's sound",
+        'hollow\'s "sound"',
+        'hollow\\sound\'s "hooves"',
+        'hollow\'s "sound"\x1b\xa0of hooves',
+        "hollow-" * 20 + "sound",
+    ],
+)
+@pytest.mark.parametrize(
+    "before",
+    [
+        ["measure", "--operator", ""],
+        ["measure", "--operator="],
+        ["survey", "--quiet="],
+        ["run", "file.toml", "--"],
+        ["run", "file.toml", "--unknown="],
+        ["run", "file.toml", ""],
+        [""],
+    ],
+)
+def test_a_secret_in_a_usage_error_is_never_shown(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    before: list[str],
+    hidden: str,
+) -> None:
+    monkeypatch.setenv("SHADOWMOON_TOKEN", hidden)
+    with pytest.raises(SystemExit) as caught:
+        main([*before[:-1], before[-1] + hidden])
+    assert caught.value.code == ExitCode.ERROR
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err.startswith("usage: black-temple")
+    assert output.err.count("[redacted]") == 1
+    assert "hollow" not in output.err
+    assert "sound" not in output.err
+
+
+def test_a_value_named_like_a_secret_is_hidden_in_a_usage_error(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["run", "--api-key=hollow"])
+    assert capsys.readouterr().err.endswith("unrecognized arguments: --api-key=[redacted]\n")
+
+
+@pytest.mark.parametrize("given", ["it's", "a\\b", "'\\d'", "'a\nb'", "'\\U00110000'"])
+def test_a_usage_error_shows_an_argument_without_a_secret_as_it_is(
+    capsys: pytest.CaptureFixture[str], given: str
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["run", "file.toml", given])
+    assert capsys.readouterr().err.endswith(f"unrecognized arguments: {given}\n")
+    with pytest.raises(SystemExit):
+        main(["measure", "--operator", given])
+    assert f"invalid choice: {given!r} (choose from " in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
     ("arguments", "start"),
     [
         (["--version"], f"black-temple {__version__}\n"),

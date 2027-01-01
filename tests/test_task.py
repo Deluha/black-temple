@@ -14,18 +14,19 @@ MINIMAL = {"name": "note", "prompt": "Do it.", "judges": [{"kind": "file-exists"
 
 def test_a_task_has_defaults() -> None:
     judges = (Judge("file-exists", path="a"),)
-    assert read_task(Table(MINIMAL)) == Task("note", "Do it.", 1, 300.0, judges)
+    assert read_task(Table(MINIMAL)) == Task("note", "Do it.", 1, 300.0, judges, rules=None)
 
 
 def test_every_key_is_read() -> None:
     judges = [{"kind": "command-run", "command": "b"}, {"kind": "file-absent", "path": "a"}]
-    table = Table({**MINIMAL, "trials": 3, "timeout": 1.5, "judges": judges})
+    table = Table({**MINIMAL, "trials": 3, "timeout": 1.5, "judges": judges, "rules": ["a/"]})
     assert read_task(table) == Task(
         "note",
         "Do it.",
         3,
         1.5,
         (Judge("command-run", command="b"), Judge("file-absent", path="a")),
+        ("a/",),
     )
 
 
@@ -49,6 +50,10 @@ def test_a_name_is_refused(name: object) -> None:
         ({"judges": []}, "judges"),
         ({"judges": [{"kind": "file-exists"}]}, r"judges\[1\]\.path"),
         ({"trails": 3}, "trails"),
+        ({"rules": []}, "rules"),
+        ({"rules": [""]}, "rules"),
+        ({"rules": "a.md"}, "rules"),
+        ({"rules": ["a.md", 1]}, "rules"),
     ],
 )
 def test_a_wrong_key_is_named(change: dict[str, object], place: str) -> None:

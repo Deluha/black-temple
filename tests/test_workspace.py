@@ -17,7 +17,8 @@ import pytest
 
 from black_temple import _workspace
 from black_temple._exec import Finished, ProgramError
-from black_temple._workspace import Snapshot, Workspace, WorkspaceError
+from black_temple._text import newlines
+from black_temple._workspace import Snapshot, Workspace, WorkspaceError, rewritten
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -469,6 +470,93 @@ def test_reading_and_looking(root: Path, write: Write) -> None:
             workspace.write("folder", "")
 
 
+def without(*lines: str) -> Callable[[str], str]:
+    """Return a change that takes these lines out, wherever they are."""
+
+    def change(text: str) -> str:
+        return "".join(line for line in text.splitlines(keepends=True) if line.strip() not in lines)
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("raw", "change", "wanted"),
+    [
+        (b"a\nb\nc\n", without("b"), b"a\nc\n"),
+        (b"\xef\xbb\xbfa\r\nb\r\n", without("a"), b"\xef\xbb\xbfb\r\n"),
+        (b"\xef\xbb\xbf", lambda text: f"{text}a\n", b"\xef\xbb\xbfa\n"),
+        (b"a\r\nb\r\n", lambda text: f"{text}\nc\n", b"a\r\nb\r\n\r\nc\r\n"),
+        (b"a\rb\r", without("a"), b"b\r"),
+        # No line end at the end of the file, before or after.
+        (b"a\r\nb\r\nc", without("b"), b"a\r\nc"),
+        (b"a\r\nb", lambda text: f"{text}\nc", b"a\r\nb\r\nc"),
+        (b"a", lambda text: f"{text}\nb", b"a\nb"),
+        (b"a\r\n", lambda _: "", b""),
+        # Mixed: what stays keeps its own, also between two changes, and what is new gets the usual.
+        (b"a\r\nb\nc\r\nd\ne\r\n", without("a", "d"), b"b\nc\r\ne\r\n"),
+        (b"a\nb\r\nc\r\nd", lambda text: f"new\n{text}\na\n", b"new\r\na\nb\r\nc\r\nd\r\na\r\n"),
+        # The line end of "a" and the empty line would become one, and the empty line be lost.
+        (b"a\rb\n\nc\n", without("b"), b"a\n\nc\n"),
+        # Other characters that Python can split lines at are part of a line.
+        ("a\u2028b\x0cc\r\nd\n".encode(), str.upper, "A\u2028B\x0cC\r\nD\r\n".encode()),
+    ],
+)
+def test_a_changed_text_keeps_its_mark_and_line_ends(
+    raw: bytes, change: Callable[[str], str], wanted: bytes
+) -> None:
+    assert rewritten("a.md", raw, change) == wanted
+    text = newlines(raw.decode("utf-8-sig"))
+    assert newlines(wanted.decode("utf-8-sig")) == change(text)
+
+
+@pytest.mark.parametrize("raw", [b"", b"a", b"\xef\xbb\xbfa\r\nb\n\r\r\n\nc\r", b"\r\n\n\n\r\n"])
+def test_a_text_that_does_not_change_is_the_same_to_the_byte(raw: bytes) -> None:
+    assert rewritten("a.md", raw, str) == raw
+
+
+def test_rewriting_changes_the_file_a_link_leads_to(root: Path, write: Write, link: Link) -> None:
+    write({"AGENTS.md": ""})
+    (root / "AGENTS.md").write_bytes(b"\xef\xbb\xbfone\r\ntwo\r\n")
+    link("CLAUDE.md", "AGENTS.md")
+    seen = []
+
+    def change(text: str) -> str:
+        seen.append(text)
+        return "two\n"
+
+    with Snapshot.take(root) as snapshot, snapshot.workspace() as workspace:
+        workspace.rewrite("CLAUDE.md", change)
+        assert (workspace.root / "CLAUDE.md").is_symlink()
+        assert (workspace.root / "AGENTS.md").read_bytes() == b"\xef\xbb\xbftwo\r\n"
+        assert changed(workspace) == {"AGENTS.md": "changed"}
+    assert seen == ["one\ntwo\n"]
+
+
+@posix_only
+def test_a_rewritten_file_keeps_its_mode(root: Path, write: Write) -> None:
+    write({"run.sh": "one\n"})
+    (root / "run.sh").chmod(0o755)
+    with Snapshot.take(root) as snapshot, snapshot.workspace() as workspace:
+        before = (workspace.root / "run.sh").stat().st_mode
+        workspace.rewrite("run.sh", str.upper)
+        assert (workspace.root / "run.sh").stat().st_mode == before
+        assert before & 0o111
+
+
+def test_what_cannot_be_rewritten_is_named_and_stays(root: Path, write: Write) -> None:
+    write({"folder/a.txt": ""})
+    (root / "latin.md").write_bytes(b"caf\xe9")
+    with Snapshot.take(root) as snapshot, snapshot.workspace() as workspace:
+        with pytest.raises(WorkspaceError, match=r"^latin\.md .* not UTF-8") as caught:
+            workspace.rewrite("latin.md", str.upper)
+        assert caught.value.__cause__ is None
+        assert caught.value.__suppress_context__  # the original error carries the content
+        for path in ("missing", "folder"):
+            with pytest.raises(WorkspaceError, match=f"^{path} cannot be rewritten"):
+                workspace.rewrite(path, str.upper)
+        assert workspace.changes() == ()
+
+
 @pytest.mark.parametrize("path", ["../out.txt", "a/../../out.txt", "nul\0"])
 def test_a_path_out_of_the_copy_is_refused(root: Path, write: Write, path: str) -> None:
     write({"a/x": ""})
@@ -488,6 +576,8 @@ def refuse_all(workspace: Workspace, path: str) -> None:
         workspace.exists(path)
     with pytest.raises(WorkspaceError):
         workspace.write(path, "")
+    with pytest.raises(WorkspaceError):
+        workspace.rewrite(path, str.upper)
     with pytest.raises(WorkspaceError):
         workspace.delete(path)
 

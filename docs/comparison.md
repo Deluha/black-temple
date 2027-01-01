@@ -6,8 +6,8 @@ can pick the tool that fits your question.
 ```{note}
 Checked on 2026-12-23. None of these projects was run: the page rests on their source code or their
 documentation, in the version named or, where none is, as they stood that day. They move fast,
-so check their own pages before you decide. Of Black Temple itself the survey and running tasks against a
-setup work; measuring, rehearsing and verifying records are planned.
+so check their own pages before you decide. Of Black Temple itself the survey, running tasks against a
+setup and measuring its rules work; rehearsing and verifying records are planned.
 ```
 
 ## What is different, and what is not
@@ -57,8 +57,8 @@ They run the agent with and without something, and compare.
 - **[muteval](https://github.com/AshwinUgale/muteval) 0.12.0** asks the reverse question: it degrades the
   system under test and reports how many of the degraded versions your evaluation suite catches.
 
-**Choose ablate-cli** to measure one instruction file today. Black Temple plans to measure rules across
-the whole setup, with the difference the setup makes under attack in the same tool.
+**Choose ablate-cli** to measure one instruction file. Black Temple measures rules across the
+whole setup, and plans to measure the difference the setup makes under attack in the same tool.
 
 ## Planting attacks
 

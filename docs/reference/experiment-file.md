@@ -50,6 +50,7 @@ judges = [
 | `setup` | table | no | [Where the setup is](#setup) |
 | `runner` | table | yes | [What runs a trial](#runner) |
 | `budget` | table | yes | [What a run may spend](#budget) |
+| `measure` | table | no | [How a measurement decides](#measure) |
 | `records` | table | no | [Where records are kept](#records) |
 | `task` | array of tables | yes | [The tasks](#task), at least one |
 
@@ -159,6 +160,21 @@ when the time is up is finished first, and removing it comes on top. A trial tha
 stopped. The cost is what the agent harness estimates, known only after a trial ends: the last trial may
 go over it. With a `cost`, a trial whose cost the runner cannot tell stops the run.
 
+## `[measure]`
+
+How to decide whether a rule changes what the agent does. This table and the [`rules`](#rules-of-a-task) of a
+task are for [`black-temple measure`](../user-guide.md#measure-which-rules-matter); `run` only checks their
+form. Without the table, or without a key of it, the default holds.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `effect` | number | `0.5` | The smallest drop of a task's pass rate that matters, at most 1: `0.5` is a drop from 90 % to 40 % |
+| `error` | number | `0.05` | The chance of one or more wrong findings of a kind in the whole measurement, below 1 |
+| `trials` | integer | `30` | The most trials of one task with one setup, changed or unchanged |
+
+A smaller `effect` or `error` takes more trials. The `trials` of a [task](#task) are for `run` and have no part
+in this, while the [budget](#budget) limits a measurement as it does a run.
+
 ## `[records]`
 
 | Key | Type | Default | Meaning |
@@ -178,6 +194,30 @@ unless you decide otherwise. Give the records a folder of their own: whatever is
 | `trials` | integer | `1` | How many times to run it |
 | `timeout` | number | `300` | Seconds after which a trial is stopped and counts as an error |
 | `judges` | array of tables | required | [What a good outcome is](#judges), at least one |
+| `rules` | array of texts | what every session loads | [Which rules the task can exercise](#rules-of-a-task), at least one entry |
+
+### Rules of a task
+
+A rule is worth trying only on a task that can show its effect. Each entry of `rules` is one of:
+
+| Entry | Names |
+|---|---|
+| `"docs/style.md"` | the rules of that file |
+| `".claude/skills/release/"` | the rules of every file in that folder, at any depth; the `/` at the end is needed |
+| `"CLAUDE.md#af818af190"` | the one rule with that [identifier](../user-guide.md#what-counts-as-a-rule), which changes with the rule's text |
+
+A path is relative to the setup. A symbolic link names the rules of the file it leads to. An entry that
+matches no rule is an error of the measurement, not of `run`.
+
+Without `rules`, a task stands for the rules that every session loads at its start: those of `CLAUDE.md` and
+`AGENTS.md` at the top of the setup and in its `.claude/`, as far as Claude Code
+[reads them](../user-guide.md#which-files-are-read), with everything they import, and those of the files in
+`.claude/rules/` that have no `paths` in their front matter. Skills, agents, commands, output styles and the
+instruction files of other folders count only when they are named. Naming rules replaces this default; it
+does not add to it.
+
+`rules` says what to try, not what the agent is asked, so it is not in the [record](record-format.md) and
+does not change the hash of the task.
 
 ## Judges
 

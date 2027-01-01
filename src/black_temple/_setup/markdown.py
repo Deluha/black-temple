@@ -1,4 +1,4 @@
-"""The one Markdown reader: regions, code, links, imports, anchors and emphasis.
+"""The one Markdown reader: regions, code, links, imports, anchors, tags and emphasis.
 
 It understands what guidance files use, not all of CommonMark; a link reference definition is known
 as one, but its target is not read. The text comes from the setup under survey, so every scan takes
@@ -17,7 +17,7 @@ from itertools import zip_longest
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Container, Iterable, Iterator
 
 MARKER = r"(?:[-*+]|[0-9]{1,9}[.)])"
 """The regular expression of a list marker, without the space after it."""
@@ -60,7 +60,19 @@ _IMPORT = re.compile(r"(?<!\S)@((?:\\ |[^\s@])+)")
 _BEHIND_IMPORT = ".,;:!?)"  # punctuation that is no part of the path
 # Not that of a footnote, "[^1]: text", whose text is on the page.
 _LINK_LABEL = r"\[(?!\^|\s*\])(?:[^\[\]\\]|\\.)+\]"
-_OUTER_MARKS = re.compile(rf"^(?:[ \t>]|{MARKER}(?!\S))+", re.MULTILINE)
+_OUTER_MARK = rf"(?:[ \t>]|{MARKER}(?!\S))"
+_OUTER_MARKS = re.compile(rf"^{_OUTER_MARK}+", re.MULTILINE)
+_DEFINITION = rf"{_LINK_LABEL}:\s*(?:<[^<>\n]*>|{_BARE_TARGET})(?:\s+{_LINK_TITLE})?[ \t]*$"
+_LINK_DEFINITION = re.compile(rf"^{_OUTER_MARK}*{_DEFINITION}", re.MULTILINE)
+# Wider than CommonMark's, because guidance has names like <good_example>. It may go on in the next
+# line, but not behind a blank one.
+_TAG_NAME = r"[A-Za-z][\w.-]*"
+_TAG_REST = r"(?=\s|/?>)(?:[^<>\n]|\n(?![ \t]*\n))*>"
+_ANY_TAG = re.compile(rf"(?<!\\)<(/?)({_TAG_NAME}){_TAG_REST}")
+# Without a capturing group: up to Python 3.12 one inside a possessive repeat can raise SystemError.
+_ONLY_TAGS = re.compile(rf"(?:\s|(?<!\\)</?{_TAG_NAME}{_TAG_REST}|<!--(?:(?!-->).)*+-->)*+")
+# HTML gives these no closing tag.
+_VOID_TAG = re.compile("area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr")
 # One piece of what a reader of the page does not see. A text may be cut in several ways: "@a\ <b>"
 # is one import, or the import "@a\" and a tag. So the pieces are matched one by one and never taken
 # back; a repeat in the pattern would try every combination.
@@ -73,12 +85,13 @@ _BARE_PIECE = re.compile(
             r"<!--(?:-?>|(?s:.*?)-->)",
             _WHOLE_TAG.pattern,
             rf"(?!@[{_BEHIND_IMPORT}]+(?!\S)){_IMPORT.pattern}(?!\S)",
-            rf"^{_LINK_LABEL}:\s*(?:<[^<>\n]*>|{_BARE_TARGET})(?:\s+{_LINK_TITLE})?[ \t]*$",
+            rf"^{_DEFINITION}",
         )
     ),
     re.MULTILINE,
 )
 _YAML_KEY = re.compile(r"\s*[\w-]+:\s")
+_PATHS_KEY = re.compile(r"""^(["']?)paths\1[ \t]*:(?:\s|\Z)""", re.MULTILINE)
 _ATX = re.compile(r"#{1,6}(?:[ \t]+(.*))?")
 # Starts prose, not a title: "#92](address)" of a wrapped line, "#[test]", "#{name}", "#!/bin/sh".
 _ACCIDENTAL = re.compile(r"#(?:[\[{!]|[0-9]+\b(?!\.))")
@@ -235,6 +248,47 @@ def imports(text: str) -> list[tuple[int, str]]:
     return [(line, target) for line, target in zip(lines, targets, strict=True) if target]
 
 
+class Tag(NamedTuple):
+    """An opening or a closing tag."""
+
+    line: int
+    """The line it starts on, counted from 1."""
+
+    name: str
+    """Its name in lower case."""
+
+    is_closing: bool
+
+    is_alone: bool
+    """Whether its line has nothing but tags and comments."""
+
+
+def tags(text: str) -> list[Tag]:
+    """Return every tag outside code and comments that has, or should have, a partner."""
+    source = _without_comments(text, code_spans=True)
+    found = [
+        match
+        for match in _ANY_TAG.finditer(source)
+        if not match[0].endswith("/>") and not _VOID_TAG.fullmatch(match[2].lower())
+    ]
+    lines = text.split("\n")
+    numbers = _lines_at(text, (match.start() for match in found))
+    alone = {number for number in set(numbers) if _ONLY_TAGS.fullmatch(lines[number - 1])}
+    return [
+        Tag(number, match[2].lower(), match[1] == "/", number in alone)
+        for number, match in zip(numbers, found, strict=True)
+    ]
+
+
+def link_definitions(text: str) -> set[int]:
+    """Return the number of every line that belongs to a link reference definition."""
+    source = _without_comments(text, code_spans=False)
+    found = list(_LINK_DEFINITION.finditer(source))
+    first = _lines_at(source, (match.start() for match in found))
+    last = _lines_at(source, (match.end() for match in found))
+    return {n for start, end in zip(first, last, strict=True) for n in range(start, end + 1)}
+
+
 def anchors(text: str) -> set[str] | None:
     """Return the :func:`anchor_key` of every anchor a link can name: headings and explicit ids.
 
@@ -244,16 +298,14 @@ def anchors(text: str) -> set[str] | None:
     """
     if _INCLUDE.search(text) or (_PLAIN_MODULE.search(text) and not _BOX_END.search(text)):
         return None
-    lines = text.split("\n")
-    end = _front_matter_end(lines)
     # What was read as front matter may be text below a thematic break.
-    front_matter = "\n".join(lines[1:end]) if end else ""
-    parts = (text, front_matter)
+    front = _front_matter(text)
+    parts = (text, front)
     # Unless it starts with a key: no page shows "description: Use <skill_name>" as a heading that
     # somebody links to, and a skill with it would never be judged.
-    is_yaml = _YAML_KEY.match(front_matter) is not None
+    is_yaml = _YAML_KEY.match(front) is not None
     titles = [(title, False) for title in _headings(text)]
-    titles += [(title, is_yaml) for title in _headings(front_matter)]
+    titles += [(title, is_yaml) for title in _headings(front)]
     found: set[str] = set()
     repeats: dict[str, int] = {}
     for title, may_be_doubtful in titles:
@@ -276,6 +328,11 @@ def anchors(text: str) -> set[str] | None:
     options = {anchor_key(match[1]) for match in _MYST_OPTION.finditer(text)}
     found |= options | {f"equation{key}" for key in options}  # Sphinx writes a formula's so
     return found - {""}
+
+
+def is_for_paths(text: str) -> bool:
+    """Return whether the front matter of a rules file has ``paths``, so that it waits for them."""
+    return _PATHS_KEY.search(_front_matter(text)) is not None
 
 
 def anchor_key(name: str) -> str:
@@ -313,8 +370,67 @@ def is_bare_markup(text: str) -> bool:
 
 def strip_emphasis(text: str) -> str:
     """Return ``text`` without its paired ``*`` and ``_`` markers; inline code stays as it is."""
-    outside, spans = _cut_code(text)
-    return _put_back(_without_emphasis(outside), spans)
+    outside, spans = cut_code(text)
+    kept = list(outside)
+    for pair in emphasis_pairs(outside):
+        for position in pair:
+            kept[position] = ""
+    return put_back("".join(kept), spans)
+
+
+def emphasis_pairs(text: str, closing: Container[int] = ()) -> Iterator[tuple[int, int]]:
+    """Yield the positions of each paired marker, by CommonMark's rules for what opens and closes.
+
+    The runs of markers that start at a position in ``closing`` may only close.
+    """
+    opened: dict[str, list[tuple[int, int, bool]]] = {"*": [], "_": []}
+    for run in _EMPHASIS.finditer(text):
+        mark = run[0][0]
+        if mark == "\\":
+            continue
+        start, end = run.span()
+        opens, closes = _flanks(text, start, end)
+        opens = opens and start not in closing
+        openers, others = opened[mark], opened["_" if mark == "*" else "*"]
+        while closes and start < end and openers:
+            first, last, both = openers[-1]
+            # CommonMark's rule of three: it keeps the ** and * of a glob from pairing up.
+            if (both or opens) and (last - first + end - start) % 3 == 0 and (end - start) % 3:
+                break
+            openers.pop()
+            width = min(last - first, end - start)
+            yield from ((last - 1 - n, start + n) for n in range(width))
+            start += width
+            if first < last - width:
+                openers.append((first, last - width, both))
+            while others and others[-1][0] > first:
+                others.pop()
+        if opens and start < end:
+            openers.append((start, end, closes))
+
+
+def cut_code(text: str, *, comments: bool = False) -> tuple[str, list[str]]:
+    """Return ``text`` with each inline code span reduced to one NUL, and the spans.
+
+    ``comments`` cuts out the comments as well.
+    """
+    text = text.replace("\0", "\ufffd")
+    outside = []
+    spans = []
+    position = 0
+    for start, end, width in _spans(text):
+        if not width and not comments:
+            continue
+        outside.append(text[position:start])
+        spans.append(text[start:end])
+        position = end
+    outside.append(text[position:])
+    return "\0".join(outside), spans
+
+
+def put_back(text: str, spans: list[str]) -> str:
+    """Return ``text`` with the spans in place of its NULs, of which it kept every one."""
+    return "".join(part + span for part, span in zip_longest(text.split("\0"), spans, fillvalue=""))
 
 
 def target_path(source: str, target: str) -> str | None:
@@ -525,6 +641,12 @@ def _front_matter_end(lines: list[str]) -> int:
     return next((n for n, line in enumerate(lines[1:], start=2) if line.rstrip() == "---"), 0)
 
 
+def _front_matter(text: str) -> str:
+    """Return the front matter with the line that closes it, empty without one."""
+    lines = text.split("\n")
+    return "\n".join(lines[1 : _front_matter_end(lines)])
+
+
 def _blocks(text: str, *, html: bool) -> Iterator[str]:
     """Yield the lines of each paragraph or table row together, and every other line on its own.
 
@@ -551,6 +673,18 @@ def _masked_blocks(text: str, *, code_spans: bool, html: bool) -> Iterator[str]:
                 parts += [block[position:start], _NOT_NEWLINE.sub(" ", block[start:end])]
                 position = end
         yield "".join([*parts, block[position:]])
+
+
+def _without_comments(text: str, *, code_spans: bool) -> str:
+    """Return ``text`` masked with its HTML kept, and comments of several lines blanked as well."""
+    lines = masked(text, code_spans=code_spans, html=True).split("\n")
+    for number, line in enumerate(_scan(text)):
+        # Only a line that opens a comment has content here. One that ends on its line is masked.
+        if line.region is Region.COMMENT and (line.is_fence or not line.content):
+            goes_on = line.content or not line.is_fence
+            end = len(line.text) if goes_on else line.text.index("-->") + 3
+            lines[number] = " " * end + lines[number][end:]
+    return "\n".join(lines)
 
 
 def _spans(block: str) -> Iterator[tuple[int, int, int]]:
@@ -657,14 +791,14 @@ def _heading_keys(title: str) -> Iterable[str] | None:
 
     Repeats are not numbered yet.
     """
-    outside, spans = _cut_code(title)
+    outside, spans = cut_code(title)
     bare = _TRAILING_ID.sub("", outside)
     shown = _as_shown(bare)
     if shown is None:
         return None
     # Some hosts take the id block for text, some all markup.
     names = (shown, shown + outside[len(bare) :], bare, outside)
-    readings = [_put_back(name, spans) for name in names]
+    readings = [put_back(name, spans) for name in names]
     lowered = [reading.lower() for reading in readings]
     # Python-Markdown and docutils drop what is not ASCII; of a title in another script nothing is
     # left. Docutils first replaces some letters.
@@ -693,59 +827,11 @@ def _as_shown(text: str) -> str | None:
 
 def _decomposed(text: str, form: Literal["NFD", "NFKD"]) -> str:
     """Return ``text`` with every character taken apart into its letter and its marks."""
+    if text.isascii():  # has nothing to take apart
+        return text
     # One by one: normalising a long run of alternating marks at once takes quadratic time in some
     # Python releases, such as 3.11.9.
     return "".join(unicodedata.normalize(form, char) for char in text)
-
-
-def _cut_code(text: str) -> tuple[str, list[str]]:
-    """Return ``text`` with each inline code span reduced to one NUL, and the spans."""
-    text = text.replace("\0", "\ufffd")
-    outside = []
-    spans = []
-    position = 0
-    for start, end, width in _spans(text):
-        if not width:
-            continue
-        outside.append(text[position:start])
-        spans.append(text[start:end])
-        position = end
-    outside.append(text[position:])
-    return "\0".join(outside), spans
-
-
-def _put_back(text: str, spans: list[str]) -> str:
-    """Return ``text`` with the spans in place of its NULs, of which it kept every one."""
-    return "".join(part + span for part, span in zip_longest(text.split("\0"), spans, fillvalue=""))
-
-
-def _without_emphasis(text: str) -> str:
-    """Remove paired emphasis markers, by CommonMark's rules for what may open and close."""
-    kept = list(text)
-    opened: dict[str, list[tuple[int, int, bool]]] = {"*": [], "_": []}
-    for run in _EMPHASIS.finditer(text):
-        mark = run[0][0]
-        if mark == "\\":
-            continue
-        start, end = run.span()
-        opens, closes = _flanks(text, start, end)
-        openers, others = opened[mark], opened["_" if mark == "*" else "*"]
-        while closes and start < end and openers:
-            first, last, both = openers[-1]
-            # CommonMark's rule of three: it keeps the ** and * of a glob from pairing up.
-            if (both or opens) and (last - first + end - start) % 3 == 0 and (end - start) % 3:
-                break
-            openers.pop()
-            width = min(last - first, end - start)
-            kept[last - width : last] = kept[start : start + width] = [""] * width
-            start += width
-            if first < last - width:
-                openers.append((first, last - width, both))
-            while others and others[-1][0] > first:
-                others.pop()
-        if opens and start < end:
-            openers.append((start, end, closes))
-    return "".join(kept)
 
 
 def _flanks(text: str, start: int, end: int) -> tuple[bool, bool]:

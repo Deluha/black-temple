@@ -9,6 +9,7 @@ from black_temple._cli import crash_report, parser
 from black_temple._console import Console, wants_colour
 from black_temple._errors import BlackTempleError
 from black_temple._exit_codes import ExitCode
+from black_temple._redact import Secrets
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -34,9 +35,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         code: ExitCode = arguments.run(arguments, console)
     except BlackTempleError as err:
+        secrets = Secrets()  # a name in the message, such as that of a file, may hold one
         # A note names what a failed clean-up has left behind.
         for message in (str(err), *getattr(err, "__notes__", ())):
-            console.error(message)
+            console.error(secrets.hide(message))
         return ExitCode.ERROR
     except Exception as err:  # noqa: BLE001  # a traceback would show the message, and so content
         console.error(crash_report(err))

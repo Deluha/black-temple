@@ -2,30 +2,20 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from black_temple._budget import Spending
 from black_temple._exit_codes import ExitCode
 from black_temple._judge import Outcome
-from black_temple._output import RunDirectory
-from black_temple._record import record, record_text
 from black_temple._runner.contract import Reason
-from black_temple._trial import run_trial
-from black_temple._workspace import Snapshot
+from black_temple._series import Series
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Iterator, Sequence
-    from pathlib import Path
+    from collections.abc import Callable, Generator, Iterator
 
-    from black_temple._config import Budget, ExperimentFile
-    from black_temple._record import Trial
-    from black_temple._runner.contract import Runner
+    from black_temple._config import Budget
     from black_temple._task import Task
     from black_temple._trial import Ended
-
-_HARNESS_ERRORS = 3  # in a row, after which a run stops
 
 
 @dataclass(frozen=True)
@@ -57,22 +47,10 @@ class Plan:
 
 
 @dataclass
-class Run:
+class Run(Series):
     """One run: what is planned, and what has come of it so far."""
 
-    experiment: ExperimentFile
-    runner: Runner
     plan: Plan
-    trials: list[Trial] = field(default_factory=list)
-    """The trials that have ended, in the order they ran."""
-    recorded: int = 0
-    """How many of them have a record: the last one has none if it could not be written."""
-    omitted: tuple[str, ...] = ()
-    """The paths of the setup that no copy has, known once the setup is frozen."""
-    folder: Path | None = None
-    """Where the records are, once there is such a folder."""
-    stopped: str | None = None
-    """Why it stopped before every planned trial had run, and what to do about it."""
 
     def start(self, ready: Callable[[], None] | None = None) -> Generator[Ended, None, None]:
         """Run the trials, and yield each as soon as it has ended and its record is written.
@@ -86,34 +64,11 @@ class Run:
             WorkspaceError: A copy of the setup cannot be made or removed.
             OutputError: A record cannot be written.
         """
-        spending = Spending(self.plan.budget)
-        # The experiment file and the records of earlier runs are no part of the setup: with them
-        # the same setup would get another hash, and the agent could read how it is judged.
-        without = (self.experiment.path, self.experiment.records)
-        with Snapshot.take(self.experiment.root, without=without) as snapshot:
-            self.omitted = snapshot.omitted
-            if ready is not None:
-                ready()
-            directory = RunDirectory.create(self.experiment.records, datetime.now(UTC))
-            self.folder = directory.path
+        with self.opened(ready):
             for task, number in self.plan.turns():
-                self.stopped = _useless(self.trials) or spending.over()
-                if self.stopped:
+                if not self.may_go_on():
                     return
-                ended = run_trial(
-                    task,
-                    number,
-                    snapshot=snapshot,
-                    runner=self.runner,
-                    deadline=spending.deadline,
-                    cost=spending.cost_left(),
-                )
-                self.trials.append(ended.trial)  # first, because it counts even without a record
-                text = record_text(record(ended.trial, ended.redactor))
-                directory.write(f"{task.name}-{number}.json", text)
-                self.recorded += 1
-                spending.add(ended.trial.session.cost)
-                yield ended
+                yield self.try_task(task, number, name=f"{task.name}-{number}.json")
 
     @property
     def exit_code(self) -> ExitCode:
@@ -126,17 +81,3 @@ class Run:
         if reasons or len(self.trials) < self.plan.total:
             return ExitCode.BUDGET
         return ExitCode.NOTHING
-
-
-def _useless(trials: Sequence[Trial]) -> str | None:
-    """Return why a further trial would be a waste, judging by the last ones."""
-    if not trials:
-        return None
-    if trials[-1].reason is Reason.NOT_STARTED:
-        return "the agent could not be started, and the next trial would fail the same way."
-    if trials[-1].reason is Reason.BUDGET:
-        return "the budget ended the last trial. Raise it in the experiment file."
-    last = [trial.reason for trial in trials[-_HARNESS_ERRORS:]]
-    if last == [Reason.HARNESS_ERROR] * _HARNESS_ERRORS:
-        return f"the last {_HARNESS_ERRORS} trials all ended in a harness error. Correct it first."
-    return None

@@ -34,6 +34,19 @@ class Budget:
 
 
 @dataclass(frozen=True)
+class Measure:
+    """How a measurement decides whether a rule changes what the agent does."""
+
+    effect: float
+    """The smallest drop of the pass rate that matters, above 0 and at most 1."""
+    error: float
+    """The chance, above 0 and below 1, of one or more wrong findings of a kind in the whole
+    measurement."""
+    trials: int
+    """The most trials of one task with one setup."""
+
+
+@dataclass(frozen=True)
 class ExperimentFile:
     """What an experiment file says."""
 
@@ -44,6 +57,7 @@ class ExperimentFile:
     runner: Table
     """The settings of the runner, which reads them itself and refuses the keys it does not know."""
     budget: Budget
+    measure: Measure
     records: Path
     """The folder the records go to, resolved; it need not exist yet."""
     tasks: tuple[Task, ...]
@@ -104,6 +118,7 @@ def _read(path: Path, table: Table) -> ExperimentFile:
         # The runner reads it later, outside this module: its messages need the file's name too.
         runner=Table(table.values("runner"), f"{path.name}: runner"),
         budget=_read_budget(table.table("budget", required=True)),
+        measure=_read_measure(table.table("measure")),
         records=_read_records(table.table("records"), folder, root),
         tasks=_read_tasks(table),
     )
@@ -129,6 +144,20 @@ def _read_budget(table: Table) -> Budget:
     budget = Budget(table.whole("trials"), table.number("minutes"), table.optional_number("cost"))
     table.done()
     return budget
+
+
+def _read_measure(table: Table) -> Measure:
+    measure = Measure(
+        table.number("effect", 0.5), table.number("error", 0.05), table.whole("trials", 30)
+    )
+    table.done()
+    if measure.effect > 1:
+        error = table.error("effect", "is above 1, and no pass rate can drop so far. Try 0.5")
+        raise error
+    if measure.error >= 1:
+        error = table.error("error", "is not below 1, so any finding could be wrong. Try 0.05")
+        raise error
+    return measure
 
 
 def _read_records(table: Table, folder: Path, root: Path) -> Path:

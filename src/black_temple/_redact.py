@@ -147,6 +147,42 @@ _ASSIGNMENTS = (
 )
 
 
+class Secrets:
+    """Takes secrets out of a text and leaves everything else, such as the user's own names."""
+
+    def __init__(
+        self, names: Iterable[str] = (), *, environment: Mapping[str, str] = os.environ
+    ) -> None:
+        """Collect what to hide.
+
+        Args:
+            names: Variables whose values are secret, besides those that are named like a secret.
+            environment: The variables of Black Temple itself.
+        """
+        names = {*names, *(name for name in environment if _SECRET_NAME.search(name))}
+        values = {environment.get(name, "").strip() for name in names}
+        forms = {form for value in values if len(value) >= _MIN_SECRET for form in _forms(value)}
+        # Longest first: a secret that is a part of another would leave the rest of it.
+        self._values = sorted(forms, key=lambda form: (-len(form), form))
+
+    def hide(self, text: str) -> str:
+        """Return the text without secrets.
+
+        Shorten a text only afterwards: half a secret is no longer recognised.
+        """
+        # The values first: a later step could change a part of one, which then no longer matches.
+        for value in self._values:
+            text = text.replace(value, REDACTED)
+        text = _PRIVATE_KEY.sub(REDACTED, text)
+        text = _HEADER.sub(rf"\1{REDACTED}", text)
+        text = _URL.sub(rf"\1{REDACTED}@", text)
+        text = _TOKEN.sub(REDACTED, text)
+        text = _BEARER.sub(rf"\1{REDACTED}", text)
+        for assignment in _ASSIGNMENTS:
+            text = assignment.sub(rf"\1\2{REDACTED}", text)
+        return _BELOW.sub(rf"\1{REDACTED}", text)
+
+
 class Redactor:
     """Takes secrets, the path of one copy and the user's own names out of what a trial left."""
 
@@ -160,11 +196,7 @@ class Redactor:
             copy: The disposable copy the trial runs in; it need not exist any more.
             environment: The variables of Black Temple itself.
         """
-        names = {*secrets, *(name for name in environment if _SECRET_NAME.search(name))}
-        values = {environment.get(name, "").strip() for name in names}
-        forms = {form for value in values if len(value) >= _MIN_SECRET for form in _forms(value)}
-        # Longest first: a secret that is a part of another would leave the rest of it.
-        self._secrets = sorted(forms, key=lambda form: (-len(form), form))
+        self._secrets = Secrets(secrets, environment=environment)
 
         copies = [_Folder(path) for path in _copy_paths(copy, environment)]
         inside = "|".join(folder.pattern + folder.separator for folder in copies)
@@ -191,17 +223,7 @@ class Redactor:
 
         Shorten a text only afterwards: half a secret is no longer recognised.
         """
-        # The values first: a later step could change a part of one, which then no longer matches.
-        for secret in self._secrets:
-            text = text.replace(secret, REDACTED)
-        text = _PRIVATE_KEY.sub(REDACTED, text)
-        text = _HEADER.sub(rf"\1{REDACTED}", text)
-        text = _URL.sub(rf"\1{REDACTED}@", text)
-        text = _TOKEN.sub(REDACTED, text)
-        text = _BEARER.sub(rf"\1{REDACTED}", text)
-        for assignment in _ASSIGNMENTS:
-            text = assignment.sub(rf"\1\2{REDACTED}", text)
-        text = _BELOW.sub(rf"\1{REDACTED}", text)
+        text = self._secrets.hide(text)
         for pattern, name in self._places:
             text = pattern.sub(name, text)
         return text

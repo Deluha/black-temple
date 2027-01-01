@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import re
-import time
+from functools import partial
+from typing import TYPE_CHECKING
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from black_temple._setup.rules import Rule, normalise, split
+from black_temple._setup.rules import Rule, normalise, outline, split
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 R4 = "**R4** No files the user didn't ask for; every test lives under `tests/`."
 LINES = (
@@ -403,10 +407,56 @@ def test_editing_one_rule_leaves_the_others_alone(
         *("@a\\ <b> ", "@a\\ <!--> ", "<!--> ", "<b\n>\n  ", "- <!--\n  --> @a\n"),
     ],
 )
-def test_a_hostile_file_takes_linear_time(unit: str) -> None:
-    # What stands at the end keeps it from being markup alone, after all of it was read as such.
-    text = "- " + unit * (200_000 // len(unit)) + "x"
-    start = time.process_time()
-    split("a.md", text)
-    # Quadratic work on 200 kB takes far longer. Processor time leaves out what else is running.
-    assert time.process_time() - start < 10
+def test_a_hostile_file_takes_linear_time(check_linear: Callable[..., None], unit: str) -> None:
+    def text(size: int) -> str:
+        # The end keeps it from being markup alone, after all of it was read as such.
+        return "- " + unit * (size // len(unit)) + "x"
+
+    check_linear(partial(split, "a.md"), text, 200_000)
+
+
+@pytest.mark.parametrize(
+    ("text", "sections"),
+    [
+        ("", [("", 0, 0, [])]),
+        ("a\nb\n\n# h\n- c\n\n  d\n- e", [("", 0, 0, [(1, 2)]), ("h", 4, 4, [(5, 7), (8, 8)])]),
+        (
+            "# h\na\n# h\n## i ##\nb",
+            [("", 0, 0, []), ("h", 1, 1, [(2, 2)]), ("h", 3, 3, []), ("i", 4, 4, [(5, 5)])],
+        ),
+        ("a\n\nb\nc\n===\nd", [("", 0, 0, [(1, 1)]), ("b c", 3, 5, [(6, 6)])]),
+        ("|a|\n|-|\n|1|\n|2|", [("", 0, 0, [(3, 3), (4, 4)])]),
+        ("a\n\n```\nx\n\n```\n\nb", [("", 0, 0, [(1, 6), (8, 8)])]),
+        ("- a\n  <!-- x -->\n  b\n<!-- y -->", [("", 0, 0, [(1, 3)])]),
+        ("---\nx: y\n---\n@a.md\n\nb", [("", 0, 0, [(6, 6)])]),
+    ],
+    ids=[
+        *("empty", "item", "equal-headings", "underlined", "table", "code", "comments"),
+        "not-rules",
+    ],
+)
+def test_the_outline_knows_the_lines_of_headings_and_rules(
+    text: str, sections: list[tuple[str, int, int, list[tuple[int, int]]]]
+) -> None:
+    assert [
+        (s.heading, s.first, s.last, [(placed.rule.line, placed.last) for placed in s.rules])
+        for s in outline("a.md", text)
+    ] == sections
+
+
+@given(MARKDOWN | st.text())
+def test_headings_and_rules_take_lines_of_their_own_in_order(text: str) -> None:
+    lines = text.split("\n")
+    preamble, *sections = outline("a.md", text)
+    assert (preamble.heading, preamble.first, preamble.last) == ("", 0, 0)
+    spans = []
+    for section in (preamble, *sections):
+        if section is not preamble:
+            spans.append((section.first, section.last))
+        for placed in section.rules:
+            spans.append((placed.rule.line, placed.last))
+            assert placed.rule.heading == section.heading
+            assert placed.rule.text.split("\n")[-1].strip() in lines[placed.last - 1]
+    numbers = [number for first, last in spans for number in (first, last + 1)]
+    assert numbers == sorted(numbers)
+    assert all(1 <= first <= last <= len(lines) for first, last in spans)

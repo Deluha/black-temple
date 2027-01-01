@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from black_temple import _measure
 from black_temple.__main__ import main
 from black_temple._exit_codes import ExitCode
 from black_temple._findings import KINDS
@@ -19,7 +20,7 @@ def test_the_guide_lists_every_kind_with_its_severity() -> None:
 def test_the_guide_lists_the_exit_codes_of_each_command() -> None:
     documented = [int(code) for code in re.findall(r"^\| (\d+) \|", GUIDE, re.MULTILINE)]
     survey = [ExitCode.NOTHING, ExitCode.FINDINGS, ExitCode.ERROR]
-    assert documented == [*survey, *ExitCode]
+    assert documented == [*survey, *ExitCode, *ExitCode]
 
 
 def test_the_experiment_file_of_the_guide_runs(
@@ -34,3 +35,24 @@ def test_the_experiment_file_of_the_guide_runs(
     said = capsys.readouterr().out
     shown = said[: said.index("Records: ")]
     assert re.sub(r"\d\.\d s", "0.0 s", shown) in GUIDE
+
+
+def test_the_guide_explains_every_finding_of_a_measurement() -> None:
+    table = GUIDE[GUIDE.index("### What a measurement finds") : GUIDE.index("### How it decides")]
+    found = re.findall(r"^\| `([a-z-]+)` \|", table, re.MULTILINE)
+    assert sorted(found) == sorted(_measure.KINDS)
+
+
+def test_the_measurement_of_the_guide_runs(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    section = GUIDE[GUIDE.index("## Measure which rules matter") :]
+    sample = re.search(r"```markdown\n(.*?)```.*?```toml\n(.*?)```", section, re.DOTALL)
+    assert sample is not None
+    (root / "CLAUDE.md").write_text(sample[1], encoding="utf-8")
+    (root / "black-temple.toml").write_text(sample[2], encoding="utf-8")
+    monkeypatch.chdir(root)
+    assert main(["measure"]) == ExitCode.FINDINGS
+    trials, findings = capsys.readouterr().out.split("\n\n")
+    assert trials[: trials.index("passed ")] in section
+    assert findings[: findings.index("Records: ")] in section

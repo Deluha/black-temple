@@ -12,9 +12,10 @@ import pytest
 from black_temple import _workspace
 from black_temple._errors import BlackTempleError
 from black_temple._judge import Judge, Outcome
+from black_temple._record import Variant
 from black_temple._runner.contract import Failure, Message, Reason, Request, Session
 from black_temple._task import Task
-from black_temple._trial import Ended, run_trial
+from black_temple._trial import Alteration, Ended, run_trial
 from black_temple._workspace import Change, ChangeKind, Snapshot, Workspace, WorkspaceError
 
 if TYPE_CHECKING:
@@ -25,6 +26,7 @@ SECRET = "hunter2hunter2"  # noqa: S105  # planted, to prove that no message rep
 THERE = Judge("file-exists", path="new.txt")
 ABSENT = Judge("file-absent", path="new.txt")
 SAID = (Message("hello"),)
+VARIANT = Variant("remove-rule", ("CLAUDE.md#0123456789",))
 
 
 class Runner:
@@ -67,9 +69,14 @@ def attempt(
     change: Callable[[Workspace], None] | None = None,
 ) -> Ended:
     task = Task("note", "Write.", trials=3, timeout=60, judges=judges or (THERE,))
-    runner, deadline = Runner(act), time.monotonic() + left
     return run_trial(
-        task, 2, snapshot=snapshot, runner=runner, deadline=deadline, cost=0.5, change=change
+        task,
+        2,
+        snapshot=snapshot,
+        runner=Runner(act),
+        deadline=time.monotonic() + left,
+        cost=0.5,
+        alteration=Alteration(VARIANT, change) if change else None,
     )
 
 
@@ -86,6 +93,7 @@ def test_a_trial_that_every_judge_accepts_has_passed(snapshot: Snapshot) -> None
     assert trial.changes == (Change("new.txt", ChangeKind.ADDED),)
     assert (trial.number, trial.runner, trial.settings) == (2, "test", {"mode": "x"})
     assert (trial.setup_hash, trial.setup_files) == (snapshot.digest, 1)
+    assert trial.variant is None
     assert before <= trial.started <= dt.datetime.now(dt.UTC)
     assert 0 <= trial.seconds < 60
 
@@ -125,6 +133,7 @@ def test_a_change_is_a_part_of_the_setup_the_agent_finds(snapshot: Snapshot) -> 
     ).trial
     assert (trial.outcome, trial.changes, trial.setup_files) == (Outcome.PASSED, (), 2)
     assert trial.setup_hash != snapshot.digest
+    assert trial.variant == VARIANT
 
 
 def test_a_session_that_failed_is_not_judged_but_kept(snapshot: Snapshot) -> None:

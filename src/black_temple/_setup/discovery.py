@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from black_temple._errors import SetupError
 from black_temple._setup.hooks import SETTINGS, started_scripts
-from black_temple._setup.markdown import imports, target_path
+from black_temple._setup.markdown import imports, is_for_paths, target_path
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator, Mapping
@@ -24,8 +24,9 @@ SKILL = "skill"
 _CONNECTORS = ".mcp.json"
 _CLAUDE = "CLAUDE.md"
 _AGENTS = "AGENTS.md"
+_RULES = "rules"
 _DIRECTORY_KINDS = {
-    "rules": "rules",
+    "rules": _RULES,
     "skills": SKILL,
     "agents": "agent",
     "commands": "command",
@@ -35,6 +36,9 @@ _MARKDOWN_KINDS = frozenset((INSTRUCTIONS, *_DIRECTORY_KINDS.values()))
 SKIPPED_DIRECTORIES = frozenset((".git", "node_modules"))
 FOREIGN_MARKS = frozenset((".git", "pyvenv.cfg"))  # another repository, a virtual environment
 _JUNCTION = 0xA0000003  # stat.IO_REPARSE_TAG_MOUNT_POINT, which only Windows defines
+_AT_START = frozenset(
+    f"{folder}{name}" for folder in ("", ".claude/") for name in (_CLAUDE, _AGENTS)
+)
 _MAX_HOPS = 4  # Claude Code follows imports no further
 
 
@@ -61,9 +65,7 @@ def discover(root: Path) -> list[SetupFile]:
     """
     paths = walk(root)
     kinds = {path: kind for path in paths if (kind := _kind(path))}
-    present: dict[str, list[str]] = {}  # the paths by their spelling without case
-    for known in paths:
-        present.setdefault(known.casefold(), []).append(known)
+    present = _by_spelling(paths)
     if SETTINGS in kinds:
         for script in started_scripts(read_text(root, SETTINGS)):
             if path := _find(root, script.path, present):
@@ -82,18 +84,48 @@ def discover(root: Path) -> list[SetupFile]:
 def split_files(root: Path, files: Iterable[SetupFile]) -> list[SetupFile]:
     """Return the files whose text is split into rules, sorted by path.
 
-    These are the loaded Markdown files. Of several paths that lead to one file only one counts, the
-    file itself before a link to it, so that nothing is reported twice.
+    These are the loaded Markdown files, each only once.
+    """
+    once = set(owners(root, files).values())
+    return sorted(
+        (f for f in once if f.kind in _MARKDOWN_KINDS and _is_markdown(f.path)),
+        key=lambda file: file.path,
+    )
+
+
+def owners(root: Path, files: Iterable[SetupFile]) -> dict[str, SetupFile]:
+    """Return, for the path of each loaded file, the file that stands for it.
+
+    Of several paths that lead to one file only one counts, the file itself before a link to it, so
+    that nothing is reported twice.
     """
     loaded = [(real_path(root, file.path), file) for file in files if file.loaded]
     loaded.sort(key=lambda item: (item[0] != item[1].path, item[1].path))
-    owners: dict[str, SetupFile] = {}
-    for real, file in loaded:
-        owners.setdefault(real, file)
-    return sorted(
-        (f for f in owners.values() if f.kind in _MARKDOWN_KINDS and _is_markdown(f.path)),
-        key=lambda file: file.path,
-    )
+    first: dict[str, SetupFile] = {}
+    return {file.path: first.setdefault(real, file) for real, file in loaded}
+
+
+def loaded_at_start(root: Path, files: Iterable[SetupFile]) -> set[str]:
+    """Return the paths of the setup's files whose text every session has from its start.
+
+    These are the instructions at the top and in ``.claude/`` with what they import, and the files
+    in ``.claude/rules/`` that do not wait for certain paths. Skills, agents and the like are left
+    out: a session starts with their descriptions at most.
+
+    Raises:
+        SetupError: A file that has to be read cannot be.
+    """
+    kinds = {file.path: file.kind for file in files}
+    instructions = {path for path in _AT_START & kinds.keys() if not _is_passed_over(path, kinds)}
+    rules = {
+        path
+        for path, kind in kinds.items()
+        if kind == _RULES
+        and path.startswith(".claude/rules/")
+        and not is_for_paths(read_text(root, path))
+    }
+    # What discovery found is enough to look in: it followed the same imports.
+    return _with_imports(root, instructions, _by_spelling(kinds)) | rules
 
 
 def read_text(root: Path, path: str) -> str:
@@ -180,6 +212,14 @@ def _is_passed_over(path: str, kinds: Collection[str]) -> bool:
         for place in (folder, "")
         for own in (_CLAUDE, f".claude/{_CLAUDE}")
     )
+
+
+def _by_spelling(paths: Iterable[str]) -> dict[str, list[str]]:
+    """Return the paths by their spelling without case."""
+    present: dict[str, list[str]] = {}
+    for path in paths:
+        present.setdefault(path.casefold(), []).append(path)
+    return present
 
 
 def _with_imports(root: Path, start: Iterable[str], present: Mapping[str, list[str]]) -> set[str]:

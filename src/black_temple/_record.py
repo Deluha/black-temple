@@ -22,12 +22,25 @@ if TYPE_CHECKING:
     from black_temple._task import Task
     from black_temple._workspace import Change
 
+STARTED = "%Y-%m-%dT%H:%M:%SZ"
+"""How a record writes when its trial started, in UTC."""
+
 _MAX_TEXT = 10_000  # characters
 _REFERENCE = "docs/reference/record-format.md"
 
 
 class RecordError(BlackTempleError):
     """A record cannot be read."""
+
+
+@dataclass(frozen=True)
+class Variant:
+    """How the setup of a trial differs from the one under test."""
+
+    operator: str
+    """The name of the operator that changed it."""
+    rules: tuple[str, ...]
+    """The identifiers of the rules it changed, in line order."""
 
 
 @dataclass(frozen=True)
@@ -53,6 +66,8 @@ class Trial:
     started: datetime
     """With its time zone."""
     seconds: float
+    variant: Variant | None = None
+    """None for the unchanged setup."""
 
 
 def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
@@ -63,18 +78,6 @@ def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
     """
     session = trial.session
     hide = redactor.value
-    task = {
-        "judges": [_judge(judge, redactor) for judge in trial.task.judges],
-        "name": hide(trial.task.name),
-        "prompt": hide(trial.task.prompt),
-        "timeout": _number(trial.task.timeout),
-    }
-    runner = {
-        "model": hide(session.model),
-        "name": trial.runner,
-        "settings": {key: hide(value) for key, value in trial.settings.items()},
-        "version": hide(session.version),
-    }
     judgement = {
         "judges": [
             {
@@ -88,19 +91,49 @@ def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
         "outcome": trial.outcome,
         "reason": trial.reason,
     }
-    return {
+    fields = {
         "changes": [{"kind": c.kind, "path": hide(c.path)} for c in trial.changes],
         "cost": session.cost,
         "events": _cut([_event(event, redactor) for event in session.events]),
         "judgement": _cut(judgement),
-        "runner": _with_hash(runner),
+        "runner": runner_fields(trial.runner, trial.settings, session, redactor),
         "seconds": _number(round(trial.seconds, 3)),
         "setup": {"files": trial.setup_files, "hash": trial.setup_hash},
-        "started": trial.started.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "task": _with_hash(task),
+        "started": trial.started.astimezone(UTC).strftime(STARTED),
+        "task": task_fields(trial.task, redactor),
         "trial": trial.number,
         "version": RECORD_FORMAT_VERSION,
     }
+    if trial.variant is not None:
+        rules = [redactor.text(rule) for rule in trial.variant.rules]
+        fields["variant"] = {"operator": trial.variant.operator, "rules": rules}
+    return fields
+
+
+def task_fields(task: Task, redactor: Redactor) -> dict[str, object]:
+    """Return what a record says of its task, redacted, with the hash of it."""
+    return _with_hash(
+        {
+            "judges": [_judge(judge, redactor) for judge in task.judges],
+            "name": redactor.text(task.name),
+            "prompt": redactor.text(task.prompt),
+            "timeout": _number(task.timeout),
+        }
+    )
+
+
+def runner_fields(
+    name: str, settings: Mapping[str, str], session: Session, redactor: Redactor
+) -> dict[str, object]:
+    """Return what a record says of its runner, redacted, with the hash of it."""
+    return _with_hash(
+        {
+            "model": redactor.value(session.model),
+            "name": name,
+            "settings": {key: redactor.text(value) for key, value in settings.items()},
+            "version": redactor.value(session.version),
+        }
+    )
 
 
 def record_text(fields: Mapping[str, object]) -> str:
@@ -189,4 +222,4 @@ def _cut(value: object) -> object:
 
 def _number(value: float) -> float:
     """Return a whole number without its ``.0``, as every reader of JSON would write it."""
-    return int(value) if value.is_integer() else value
+    return int(value) if float(value).is_integer() else value

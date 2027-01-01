@@ -12,7 +12,15 @@ from typing import cast
 import pytest
 
 from black_temple._judge import Judge, Judged, Outcome
-from black_temple._record import RecordError, Trial, digest, read_record, record, record_text
+from black_temple._record import (
+    RecordError,
+    Trial,
+    Variant,
+    digest,
+    read_record,
+    record,
+    record_text,
+)
 from black_temple._redact import Redactor
 from black_temple._runner.contract import Action, Message, Reason, Session, Status
 from black_temple._task import Task
@@ -101,6 +109,24 @@ def test_a_record_has_the_layout_of_the_reference(redactor: Redactor) -> None:
     assert '"timeout": 300\n' in text  # as a reader in another language would hash it
     assert text.startswith('{\n  "changes"')
     assert text.endswith("}\n")
+
+
+def test_only_a_changed_setup_has_a_variant_whose_paths_are_redacted() -> None:
+    rules = ("alice/CLAUDE.md#0123456789", f"{SECRET}/CLAUDE.md#0123456789-2")
+    trial = replace(PASSED, variant=Variant("remove-rule", rules))
+    # The operator is a word of the format, whatever the user is called.
+    for user in ("alice", "remove-rule"):
+        environment = {"GIVEN": SECRET, "USER": user, "COMPUTERNAME": "localhost"}
+        redactor = Redactor(("GIVEN",), COPY, environment=environment)
+        changed = record(trial, redactor)
+        path = "[user]" if user == "alice" else "alice"
+        variant = changed.pop("variant")
+        assert variant == {
+            "operator": "remove-rule",
+            "rules": [f"{path}/CLAUDE.md#0123456789", "[redacted]/CLAUDE.md#0123456789-2"],
+        }
+        assert changed == record(PASSED, redactor)
+        assert "variant" not in changed
 
 
 def test_an_error_says_why(redactor: Redactor) -> None:

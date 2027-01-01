@@ -1,0 +1,326 @@
+"""A measurement: which rules the tasks show to have an effect, and which they do not."""
+
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from black_temple._errors import ExperimentError
+from black_temple._exit_codes import ExitCode
+from black_temple._experiment import Experiment
+from black_temple._findings import shorten
+from black_temple._mutate.registry import OPERATORS
+from black_temple._redact import Secrets
+from black_temple._scope import matching, scope
+from black_temple._setup.discovery import read_text
+from black_temple._setup.model import load_setup
+from black_temple._stats import Decision, Verdict
+from black_temple._text import printable
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
+
+    from black_temple._config import Budget, ExperimentFile
+    from black_temple._experiment import Comparison
+    from black_temple._mutate.contract import Operator, Target
+    from black_temple._scope import Scope
+    from black_temple._setup.model import Setup
+    from black_temple._setup.rules import Rule
+    from black_temple._task import Task
+    from black_temple._trial import Ended
+
+UNEXERCISED = "unexercised"
+"""The kind of finding for rules that no task of the experiment file can exercise."""
+
+KINDS: tuple[str, ...] = (Verdict.INERT, Verdict.LOAD_BEARING, Verdict.UNDECIDED, UNEXERCISED)
+"""Every kind of finding of a measurement, in the order a report lists them."""
+
+
+@dataclass(frozen=True)
+class Item:
+    """One change to the setup, and the tasks that could show its effect."""
+
+    operator: Operator
+    target: Target
+    tasks: tuple[Task, ...]
+    parts: tuple[Item, ...] = ()
+    """Each of its rules alone, to be tried only when all of them together are load-bearing."""
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What a measurement is going to do, known before it starts."""
+
+    tasks: tuple[Task, ...]
+    items: tuple[Item, ...]
+    """In the order of the setup."""
+    idle: Mapping[str, str]
+    """Why a task has nothing to measure, by its name; only tasks that have nothing."""
+    unexercised: Mapping[str, int]
+    """How many rules of a file no task of the experiment file can exercise, by its path."""
+    unsuited: Mapping[str, int]
+    """How many rules of a file the operator has nothing to change in, by its path."""
+    cap: int
+    """The most trials of one task with one setup."""
+    budget: Budget
+
+    def comparisons(self, task: Task) -> tuple[int, int]:
+        """Return how many comparisons a task has at once, and how many more may follow."""
+        items = [item for item in self.items if task in item.tasks]
+        return len(items), sum(len(item.parts) for item in items)
+
+    @property
+    def total(self) -> int:
+        """The most trials it can take, when nothing is settled before the cap."""
+        # The comparisons of a task share its unchanged trials.
+        numbers = [sum(self.comparisons(task)) for task in self.tasks]
+        return self.cap * sum(number + 1 for number in numbers if number)
+
+    @property
+    def most(self) -> int:
+        """The most trials that can start."""
+        return min(self.total, self.budget.trials)
+
+
+def plan(
+    experiment: ExperimentFile, tasks: tuple[Task, ...], entries: Sequence[str], operator: Operator
+) -> Plan:
+    """Return what to measure of the setup as it is now.
+
+    Args:
+        experiment: The experiment file.
+        tasks: Those of its tasks to measure with.
+        entries: What names the only rules to look at, as in ``rules`` of a task; empty for all.
+        operator: What changes the setup.
+
+    Raises:
+        ExperimentError: An entry, or one of a task, names no rule of the setup.
+        SetupError: The setup or one of its files cannot be read.
+    """
+    setup = load_setup(experiment.root)
+    # All tasks, because a rule that only a task left out now can exercise is not unexercised.
+    found = scope(setup, experiment.tasks)
+    given = _given(setup, entries)
+    exercised = _exercised(found, tasks, given)
+    items = tuple(_items(setup, exercised, operator))
+    suited = {rule for item in items for rule in item.target.rules}
+    return Plan(
+        tasks=tasks,
+        items=items,
+        idle={
+            task.name: _why_idle(found.exercised[task.name], given, operator)
+            for task in tasks
+            if all(task not in item.tasks for item in items)
+        },
+        unexercised=_unexercised(found, given) if entries else found.unexercised,
+        unsuited=Counter(
+            rule.path for rule in setup.rules if rule.id in exercised and rule.id not in suited
+        ),
+        cap=experiment.measure.trials,
+        budget=experiment.budget,
+    )
+
+
+def _given(setup: Setup, entries: Sequence[str]) -> tuple[Rule, ...]:
+    """Return the rules to look at, in the order of the setup."""
+    found: set[Rule] = set()
+    for entry in entries:
+        rules = matching(setup, entry)
+        if not rules:
+            # Hidden first: a secret that was cut or escaped would no longer be recognised.
+            shown = shorten(printable(Secrets().hide(entry)))
+            message = (
+                f"--rule {shown} matches no rule of the setup. Name a file or a folder ending in /,"
+                " relative to the setup, or a rule's identifier, which changes with its text."
+            )
+            raise ExperimentError(message)
+        found.update(rules)
+    return tuple(rule for rule in setup.rules if not entries or rule in found)
+
+
+def _unexercised(found: Scope, given: Iterable[Rule]) -> Counter[str]:
+    used = {rule for rules in found.exercised.values() for rule in rules}
+    return Counter(rule.path for rule in given if rule not in used)
+
+
+def _exercised(
+    found: Scope, tasks: Iterable[Task], given: Iterable[Rule]
+) -> dict[str, tuple[Task, ...]]:
+    """Return the tasks that exercise a rule, by its identifier; only rules to measure."""
+    scopes = [(task, set(found.exercised[task.name])) for task in tasks]
+    by_rule = {rule.id: tuple(t for t, rules in scopes if rule in rules) for rule in given}
+    return {rule: exercising for rule, exercising in by_rule.items() if exercising}
+
+
+def _items(
+    setup: Setup, exercised: Mapping[str, tuple[Task, ...]], operator: Operator
+) -> Iterator[Item]:
+    alone = OPERATORS[operator.rule_by_rule] if operator.rule_by_rule else operator
+    for path in dict.fromkeys(rule.path for rule in setup.rules if rule.id in exercised):
+        text = read_text(setup.root, path)
+        singles = {
+            target.rules[0]: Item(alone, target, exercised[target.rules[0]])
+            for target in alone.targets(path, text)
+            if target.rules[0] in exercised
+        }
+        for target in operator.targets(path, text):
+            tasks = {exercised.get(rule, ()) for rule in target.rules}
+            parts = tuple(singles[rule] for rule in target.rules if rule in singles)
+            # A task that exercises only some of the rules would blame, or clear, the others too.
+            if len(tasks) > 1:
+                yield from parts
+            elif shared := tasks.pop():
+                yield Item(operator, target, shared, parts if len(target.rules) > 1 else ())
+
+
+def _why_idle(rules: Sequence[Rule], given: Iterable[Rule], operator: Operator) -> str:
+    if not rules:
+        return "the setup has no rule that every session loads, and the task names none in rules"
+    if set(rules).isdisjoint(given):
+        return "it exercises none of the rules that --rule names"
+    return f"{operator.name} has nothing to change in the rules it exercises"
+
+
+@dataclass(frozen=True)
+class Attempt:
+    """An item whose change can be made, with a comparison for each of its tasks."""
+
+    item: Item
+    comparisons: tuple[Comparison, ...]
+    parts: tuple[Attempt, ...]
+
+    @property
+    def verdict(self) -> Verdict:
+        """What its comparisons say together: one drop is enough, its absence takes all tasks."""
+        verdicts = {comparison.verdict for comparison in self.comparisons}
+        if Verdict.LOAD_BEARING in verdicts:
+            return Verdict.LOAD_BEARING
+        return Verdict.INERT if verdicts == {Verdict.INERT} else Verdict.UNDECIDED
+
+    @property
+    def is_redundant(self) -> bool:
+        """Whether it is load-bearing although each of its rules alone is inert.
+
+        They then matter only together, or with their heading, which goes with them.
+        """
+        return (
+            self.verdict is Verdict.LOAD_BEARING
+            and len(self.parts) == len(self.item.target.rules)
+            and all(part.verdict is Verdict.INERT for part in self.parts)
+        )
+
+
+@dataclass
+class Measurement(Experiment):
+    """One measurement: what is planned, and what has come of it so far."""
+
+    plan: Plan
+    attempts: tuple[Attempt, ...] = field(default=(), init=False)
+    """What is tried at once, in the order of the setup."""
+
+    def start(
+        self, ready: Callable[[], None] | None = None, *, fresh: bool = False
+    ) -> Generator[tuple[Comparison, Ended], None, None]:
+        """Run the trials, and yield each with its comparison once it is recorded.
+
+        First comes every item, in the order of the setup, and then the parts of those that are
+        load-bearing. Where there is nothing to measure, nothing is frozen or run.
+
+        Close the iterator (``contextlib.closing``) where it may be left early: the frozen copy of
+        the setup exists until then.
+
+        Args:
+            ready: Called once, when the setup is frozen and nothing has been spent yet.
+            fresh: Whether to ignore the trials of earlier runs.
+
+        Raises:
+            SetupError: A file of the frozen setup cannot be read.
+            WorkspaceError: A copy of the setup cannot be made or removed.
+            OutputError: A record cannot be written.
+        """
+        if not self.plan.items:
+            return
+        with self.opened(ready):
+            self.attempts = tuple(self._prepared(self.plan.items))
+            if not fresh:
+                self.use_earlier_trials()
+            settings = self.experiment.measure
+            # The parts count even if none is tried: how many there could be must not depend on
+            # what the trials show.
+            decision = Decision(settings.effect, settings.error, len(self.comparisons))
+            yield from self._pass(decision)
+            if self.outdated:  # every verdict is gone, and this cannot happen again
+                yield from self._pass(decision)
+
+    def _prepared(self, items: Iterable[Item]) -> Iterator[Attempt]:
+        for item in items:
+            prepared = (self.prepare(task, item.operator, item.target) for task in item.tasks)
+            comparisons = tuple(comparison for comparison in prepared if comparison)
+            parts = tuple(self._prepared(item.parts))
+            if comparisons:
+                yield Attempt(item, comparisons, parts)
+            else:
+                yield from parts
+
+    def _pass(self, decision: Decision) -> Generator[tuple[Comparison, Ended], None, None]:
+        """Try everything once, up to a stop or the trial that makes the earlier ones outdated."""
+        before = self.outdated
+        for attempt in self.judged():
+            for comparison in attempt.comparisons:
+                for ended in self.run(comparison, decision):
+                    yield comparison, ended
+                if self.stopped or self.outdated != before:
+                    return
+                if comparison.verdict is Verdict.LOAD_BEARING:
+                    break
+
+    def judged(self) -> Iterator[Attempt]:
+        """Yield what is to be tried in turn: the parts only of what is load-bearing by then."""
+        yield from self.attempts
+        for attempt in self.attempts:
+            if attempt.verdict is Verdict.LOAD_BEARING:
+                yield from attempt.parts
+
+    def was_reached(self, attempt: Attempt) -> bool:
+        """Return whether the change was tried, or need not be because no trial can be judged."""
+        return any(c.changed or c.cannot_be_judged(self.cap) for c in attempt.comparisons)
+
+    @property
+    def refused(self) -> Counter[str]:
+        """How many rules of a file were not tried: the change cannot be made, by its path."""
+        tried = {rule for attempt in self.attempts for rule in attempt.item.target.rules}
+        return Counter(
+            item.target.path
+            for item in self.plan.items
+            for rule in item.target.rules
+            if rule not in tried
+        )
+
+    @property
+    def refused_alone(self) -> Counter[str]:
+        """How many rules of a file were tried only with their load-bearing section, by its path.
+
+        In any other section no rule is tried alone, so there is nothing missing.
+        """
+        return Counter(
+            attempt.item.target.path
+            for attempt in self.attempts
+            if attempt.verdict is Verdict.LOAD_BEARING
+            for _ in range(len(attempt.item.parts) - len(attempt.parts))
+        )
+
+    @property
+    def exit_code(self) -> ExitCode:
+        """What the trials so far come to."""
+        attempts = list(self.judged())
+        if self.stopped_by_errors or any(
+            comparison.left_open_by_errors(self.cap)
+            for attempt in attempts
+            for comparison in attempt.comparisons
+        ):
+            return ExitCode.ERROR
+        verdicts = {attempt.verdict for attempt in attempts}
+        if Verdict.INERT in verdicts:
+            return ExitCode.FINDINGS
+        return ExitCode.BUDGET if Verdict.UNDECIDED in verdicts else ExitCode.NOTHING

@@ -6,8 +6,9 @@ import importlib.util
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from hypothesis import HealthCheck, settings
@@ -89,3 +90,26 @@ def write(root: Path) -> Callable[[dict[str, str]], None]:
             (root / path).write_text(text, encoding="utf-8")
 
     return make
+
+
+@pytest.fixture
+def check_linear() -> Callable[..., None]:
+    """Fail unless work on ``make(size)`` takes linear time: ``check_linear(work, make, size)``."""
+
+    def seconds(work: Callable[[Any], object], given: object) -> float:
+        start = time.process_time()  # leaves out what else is running
+        work(given)
+        return time.process_time() - start
+
+    def check(
+        work: Callable[[Any], object], make: Callable[[int], object], size: int, limit: float = 10
+    ) -> None:
+        # A slow machine, or a run that measures coverage, may need longer than the limit. Then the
+        # growth decides: from a quarter of the size, linear work takes 4 times as long, and
+        # quadratic work 16 times.
+        whole = seconds(work, make(size))
+        if whole >= limit:
+            quarter = seconds(work, make(size // 4))
+            assert whole < 9 * quarter, f"{whole:.1f} s, and {quarter:.1f} s for a quarter"
+
+    return check

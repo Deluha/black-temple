@@ -6,7 +6,6 @@ import datetime as dt
 import json
 import os
 import platform
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote
@@ -16,7 +15,7 @@ import pytest
 from black_temple._redact import Redactor
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 COPY = Path("/tmp/black-temple-x1")  # noqa: S108  # only a name: nothing is written there
 ODD = 'pa"ss/wo\\rd é1'  # what JSON and a URL write differently
@@ -403,15 +402,6 @@ def test_a_hostile_nesting_ends() -> None:
         *("password: str | None = '", "_PASS", "TOKEN_PROD", "['token'] = '", "password: \t"),
     ],
 )
-def test_a_hostile_text_takes_linear_time(unit: str) -> None:
+def test_a_hostile_text_takes_linear_time(check_linear: Callable[..., None], unit: str) -> None:
     redactor = Redactor((), COPY, environment={**HOME, "A_TOKEN": "ab" * 20})
-
-    def seconds(size: int) -> float:
-        text = unit * (size // len(unit))
-        start = time.process_time()
-        redactor.text(text)
-        return time.process_time() - start
-
-    # As for the survey: on a slow machine the growth decides, linear work takes 4 times as long.
-    whole = seconds(400_000)
-    assert whole < 5 or whole < 9 * seconds(100_000)
+    check_linear(redactor.text, lambda size: unit * (size // len(unit)), 400_000, limit=5)

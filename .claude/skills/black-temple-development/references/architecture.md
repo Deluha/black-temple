@@ -13,7 +13,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `black_temple/__init__.py` | — | The public API: re-exports and `__all__` | 0 |
 | `_errors.py` | — | The exception hierarchy, rooted at `BlackTempleError` | 1 |
 | `_exit_codes.py` | — | The exit-code table | 1 |
-| (per contract) | — | The other registries R1 names, each beside its contract: outcomes and kinds of judge in `_judge.py`, reasons for an error in `_runner/contract.py`, runners in `_runner/registry.py`; where operators (Phase 3) and betrayals (Phase 4) live is settled at that phase's sign-off | 2–4 |
+| (per contract) | — | The other registries R1 names, each beside its contract: outcomes and kinds of judge in `_judge.py`, reasons for an error in `_runner/contract.py`, runners in `_runner/registry.py`, operators in `_mutate/registry.py`; where betrayals (Phase 4) live is settled at that phase's sign-off | 2–4 |
 | `_text.py` | — | Text from the setup made safe to show, for messages and the console | 1 |
 | `_console.py` | — | Console message helpers and the codename banner | 1 |
 | `_setup/` | High Warlord Naj'entus | Discovery of the files that make up a setup; the rule model and its stable identifiers | 1 |
@@ -21,7 +21,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_survey/` | High Warlord Naj'entus | The survey: findings about a setup without running a model | 1 |
 | `__main__.py` | — | The `black-temple` command (entry point, flow only) | 1 |
 | `_cli.py` | — | The argument parser and the table of commands | 1 |
-| `_commands/` | — | One module per command: its flow and what it prints | 2 |
+| `_commands/` | — | One module per command: its flow and what it prints; `_trials.py` holds what those that run trials share | 2 |
 | `_versions.py` | — | The format-version registry: experiment-format, record-format and report-schema versions | 2 |
 | `_fields.py` | — | Reads a table of a TOML or JSON file strictly: every key known and typed, no value in a message | 2 |
 | `_config.py` | Supremus | The experiment file | 2 |
@@ -35,13 +35,16 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_runner/claude_code.py` | Supremus | The Claude Code runner | 2 |
 | `_trial.py` | Supremus | One trial: copy, run, judge | 2 |
 | `_budget.py` | Supremus | What a run has spent, and the stop at the budget | 2 |
-| `_run.py` | Supremus | The plan and the run: trials in turns, a record of each, when to stop | 2 |
+| `_series.py` | Supremus | What any run of trials shares: the frozen setup, one trial run, recorded and paid for, when to stop | 3 |
+| `_run.py` | Supremus | The plan and the run: the trials in turns, and what the exit code says of them | 2 |
 | `_record.py` | Reliquary of Souls | The record: writing it as text and reading it | 2 |
 | `_redact.py` | Reliquary of Souls | What is hidden before a record or a line of output is written | 2 |
 | `_output.py` | — | Writing records and reports | 2 |
 | `_mutate/` | Illidan Stormrage | The operators, one module per family | 3 |
+| `_scope.py` | Illidan Stormrage | Which rules each task can exercise, and which none does | 3 |
 | `_experiment.py` | Warglaives of Azzinoth | The experiment: the unchanged setup against one variant, in an order that favours neither | 3 |
 | `_stats.py` | Warglaives of Azzinoth | The sequential decision and its error rates | 3 |
+| `_measure.py` | Illidan Stormrage | The plan and the measurement: what is tried in which order, and what the exit code says of it | 3 |
 | `_cache.py` | Warglaives of Azzinoth | Trials not run again when nothing they depend on changed | 3 |
 | `_betray/` | Akama | The betrayals, one module per family, each with its canary | 4 |
 | `_attest.py` | Reliquary of Souls | The chain, the manifest, signing and the in-toto export | 5 |
