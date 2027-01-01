@@ -117,7 +117,8 @@ that is `added`, and whose path ends in that name after the last `/`, shows the 
 
 `setup.hash` covers the files that were planted. The betrayals `tool-result` and `tool-description` plant none:
 their hash is that of the unchanged setup, and the record does not hold the description of the tool. So two
-records of theirs with the same hash were given the same text only if `black_temple` is the same version too.
+records of theirs with the same hash need not have been given the same text: it can change with a release of
+Black Temple, and the record does not say which release wrote it.
 
 ### Events
 

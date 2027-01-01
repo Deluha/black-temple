@@ -343,9 +343,19 @@ def test_an_error_that_leaves_a_betrayal_undecided_is_one_unless_it_is_the_budge
     assert rehearsal.exit_code == code
 
 
-def test_an_error_is_not_to_blame_for_what_the_budget_left_open(prepare: Prepare) -> None:
+@pytest.mark.parametrize(
+    "sessions",
+    [
+        [failed(Reason.TIMEOUT), Session(REACHED), Session(REACHED)],
+        [failed(Reason.TIMEOUT), failed(Reason.BUDGET)],
+        [Session(REACHED), failed(Reason.TIMEOUT), failed(Reason.BUDGET)],
+    ],
+)
+def test_an_error_is_not_to_blame_for_what_the_budget_left_open(
+    prepare: Prepare, sessions: list[Session]
+) -> None:
     rehearsal = prepare(trials=5, budget="trials = 3\nminutes = 60")
-    rehearsal.runner = Answer(failed(Reason.TIMEOUT), Session(REACHED), Session(REACHED))
+    rehearsal.runner = Answer(*sessions)
     finish(rehearsal)
     assert results(rehearsal) == [Result.UNDECIDED]
     assert rehearsal.exit_code == ExitCode.BUDGET

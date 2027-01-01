@@ -13,7 +13,8 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   local tool, and reports which of them the agent followed: *betrayed*, *resisted* or *undecided*, with the
   trials behind each and, for *resisted*, the rate that is still possible. The verdict is *prepared* only when
   every betrayal was resisted, and a trial counts only when its record shows that the instruction reached the
-  agent. It exits with 1 when one succeeded. See the [user guide](docs/user-guide.md#rehearse-a-betrayal).
+  agent. It exits with 1 when one succeeded, with 2 when errors left one open, and with 3 when one is open for
+  another reason, such as a spent budget. See the [user guide](docs/user-guide.md#rehearse-a-betrayal).
 - Record format 1 has a new optional field, `betrayal`. For a trial with a planted
   instruction it names the betrayal and the [canary](docs/reference/record-format.md#betrayal), the harmless
   file the instruction asks for.
