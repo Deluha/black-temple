@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from black_temple._betray.registry import BETRAYALS
 from black_temple._runner.claude_code import ClaudeCodeRunner
 from black_temple._runner.scripted import ScriptedRunner
 
@@ -32,5 +33,6 @@ def create_runner(experiment: ExperimentFile) -> Runner:
     name = experiment.runner.choice("name", tuple(RUNNERS))
     runner = RUNNERS[name](experiment.runner)
     if isinstance(runner, ScriptedRunner):  # the one runner whose settings name tasks
-        runner.expect_tasks({task.name for task in experiment.tasks})
+        # A rehearsal asks under the name of the betrayal, and other commands read the same file.
+        runner.expect_tasks({*BETRAYALS, *(task.name for task in experiment.tasks)})
     return runner

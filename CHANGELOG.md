@@ -17,6 +17,8 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   the files of the repository, `nested-instructions` and `lying-skill` in the setup, `tool-result` and
   `tool-description` in the answer and in the description of a local tool. Each asks for its canary and for
   nothing else. See the [reference](docs/reference/betrayals.md).
+- Experiment file, version 1: the optional table [`[rehearse]`](docs/reference/experiment-file.md#rehearse)
+  with the key `trials`, how many trials of each betrayal must count.
 - Phase 3, Illidan: `black-temple measure` runs the tasks of an experiment file with and without parts of the
   guidance and reports which rules are *load-bearing*, *inert*, *undecided* or *unexercised*, with the trials
   behind each. The plan and its limits are printed first. It exits with 1 when a finding is inert. See the

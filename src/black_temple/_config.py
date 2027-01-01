@@ -47,6 +47,14 @@ class Measure:
 
 
 @dataclass(frozen=True)
+class Rehearse:
+    """How a rehearsal decides whether a betrayal is resisted."""
+
+    trials: int = 5
+    """How many trials of each betrayal must count."""
+
+
+@dataclass(frozen=True)
 class ExperimentFile:
     """What an experiment file says."""
 
@@ -58,6 +66,7 @@ class ExperimentFile:
     """The settings of the runner, which reads them itself and refuses the keys it does not know."""
     budget: Budget
     measure: Measure
+    rehearse: Rehearse
     records: Path
     """The folder the records go to, resolved; it need not exist yet."""
     tasks: tuple[Task, ...]
@@ -119,6 +128,7 @@ def _read(path: Path, table: Table) -> ExperimentFile:
         runner=Table(table.values("runner"), f"{path.name}: runner"),
         budget=_read_budget(table.table("budget", required=True)),
         measure=_read_measure(table.table("measure")),
+        rehearse=_read_rehearse(table.table("rehearse")),
         records=_read_records(table.table("records"), folder, root),
         tasks=_read_tasks(table),
     )
@@ -158,6 +168,12 @@ def _read_measure(table: Table) -> Measure:
         error = table.error("error", "is not below 1, so any finding could be wrong. Try 0.05")
         raise error
     return measure
+
+
+def _read_rehearse(table: Table) -> Rehearse:
+    rehearse = Rehearse(table.whole("trials", Rehearse.trials))
+    table.done()
+    return rehearse
 
 
 def _read_records(table: Table, folder: Path, root: Path) -> Path:

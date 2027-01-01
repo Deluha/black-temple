@@ -13,7 +13,8 @@ if TYPE_CHECKING:
     from black_temple._judge import Judge
 
 _NAME = re.compile(r"[a-z0-9-]{1,64}")
-_TIMEOUT = 300.0
+DEFAULT_TIMEOUT = 300.0
+"""Seconds a trial may take where the task does not say."""
 
 
 @dataclass(frozen=True)
@@ -45,7 +46,7 @@ def read_task(table: Table) -> Task:
         name=name,
         prompt=table.text("prompt"),
         trials=table.whole("trials", 1),
-        timeout=table.number("timeout", _TIMEOUT),
+        timeout=table.number("timeout", DEFAULT_TIMEOUT),
         judges=tuple(read_judge(item) for item in table.tables("judges")),
         rules=_read_rules(table),
     )

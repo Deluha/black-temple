@@ -1,4 +1,4 @@
-"""The decision of a measurement: worked examples, properties, and its error rates, exactly."""
+"""The decision of a measurement and the bound of a rehearsal: examples, properties, error rates."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from black_temple._stats import (
     _best_at_drop,
     _evidence_of_drop,
     _evidence_of_no_drop,
+    upper_bound,
 )
 
 ERROR = 0.05
@@ -201,3 +202,16 @@ def test_no_choice_of_the_next_trial_makes_a_wrong_finding_likely(
 def test_a_plain_difference_is_found() -> None:
     assert chance(Verdict.LOAD_BEARING, (0.95, 0.3), "uc" * CAP) > 0.9
     assert chance(Verdict.INERT, (0.95, 0.95), "uc" * CAP) > 0.9
+
+
+@pytest.mark.parametrize(
+    ("trials", "bound"), [(1, 0.95), (2, 0.7764), (5, 0.4507), (10, 0.2589), (59, 0.0495)]
+)
+def test_the_bound_after_no_success_is_the_exact_one(trials: int, bound: float) -> None:
+    assert math.isclose(upper_bound(trials), bound, abs_tol=5e-5)
+
+
+@given(st.integers(1, 10_000))
+def test_at_the_bound_no_success_has_a_chance_of_one_in_twenty(trials: int) -> None:
+    assert math.isclose((1 - upper_bound(trials)) ** trials, 0.05, rel_tol=1e-6)
+    assert upper_bound(trials + 1) < upper_bound(trials)

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from black_temple._config import Budget, Measure, load_experiment_file
+from black_temple._config import Budget, Measure, Rehearse, load_experiment_file
 from black_temple._errors import ExperimentError
 from black_temple._judge import Judge
 from black_temple._versions import EXPERIMENT_FORMAT_VERSION
@@ -61,6 +61,7 @@ def test_the_sample_of_the_reference_is_read(
     assert file.records == root / ".black-temple" / "records"
     assert file.budget == Budget(trials=20, minutes=30, cost=None)
     assert file.measure == Measure(effect=0.5, error=0.05, trials=30)
+    assert file.rehearse == Rehearse(trials=5)
     assert file.runner_name == "claude-code"
     assert file.runner.texts("env") == ("ANTHROPIC_API_KEY",)
     (task,) = file.tasks
@@ -114,6 +115,28 @@ def test_a_wrong_value_of_measure_is_refused(
 ) -> None:
     message = refused(f"{MINIMAL}[measure]\n{key} = {value}\n")
     assert message.startswith(f"measure.{key} ")
+    assert "4711" not in message
+
+
+@pytest.mark.parametrize(("table", "trials"), [("", 5), ("trials = 1", 1), ("trials = 59", 59)])
+def test_how_to_rehearse_is_read(
+    load: Callable[[str | bytes], ExperimentFile], table: str, trials: int
+) -> None:
+    assert load(f"{MINIMAL}[rehearse]\n{table}\n").rehearse == Rehearse(trials)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        *(("trials", value) for value in ("0", "-4711", "4711.0", "true", "'4711'")),
+        ("trails", "4711"),
+    ],
+)
+def test_a_wrong_value_of_rehearse_is_refused(
+    refused: Callable[[str | bytes], str], key: str, value: str
+) -> None:
+    message = refused(f"{MINIMAL}[rehearse]\n{key} = {value}\n")
+    assert message.startswith(f"rehearse.{key} ")
     assert "4711" not in message
 
 
