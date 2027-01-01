@@ -27,12 +27,29 @@ from black_temple._console import Line
 from black_temple._exit_codes import ExitCode
 from black_temple._findings import shorten
 from black_temple._judge import Outcome
-from black_temple._measure import KINDS, UNEXERCISED, Measurement, plan
+from black_temple._measure import (
+    KINDS,
+    NO_EFFECT,
+    ONLY_TOGETHER,
+    PICKED_LATER,
+    UNEXERCISED,
+    Measurement,
+    passed,
+    plan,
+)
 from black_temple._mutate.registry import OPERATORS
 from black_temple._redact import Secrets
-from black_temple._report import measurement_report
+from black_temple._report import (
+    NOT_TRIED,
+    REFUSED,
+    REFUSED_ALONE,
+    UNSUITED,
+    measurement_report,
+    why_not_tried,
+)
 from black_temple._runner.contract import Reason
 from black_temple._runner.registry import create_runner
+from black_temple._series import CORRECT_ERRORS
 from black_temple._stats import Verdict
 from black_temple._text import count
 
@@ -164,28 +181,26 @@ def _findings(measurement: Measurement, show: Show) -> Iterator[Line]:
             yield _row(kind, more)
     if missed := len(attempts) - len(reached):
         yield _row(Verdict.UNDECIDED, f"{count(missed, 'change')} not reached")
-    stuck = "the operator cannot change {them} without changing another rule"
-    for group, rules, why in (
-        (UNEXERCISED, measurement.plan.unexercised, "no task names {them}"),
-        ("not tried", measurement.plan.unsuited, "the operator has nothing to change in {them}"),
-        ("not tried", measurement.refused, f"{stuck}, or no copy has the file"),
-        ("not tried alone", measurement.refused_alone, stuck),
+    for why, rules in (
+        (UNEXERCISED, measurement.plan.unexercised),
+        (UNSUITED, measurement.plan.unsuited),
+        (REFUSED, measurement.refused),
+        (REFUSED_ALONE, measurement.refused_alone),
     ):
-        yield from _files(group, rules, why, show)
+        yield from _files(why, rules, show)
     if any(attempt.verdict is Verdict.INERT for attempt in attempts):
-        yield Line(
-            "Inert means that no effect was found on these tasks, never that a rule is useless."
-        )
+        yield Line(NO_EFFECT)
 
 
 def _row(kind: str, text: str) -> Line:
     return Line(f"{kind:{_WIDTH}}  {text}")
 
 
-def _files(kind: str, rules: Mapping[str, int], why: str, show: Show) -> Iterator[Line]:
-    """Yield a line for each file with the number of its rules and what is said of them."""
+def _files(why: str, rules: Mapping[str, int], show: Show) -> Iterator[Line]:
+    """Yield a line for each file with the number of its rules and why they were not tried."""
+    kind = NOT_TRIED[why]
     for path, number in islice(rules.items(), LISTED):
-        reason = why.format(them="it" if number == 1 else "them")
+        reason = why_not_tried(why, number)
         yield _row(kind, f"{shorten(show(path))}  {count(number, 'rule')}: {reason}")
     if len(rules) > LISTED:
         yield _row(kind, f"... and {len(rules) - LISTED} more files")
@@ -204,28 +219,16 @@ def _block(measurement: Measurement, attempt: Attempt, show: Show) -> Iterator[L
     is_open = attempt.verdict is Verdict.UNDECIDED
     for comparison in attempt.comparisons:
         if is_open or comparison.changed:
-            yield Line(f"  {show(comparison.task.name)}: {_counts(comparison)}")
+            sides = (comparison.unchanged, comparison.changed)
+            trials = passed(*([trial.outcome for trial in side] for side in sides))
+            yield Line(f"  {show(comparison.task.name)}: {trials}")
         # In a finding that another task has settled, only trials without a judgement matter.
         if comparison.left_open_by_errors(measurement.cap) or (
             is_open and comparison.verdict is Verdict.UNDECIDED
         ):
             yield Line(f"    {_why_undecided(measurement, comparison)}")
     if attempt.is_redundant:
-        yield Line(
-            "  Each of its rules alone is inert: they matter only together or with their heading, "
-            "so remove at most one."
-        )
-
-
-def _counts(comparison: Comparison) -> str:
-    unchanged, changed = comparison.sides
-    ended = len(comparison.unchanged) + len(comparison.changed)
-    errors = ended - unchanged.trials - changed.trials
-    more = f", {count(errors, 'error')}" if errors else ""
-    return (
-        f"{unchanged.passed} of {unchanged.trials} passed without the change, "
-        f"{changed.passed} of {changed.trials} with it{more}"
-    )
+        yield Line(f"  Each of its rules alone is inert: {ONLY_TOGETHER}")
 
 
 def _why_undecided(measurement: Measurement, comparison: Comparison) -> str:
@@ -239,7 +242,7 @@ def _why_undecided(measurement: Measurement, comparison: Comparison) -> str:
             for side, trials in sides
             if (errors := sum(trial.outcome is Outcome.ERROR for trial in trials))
         )
-        return f"{lost} could not be judged. Correct what the errors name."
+        return f"{lost} could not be judged. {CORRECT_ERRORS}"
     if comparison.cut:  # before the cap, which would otherwise get the blame for it
         # The trial's own reason is the budget either way; its session says which limit it met.
         failure = measurement.trials[-1].session.failure
@@ -285,10 +288,7 @@ def _account(measurement: Measurement, show: Show, *, narrowed: bool) -> Iterato
             f"{count(replayed, 'trial')} of earlier runs {verb} again; --fresh ignores such trials."
         )
         if narrowed:
-            yield Line(
-                "Rules or tasks picked after seeing earlier findings are judged less strictly than "
-                "error says; --fresh measures them anew."
-            )
+            yield Line(PICKED_LATER)
     if skipped := measurement.skipped:
         verb = "was" if skipped == 1 else "were"
         yield Line(

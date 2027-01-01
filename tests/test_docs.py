@@ -58,6 +58,21 @@ def test_the_measurement_of_the_guide_runs(
     assert findings[: findings.index("Records: ")] in section
 
 
+def test_the_summary_of_the_guide_is_that_of_its_measurement(
+    root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    section = GUIDE[GUIDE.index("## Measure which rules matter") :]
+    sample = re.search(r"```markdown\n(.*?)```.*?```toml\n(.*?)```", section, re.DOTALL)
+    shown = re.search(r"```markdown\n(<!-- .*?)```", section, re.DOTALL)
+    assert sample is not None
+    assert shown is not None
+    (root / "CLAUDE.md").write_text(sample[1], encoding="utf-8")
+    (root / "black-temple.toml").write_text(sample[2], encoding="utf-8")
+    monkeypatch.chdir(root)
+    assert main(["measure", "--format", "markdown"]) == ExitCode.FINDINGS
+    assert capsys.readouterr().out == shown[1]
+
+
 def test_the_rehearsal_of_the_guide_runs(
     root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

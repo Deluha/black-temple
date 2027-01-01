@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -15,6 +16,7 @@ from black_temple.__main__ import main
 from black_temple._commands._reports import FORMS
 from black_temple._exit_codes import ExitCode
 from black_temple._runner.scripted import ScriptedRunner
+from black_temple._summary import summary_text
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -61,6 +63,7 @@ MEASURE = ("measure",)
 REHEARSE = ("rehearse", "--betrayal", "document")
 OUTPUT = ("--output", "report.json")
 JSON = ("--format", "json")
+MARKDOWN = ("--format", "markdown")
 # A C1 control, DEL, a bidirectional override and a letter that a narrow code page lacks.
 ODD = "\x9b\x7f\u202e模"
 
@@ -120,6 +123,41 @@ def test_json_has_standard_output_to_itself(
     # What a trial may cost is said all the same, and nothing else is.
     assert said.err.endswith("Runner: scripted.\n") if command != SURVEY else said.err == ""
     assert "done" not in said.err
+
+
+@each_command
+@pytest.mark.parametrize("encoding", ["utf-8", "cp1252"])
+def test_a_summary_has_standard_output_to_itself(
+    command: tuple[str, ...], encoding: str, capsys: Capture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = io.BytesIO()
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding=encoding, newline="\r\n"))
+        code = main([*command, *MARKDOWN, *OUTPUT, "--output", "report.md"])
+        sys.stdout.flush()
+        shown = raw.getvalue().decode(encoding).replace("\r\n", "\n")
+    assert capsys.readouterr().err.endswith("Runner: scripted.\n" if command != SURVEY else "")
+    assert saved()["exit_code"] == code
+    written = Path("report.md").read_bytes().decode()
+    assert written.startswith(f"<!-- black-temple: {saved()['kind']} -->\n**Black Temple ")
+    if command == MEASURE:  # the only one that shows a heading
+        assert "模" in written
+    assert shown == (written if encoding == "utf-8" else written.replace("模", "\\u6a21"))
+    assert written == summary_text(saved())
+
+
+@each_command
+def test_only_a_summary_is_replaced_by_one(command: tuple[str, ...], capsys: Capture) -> None:
+    file = Path("report.md")
+    mine = "# My project\n\n<!-- black-temple: survey -->\n"
+    file.write_text(mine, encoding="utf-8")
+    assert main([*command, "--output", "report.md"]) == ExitCode.ERROR
+    assert "no report" in capsys.readouterr().err
+    assert file.read_text(encoding="utf-8") == mine
+    file.write_bytes(b"<!-- black-temple: survey -->\r\nAn older one.\r\n")
+    assert main([*command, "--output", "report.md"]) != ExitCode.ERROR
+    assert "The report in report.md will be replaced.\n" in capsys.readouterr().out
+    assert b"older" not in file.read_bytes()
 
 
 @each_command
@@ -370,8 +408,13 @@ def test_a_report_that_appears_during_the_run_is_kept(
 
 def test_an_end_by_the_budget_has_a_report(write: Write) -> None:
     write({"black-temple.toml": FILE.replace("trials = 40", "trials = 1")})
-    assert main([*MEASURE, *OUTPUT]) == ExitCode.BUDGET == saved()["exit_code"]
+    flags = (*OUTPUT, "--output", "report.md", "--task", "fix")
+    assert main([*MEASURE, *flags]) == ExitCode.BUDGET == saved()["exit_code"]
     assert "budget" in saved()["stopped"]
+    summary = Path("report.md").read_text(encoding="utf-8")
+    assert "\n- This covers only what --task or --rule names. " in summary
+    assert "\n- Stopped early: `" in summary
+    assert " not reached, so nothing is known of " in summary
 
 
 def test_an_end_by_errors_has_a_report(write: Write) -> None:

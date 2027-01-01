@@ -12,6 +12,7 @@ from black_temple._findings import shorten
 from black_temple._judge import Outcome
 from black_temple._redact import Secrets
 from black_temple._text import count, dollars
+from black_temple._workspace import WHY_OMITTED
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterator, Sequence
@@ -165,11 +166,7 @@ def not_copied(omitted: Sequence[str]) -> Line:
     # Made printable by the console; cut, because a name can be very long.
     named = ", ".join(shorten(path) for path in omitted[:_OMITTED])
     more = f" and {len(omitted) - _OMITTED} more" if len(omitted) > _OMITTED else ""
-    return Line(
-        f"Not copied: {named}{more}. Nested repositories, virtual environments, folders that tools "
-        "fill, and links that are absolute, lead out of the setup or cannot be made here are no "
-        "part of a trial. If a task needs them, put the files into the setup."
-    )
+    return Line(f"Not copied: {named}{more}. {WHY_OMITTED}")
 
 
 def report(ended: Ended, name: str) -> Iterator[Line]:

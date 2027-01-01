@@ -27,6 +27,9 @@ if TYPE_CHECKING:
     from black_temple._task import Task
     from black_temple._trial import Alteration, Ended
 
+CORRECT_ERRORS = "Correct what the errors name."
+"""What to do where trials that could not be judged left something open."""
+
 _HARNESS_ERRORS = 3  # in a row, after which a series stops
 
 

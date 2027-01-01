@@ -747,6 +747,15 @@ Decided while commit 4 was built (2027-01-01, in the same way):
 - **The form of the JSON.** Every character that is not printable ASCII is escaped, because the report is also
   printed. The values are the same.
 
+Decided while commit 5 was built (2027-01-01, in the same way):
+
+- **The limit** counts bytes of UTF-8, which are never fewer than characters. What does not fit is left out row by
+  row, the most important table last, and the summary says how much.
+- **Errors and narrowed runs.** The summary says so when trials that could not be judged left something open, and
+  a narrowed measurement always carries the caveat on rules picked after seeing findings, because the report does
+  not say whether earlier trials were counted again.
+- **`verify` refuses a summary** and points to the JSON report, which is what it can check.
+
 ### Phase 7 — The Black Temple: release
 
 | Commit | Content |

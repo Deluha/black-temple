@@ -9,7 +9,7 @@ from black_temple._commands._reports import Reports
 from black_temple._config import RECORDS
 from black_temple._console import Line, Style
 from black_temple._exit_codes import ExitCode
-from black_temple._findings import ERROR, KINDS, NOTE
+from black_temple._findings import ERROR, KINDS, NO_ERRORS, NOTE, tally
 from black_temple._redact import Secrets
 from black_temple._report import survey_report
 from black_temple._setup.model import load_setup
@@ -48,10 +48,9 @@ def run_survey(arguments: argparse.Namespace, console: Console) -> ExitCode:
         blocks = list(_sections(errors, limit))
     else:
         console.banner("High Warlord Naj'entus", "the survey")
-        size = f"{count(len(setup.files), 'file')}, {count(len(setup.rules), 'rule')}"
-        notes = count(len(findings) - len(errors), "note")
-        summary = f"{size}: {count(len(errors), 'error')}, {notes}."
-        closing = f"{count(len(errors), 'error')} to fix." if errors else "Nothing to act on."
+        severities = [finding.severity for finding in findings]
+        summary = tally(len(setup.files), len(setup.rules), severities)
+        closing = f"{count(len(errors), 'error')} to fix." if errors else NO_ERRORS
         blocks = [[Line(summary)], *_sections(findings, limit), [Line(closing)]]
     separated = [line for block in blocks for line in (Line(""), *block)]
     with reports.given(lambda: survey_report(setup, findings, code)):

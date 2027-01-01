@@ -15,6 +15,7 @@ from black_temple._findings import shorten
 from black_temple._recheck import read_report, recheck
 from black_temple._record import RecordError
 from black_temple._redact import Secrets
+from black_temple._summary import is_summary
 from black_temple._text import count
 
 if TYPE_CHECKING:
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
 
     from black_temple._attest import Checked, Fault
     from black_temple._console import Console
+    from black_temple._recheck import Report
 
 _LISTED = 20  # problems
 
@@ -43,7 +45,7 @@ def run_verification(arguments: argparse.Namespace, console: Console) -> ExitCod
             "report."
         )
         raise RecordError(message) from err
-    report = None if is_run else read_report(path)
+    report = None if is_run else _report_in(path)
     _expect_flags(arguments, is_report=report is not None)
     if report is not None:
         checked = recheck(report, Path(RECORDS if arguments.records is None else arguments.records))
@@ -61,6 +63,22 @@ def run_verification(arguments: argparse.Namespace, console: Console) -> ExitCod
     if any(not fault.checked for fault in checked.faults):
         return ExitCode.ERROR
     return ExitCode.FINDINGS if checked.faults else ExitCode.NOTHING
+
+
+def _report_in(file: Path) -> Report | None:
+    """Return the report in a file, or None where it may be a record.
+
+    Raises:
+        RecordError: It is a report that cannot be checked, or only the summary of one.
+    """
+    report = read_report(file)
+    if report is None and is_summary(file):
+        message = (
+            f"{file} is a summary for people, and verify checks the JSON report. Name that file, "
+            "which ends in .json."
+        )
+        raise RecordError(message)
+    return report
 
 
 def _expect_flags(arguments: argparse.Namespace, *, is_report: bool) -> None:

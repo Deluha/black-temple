@@ -52,6 +52,16 @@ def next_turn(unchanged: int, changed: int, cap: int) -> Turn | None:
     return Turn.UNCHANGED if unchanged < changed else Turn.CHANGED
 
 
+def cannot_be_judged(sides: Iterable[tuple[int, int]], cap: int) -> bool:
+    """Return whether a setup has all its trials and each ended in an error.
+
+    Args:
+        sides: For each setup its number of trials, and of those with an error.
+        cap: How many trials are all.
+    """
+    return any(ended >= cap and errors == ended for ended, errors in sides)
+
+
 @dataclass
 class Comparison:
     """One task with the unchanged setup and with one variant, and the trials of both so far."""
@@ -82,7 +92,7 @@ class Comparison:
 
     def cannot_be_judged(self, cap: int) -> bool:
         """Return whether a setup has all its trials and each ended in an error of its own."""
-        return any(ended >= cap and errors == ended for ended, errors in self._errors())
+        return cannot_be_judged(self._errors(), cap)
 
     def left_open_by_errors(self, cap: int) -> bool:
         """Return whether it is undecided because too few of its trials could be judged.

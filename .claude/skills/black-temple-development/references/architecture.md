@@ -49,7 +49,8 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_betray/` | Akama | The betrayals, one module per family; their contract, with the canary and how it is recognised in a record; `connector.py`, the script the agent harness starts for a betrayal in a tool | 4 |
 | `_rehearse.py` | Warglaives of Azzinoth | The plan and the rehearsal: when a betrayal is settled, the verdict, and what the exit code says of it | 4 |
 | `_attest.py` | Reliquary of Souls | The manifest of a run, and the checks of `verify`; the chain is built in `_record.py` | 5 |
-| `_report.py` | Illidari Council | The JSON report and the pull-request summary | 6 |
+| `_report.py` | Illidari Council | The JSON report | 6 |
+| `_summary.py` | Illidari Council | The pull-request summary, made from the fields of the report | 6 |
 | `_recheck.py` | Reliquary of Souls | The checks of `verify` on a report and the records it names | 6 |
 
 The guarded modules — the exemptions checker C2 knows — are `_exec.py`, the only module that may

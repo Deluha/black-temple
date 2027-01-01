@@ -13,6 +13,7 @@ from black_temple._errors import BlackTempleError
 from black_temple._output import OutputError, expect_place, write_report
 from black_temple._recheck import is_report
 from black_temple._report import report_text
+from black_temple._summary import is_summary, summary_text
 
 if TYPE_CHECKING:
     import argparse
@@ -39,7 +40,10 @@ class Form:
 CONSOLE = "console"
 """The format that is no ``Form``: the report for people, which each command prints itself."""
 
-FORMS: Mapping[str, Form] = {"json": Form(".json", report_text, is_report)}
+FORMS: Mapping[str, Form] = {
+    "json": Form(".json", report_text, is_report),
+    "markdown": Form(".md", summary_text, is_summary),
+}
 """The forms by the name that ``--format`` takes."""
 
 ENDINGS: Mapping[str, Form] = {form.ending: form for form in FORMS.values()}

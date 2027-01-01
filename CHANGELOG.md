@@ -13,6 +13,9 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   the [report schema](docs/reference/report-schema.md), version 1. `--format json` prints it alone on standard
   output, and `--output FILE` also writes it to a `.json` file, which may replace only an older report. See the
   [user guide](docs/user-guide.md#save-a-report).
+- `--format markdown`, or an `--output` file that ends in `.md`, gives the same result as a summary for people that
+  fits a comment on a pull request: what needs action first, the rest folded. Text from the setup stands in it as
+  code. See the [user guide](docs/user-guide.md#a-summary-for-a-pull-request).
 - `black-temple verify` also checks a report: that each record it names is there and unchanged, that each trial is
   listed as its record has it, and that the verdicts and the exit code follow. `--records` says where the records
   are. It cannot see a trial that the report does not name. See the [user guide](docs/user-guide.md#verify-a-report).

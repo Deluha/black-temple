@@ -36,6 +36,14 @@ REFUSED = "refused"
 REFUSED_ALONE = "refused-alone"
 """They were tried with their section, and cannot be tried alone."""
 
+NOT_TRIED: Mapping[str, str] = {
+    UNEXERCISED: UNEXERCISED,
+    UNSUITED: "not tried",
+    REFUSED: "not tried",
+    REFUSED_ALONE: "not tried alone",
+}
+"""What people read for each reason not to try rules, in the order they read it."""
+
 
 def survey_report(
     setup: Setup, findings: Iterable[Finding], exit_code: ExitCode
@@ -116,6 +124,18 @@ def rehearsal_report(rehearsal: Rehearsal, *, narrowed: bool) -> dict[str, objec
         "settings": {"trials": rehearsal.plan.trials},
         "verdict": rehearsal.verdict,
     }
+
+
+def why_not_tried(reason: str, rules: int) -> str:
+    """Return in words why so many rules were not tried, for one of the reasons above."""
+    them = "it" if rules == 1 else "them"
+    stuck = f"the operator cannot change {them} without changing another rule"
+    return {
+        UNEXERCISED: f"no task names {them}",
+        UNSUITED: f"the operator has nothing to change in {them}",
+        REFUSED: f"{stuck}, or no copy has the file",
+        REFUSED_ALONE: stuck,
+    }[reason]
 
 
 def report_text(fields: Mapping[str, object]) -> str:

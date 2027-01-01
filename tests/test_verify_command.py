@@ -452,6 +452,14 @@ def test_what_is_listed_but_no_record_cannot_be_checked(
         assert "70707" not in line
 
 
+def test_a_summary_is_no_report_to_check(tmp_path: Path, capsys: Capture) -> None:
+    file = tmp_path / "report.md"
+    file.write_text("<!-- black-temple: measurement -->\n**Said.**\n", encoding="utf-8")
+    assert main(["verify", str(file)]) == ExitCode.ERROR
+    said = " ".join(capsys.readouterr().err.split())
+    assert "is a summary for people, and verify checks the JSON report." in said
+
+
 def test_a_record_that_is_none_is_also_compared_with_the_hash(run: Path, capsys: Capture) -> None:
     (run / FIRST).write_bytes(b"{")
     code, lines = verified(capsys, run / FIRST, "--hash", "0" * 64)

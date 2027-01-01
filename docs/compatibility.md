@@ -22,8 +22,9 @@ it is announced.
   release, which the changelog says, so a later rehearsal can come out differently.
 
 Everything else is private and may change in any release: every module or name that starts with an
-underscore, the wording and layout of the console report, the messages of findings and errors, and the
-banner.
+underscore, the wording and layout of the console report and, but for its [first
+line](reference/report-schema.md#summary), of the Markdown summary, the messages of findings and errors,
+and the banner.
 
 ## Version numbers
 

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from black_temple._errors import ExperimentError
 from black_temple._exit_codes import ExitCode
-from black_temple._experiment import Experiment
+from black_temple._experiment import Experiment, side
 from black_temple._findings import shorten
 from black_temple._mutate.registry import OPERATORS
 from black_temple._redact import Secrets
@@ -16,13 +16,14 @@ from black_temple._scope import matching, scope
 from black_temple._setup.discovery import read_text
 from black_temple._setup.model import load_setup
 from black_temple._stats import Decision, Verdict
-from black_temple._text import printable
+from black_temple._text import count, printable
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 
     from black_temple._config import Budget, ExperimentFile
     from black_temple._experiment import Comparison
+    from black_temple._judge import Outcome
     from black_temple._mutate.contract import Operator, Target
     from black_temple._scope import Scope
     from black_temple._setup.model import Setup
@@ -35,6 +36,16 @@ UNEXERCISED = "unexercised"
 
 KINDS: tuple[str, ...] = (Verdict.INERT, Verdict.LOAD_BEARING, Verdict.UNDECIDED, UNEXERCISED)
 """Every kind of finding of a measurement, in the order a report lists them."""
+
+NO_EFFECT = "Inert means that no effect was found on these tasks, never that a rule is useless."
+"""What to say wherever something is inert."""
+ONLY_TOGETHER = "they matter only together or with their heading, so remove at most one."
+"""What it means, and asks for, that a section is load-bearing and each of its rules alone inert."""
+PICKED_LATER = (
+    "Rules or tasks picked after seeing earlier findings are judged less strictly than error says; "
+    "--fresh measures them anew."
+)
+"""What to say where a flag left out rules or tasks and trials of earlier runs may count."""
 
 
 @dataclass(frozen=True)
@@ -182,6 +193,32 @@ def _why_idle(rules: Sequence[Rule], given: Iterable[Rule], operator: Operator) 
     return f"{operator.name} has nothing to change in the rules it exercises"
 
 
+def passed(unchanged: Sequence[Outcome], changed: Sequence[Outcome]) -> str:
+    """Return how often a task passed without a change and with it, by how its trials ended."""
+    without, with_it = side(unchanged), side(changed)
+    errors = len(unchanged) + len(changed) - without.trials - with_it.trials
+    more = f", {count(errors, 'error')}" if errors else ""
+    return (
+        f"{without.passed} of {without.trials} passed without the change, "
+        f"{with_it.passed} of {with_it.trials} with it{more}"
+    )
+
+
+def matter_only_together(section: Verdict, rules: int, alone: Sequence[Verdict]) -> bool:
+    """Return whether a section is load-bearing although each of its rules alone is inert.
+
+    Args:
+        section: What was found of it.
+        rules: How many it has.
+        alone: What was found of those that were tried alone.
+    """
+    return (
+        section is Verdict.LOAD_BEARING
+        and len(alone) == rules
+        and all(verdict is Verdict.INERT for verdict in alone)
+    )
+
+
 def together(comparisons: Iterable[Verdict]) -> Verdict:
     """Return the verdict on a change: one drop is enough, its absence takes all tasks."""
     verdicts = set(comparisons)
@@ -222,11 +259,8 @@ class Attempt:
 
         They then matter only together, or with their heading, which goes with them.
         """
-        return (
-            self.verdict is Verdict.LOAD_BEARING
-            and len(self.parts) == len(self.item.target.rules)
-            and all(part.verdict is Verdict.INERT for part in self.parts)
-        )
+        parts = [part.verdict for part in self.parts]
+        return matter_only_together(self.verdict, len(self.item.target.rules), parts)
 
 
 @dataclass

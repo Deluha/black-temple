@@ -250,6 +250,9 @@ nothing, and so are the rest of the fields, such as `not_tried` and `stopped`. T
 
 ## Summary
 
-The Markdown summary is for people, not for programs. Its first line is the only part that stays the same
-across releases: `<!-- black-temple: KIND -->`, with the `kind` of the report. A workflow can find its own comment by
-it. Markdown does not show the line.
+`--format markdown`, or a file for `--output` that ends in `.md`, gives the
+[summary](../user-guide.md#a-summary-for-a-pull-request): Markdown made from the fields of the report. Only
+what it says of a betrayal, and how many there are, comes from the release. It is for people, not for programs,
+and its text is not a format to parse. Its first line is the only part that stays the same across releases:
+`<!-- black-temple: KIND -->`, with the `kind` of the report. A workflow can find its own comment by it, and
+`--output` replaces a `.md` file only if it starts with exactly this line. Markdown does not show the line.

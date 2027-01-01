@@ -33,6 +33,13 @@ from black_temple._text import newlines
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 
+WHY_OMITTED = (
+    "Nested repositories, virtual environments, folders that tools fill, and links that are "
+    "absolute, lead out of the setup or cannot be made here are no part of a trial. If a task "
+    "needs them, put the files into the setup."
+)
+"""What to say of the paths that a ``Snapshot`` names as ``omitted``."""
+
 _PREFIX = "black-temple-"
 _CACHE = "__pycache__"
 _NUL = "\0"

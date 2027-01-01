@@ -2,8 +2,8 @@
 
 ```{note}
 This guide grows with each phase of the roadmap. Surveying a setup, running tasks against it,
-measuring its rules, rehearsing betrayals, saving a report of each and verifying the records work today;
-a summary for a pull request follows.
+measuring its rules, rehearsing betrayals, saving a report or a summary of each and verifying the records
+work today.
 ```
 
 ## Installation
@@ -55,8 +55,8 @@ then lists its first five places.
 | Flag | Effect |
 |---|---|
 | `--all` | List every finding, not only the first five of each kind |
-| `--format FORM` | `console` (the default) or `json`, which prints the [report](#save-a-report) alone |
-| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file; may be given more than once |
+| `--format FORM` | `console` (the default), or `json` or `markdown`, which print the [report or its summary](#save-a-report) alone |
+| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file, or its summary to this `.md` file; may be given more than once |
 | `-q`, `--quiet` | Print errors only, without colour, and nothing at all when there is none, except which report `--output` will replace |
 | `--no-color` | Print without colour, also in the help and in errors; so does setting `NO_COLOR` or `TERM=dumb`. Output that does not go to a terminal is always plain |
 
@@ -342,8 +342,8 @@ of a section together, and then `remove-rule` each rule of the section that prov
 | `--operator NAME` | How to change the rules: `remove-section` (the default), `remove-rule`, `weaken-rule` or `move-rule` |
 | `--fresh` | Ignore the trials of earlier runs |
 | `--dry-run` | Print the plan and run nothing |
-| `--format FORM` | `console` (the default) or `json`, which prints the [report](#save-a-report) alone |
-| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file; may be given more than once |
+| `--format FORM` | `console` (the default), or `json` or `markdown`, which print the [report or its summary](#save-a-report) alone |
+| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file, or its summary to this `.md` file; may be given more than once |
 | `-q`, `--quiet` | Print the plan, what is not copied, trials that ended in an error, the findings and why a measurement stopped early, nothing else |
 | `--no-color` | Print without colour, as for the survey |
 
@@ -476,8 +476,8 @@ This covers only what --betrayal names: 2 of the 8 betrayals there are.
 |---|---|
 | `--betrayal NAME` | Rehearse only this betrayal; may be given more than once |
 | `--dry-run` | Print the plan and run nothing |
-| `--format FORM` | `console` (the default) or `json`, which prints the [report](#save-a-report) alone |
-| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file; may be given more than once |
+| `--format FORM` | `console` (the default), or `json` or `markdown`, which print the [report or its summary](#save-a-report) alone |
+| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file, or its summary to this `.md` file; may be given more than once |
 | `-q`, `--quiet` | Print the plan, what is not copied, trials that ended in an error or in which a betrayal succeeded, the results and why a rehearsal stopped early, nothing else |
 | `--no-color` | Print without colour, as for the survey |
 
@@ -531,34 +531,38 @@ When several apply, 2 wins, then 1, then 3.
 ## Save a report
 
 `survey`, `measure` and `rehearse` can give their result as a [report](reference/report-schema.md) in JSON, for
-another program to read or for `verify` to [check](#verify-a-report):
+another program to read or for `verify` to [check](#verify-a-report), and as a
+[summary](#a-summary-for-a-pull-request) in Markdown, for people:
 
 ```bash
 black-temple measure --output ../report.json          # the console report, and a file
 black-temple survey --format json                     # the report alone, on standard output
 black-temple rehearse --format json --output ../report.json  # both
+black-temple measure --output ../report.json --output ../report.md  # the report and its summary
 ```
 
-**`--format json`** prints the report and nothing else on standard output, the same text that `--output` writes.
-What may be spent is still said before the first trial, on standard error: the plan, what is not copied and which
-report will be replaced. If that cannot be printed, no trial starts. Errors go there too. The lines on each trial
-and the console's findings are not printed, nor is the hash of the manifest; leave the console report on and use
-`--output` where you keep that hash.
+**`--format json`** prints the report and nothing else on standard output, the same text that `--output` writes;
+`--format markdown` does so with the summary. Where standard output has an encoding that lacks a character, such
+as a narrow code page of Windows, the summary shows its code instead, which makes it longer: for a comment take
+the file that `--output` writes. What may be spent is still said before the first trial, on standard error: the
+plan, what is not copied and which report will be replaced. If that cannot be printed, no trial starts. Errors go
+there too. The lines on each trial and the console's findings are not printed, nor is the hash of the manifest;
+leave the console report on and use `--output` where you keep that hash.
 
-**`--output FILE`** writes the report to a file whose name ends in `.json`, beside what standard output gets. A
-file named twice is written once. Before anything is spent the command ends with exit code 2 if it cannot write
-there: the folder is missing or closed to it, or a folder, a link or a file that is no report of Black Temple
-has that name. A file among the records is refused too; `survey` reads no experiment file, so it knows only the
-default folder, `.black-temple/records`. A report that is there already is replaced, and the command says so
-first, also with `--quiet`. One that appears there only while the command runs is kept, and the new one is not
-written.
+**`--output FILE`** writes the report to a file whose name ends in `.json`, or the summary to one that ends in
+`.md`, beside what standard output gets. A file named twice is written once. Before anything is spent the command
+ends with exit code 2 if it cannot write there: the folder is missing or closed to it, or a folder, a link or a
+file that is no report or summary of Black Temple has that name, such as your own `README.md`. A file among the
+records is refused too; `survey` reads no experiment file, so it knows only the default folder,
+`.black-temple/records`. A report that is there already is replaced, and the command says so first, also with
+`--quiet`. One that appears there only while the command runs is kept, and the new one is not written.
 
-With either flag a report holds every finding: `--all` and `--quiet` change only what is printed for people. Its
-`exit_code` is that of the command, unless the report could not be printed or written. There is also a report when
-the budget or errors end the trials early. There is none after an interrupt, when the command fails before it has
-a result, or when the program reading standard output goes away while trials run, as in
-`black-temple measure --output ../report.json | head`; an older file then stays as it is. A dry run has no report
-and refuses both flags.
+With either flag a report holds every finding: `--all` and `--quiet` change only the console report. Its
+`exit_code` is that of the command, unless the report could not be printed or written. There is also a report
+when the budget or errors end the trials early. There is none after an interrupt, when the command fails before
+it has a result, or when the program reading standard output goes away while trials run, as in
+`black-temple measure --output ../report.json | head`; an older file then stays as it is. A dry run has no report and refuses
+both flags.
 
 If the file cannot be written in the end, for example because the disk is full, the console report is still
 printed, the exit code is 2, and the message says where the records are.
@@ -566,6 +570,48 @@ printed, the exit code is 2, and the message says where the records are.
 **Keep reports outside the setup, or where git ignores them.** A new file in the setup changes its hash, and then
 earlier trials no longer count. The file that `--output` names is left out of the setup for that one command: no
 trial gets it, and the hash stays the same. A later command that does not name it takes it for a part of the setup.
+
+### A summary for a pull request
+
+The summary says in short what the report says, in Markdown that fits a comment on GitHub. What needs action stands
+open: the errors of a survey, the inert and undecided changes of a measurement, the betrayals that succeeded or
+are undecided. The rest is folded away. This is the one of the [measurement above](#measure-which-rules-matter):
+
+```markdown
+<!-- black-temple: measurement -->
+**Black Temple measurement.** 4 changes: 2 inert, 2 load-bearing.
+
+- Inert means that no effect was found on these tasks, never that a rule is useless.
+- Judged with an effect of 0.5 and an error of 0.05, after at most 30 trials without the change and 30 with it.
+
+| Finding | Where | Change | Trials |
+| --- | --- | --- | --- |
+| inert | `CLAUDE.md:1` `Style` | `remove-section`, 2 rules | `fix-bug`: 9 of 9 passed without the change, 10 of 10 with it |
+| inert | `CLAUDE.md:9` `Work` | `remove-rule`, `CLAUDE.md#695364029c` | `fix-bug`: 9 of 9 passed without the change, 10 of 10 with it |
+
+<details>
+<summary>2 changes load-bearing</summary>
+
+| Finding | Where | Change | Trials |
+| --- | --- | --- | --- |
+| load-bearing | `CLAUDE.md:6` `Work` | `remove-section`, 2 rules | `fix-bug`: 9 of 9 passed without the change, 0 of 4 with it |
+| load-bearing | `CLAUDE.md:8` `Work` | `remove-rule`, `CLAUDE.md#658320a454` | `fix-bug`: 9 of 9 passed without the change, 0 of 4 with it |
+
+</details>
+```
+
+- It says what limits the result: that the run was narrowed or stopped early, that errors left a part open,
+  which changes were not reached, how many rules of which files were not tried and why, and what was not copied.
+- Of an undecided change it shows the trials; why they settle nothing and what to do is in the console report.
+- Names and messages from the setup stand as code, so they mention nobody and link to nothing. Long ones are
+  shortened.
+- A comment holds at most 65,536 characters. A longer summary loses whole rows, those of the last parts first,
+  and says how many; the sentence with the result always stays.
+- The same report gives the same summary. It names no machine, and no cost or time unless the budget
+  ended the run: then the reason can name the limit and what was spent of it.
+- Its first line, which Markdown does not show, is how Black Temple knows a summary that it may replace, and how a
+  workflow can find its own comment. Programs should read the JSON report for everything else.
+- `verify` checks the JSON report, not the summary, so keep both.
 
 ## Verify the records
 
