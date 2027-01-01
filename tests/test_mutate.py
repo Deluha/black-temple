@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
-import time
 from collections import Counter
+from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from hypothesis import given
@@ -21,6 +22,9 @@ from black_temple._setup.markdown import (
     tags,
 )
 from black_temple._setup.rules import normalise, outline, split
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 MOVE_RULE = OPERATORS["move-rule"]
 REMOVE_RULE = OPERATORS["remove-rule"]
@@ -575,16 +579,20 @@ def test_weakening_any_rule_keeps_what_every_rule_says(text: str) -> None:
         "*,",
     ],
 )
-def test_weakening_a_hostile_rule_takes_linear_time(unit: str) -> None:
-    start = time.process_time()
-    WEAKEN_RULE.targets("a.md", "- " + unit * (100_000 // len(unit)))
-    assert time.process_time() - start < 10
+def test_weakening_a_hostile_rule_takes_linear_time(
+    check_linear: Callable[..., None], unit: str
+) -> None:
+    def text(size: int) -> str:
+        return "- " + unit * (size // len(unit))
+
+    check_linear(partial(WEAKEN_RULE.targets, "a.md"), text, 100_000)
 
 
-def test_weakening_a_long_run_of_stars_takes_linear_time() -> None:
-    start = time.process_time()
-    WEAKEN_RULE.targets("a.md", "- x " + "*" * 400_000 + "b")
-    assert time.process_time() - start < 10
+def test_weakening_a_long_run_of_stars_takes_linear_time(check_linear: Callable[..., None]) -> None:
+    def text(size: int) -> str:
+        return "- x " + "*" * size + "b"
+
+    check_linear(partial(WEAKEN_RULE.targets, "a.md"), text, 400_000)
 
 
 @pytest.mark.parametrize(

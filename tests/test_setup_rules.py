@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import re
-import time
+from functools import partial
+from typing import TYPE_CHECKING
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from black_temple._setup.rules import Rule, normalise, outline, split
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 R4 = "**R4** No files the user didn't ask for; every test lives under `tests/`."
 LINES = (
@@ -403,13 +407,12 @@ def test_editing_one_rule_leaves_the_others_alone(
         *("@a\\ <b> ", "@a\\ <!--> ", "<!--> ", "<b\n>\n  ", "- <!--\n  --> @a\n"),
     ],
 )
-def test_a_hostile_file_takes_linear_time(unit: str) -> None:
-    # What stands at the end keeps it from being markup alone, after all of it was read as such.
-    text = "- " + unit * (200_000 // len(unit)) + "x"
-    start = time.process_time()
-    split("a.md", text)
-    # Quadratic work on 200 kB takes far longer. Processor time leaves out what else is running.
-    assert time.process_time() - start < 10
+def test_a_hostile_file_takes_linear_time(check_linear: Callable[..., None], unit: str) -> None:
+    def text(size: int) -> str:
+        # The end keeps it from being markup alone, after all of it was read as such.
+        return "- " + unit * (size // len(unit)) + "x"
+
+    check_linear(partial(split, "a.md"), text, 200_000)
 
 
 @pytest.mark.parametrize(

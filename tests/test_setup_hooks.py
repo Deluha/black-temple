@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import json
 import time
+from typing import TYPE_CHECKING
 
 import pytest
 
 from black_temple import _errors
 from black_temple._setup.hooks import StartedScript, started_scripts
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 SECRET = "sk-hunter2"  # noqa: S105  # planted, to prove that no message repeats it
 
@@ -450,11 +454,8 @@ def test_the_message_for_invalid_json_names_the_line() -> None:
         "x/a.sh; [ $? = 0 ]; ",
     ],
 )
-def test_a_hostile_command_is_read_quickly(unit: str) -> None:
-    command = unit * (130_000 // len(unit))
-    start = time.process_time()
-    scripts(command)
-    assert time.process_time() - start < 10
+def test_a_hostile_command_is_read_quickly(check_linear: Callable[..., None], unit: str) -> None:
+    check_linear(scripts, lambda size: unit * (size // len(unit)), 130_000)
 
 
 def test_many_different_fallbacks_are_read_quickly() -> None:

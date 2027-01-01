@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 import unicodedata
 from typing import TYPE_CHECKING, Literal
 
@@ -622,17 +621,10 @@ def test_a_target_becomes_a_path_inside_the_root(
         *("{%\n", "<a\n", "\n[a", "\n[a]: b (", "\n[a]:", "\n</a>"),
     ],
 )
-def test_a_hostile_line_takes_linear_time(read: Callable[[str], object], unit: str) -> None:
-    def seconds(size: int) -> float:
-        text = "# " + unit * (size // len(unit))
-        start = time.process_time()
-        read(text)
-        return time.process_time() - start
-
-    # A slow machine, or a run that measures coverage, may need longer than the limit. Then the
-    # growth decides: from a quarter of the text, linear work takes 4 times as long, quadratic 16.
-    whole = seconds(200_000)
-    assert whole < 10 or whole < 9 * seconds(50_000)
+def test_a_hostile_line_takes_linear_time(
+    check_linear: Callable[..., None], read: Callable[[str], object], unit: str
+) -> None:
+    check_linear(read, lambda size: "# " + unit * (size // len(unit)), 200_000)
 
 
 @pytest.mark.parametrize(
@@ -674,32 +666,30 @@ def test_looking_for_tags_and_definitions_never_raises(text: str) -> None:
     assert all(1 <= line <= count for line in markdown.link_definitions(text))
 
 
-def test_many_names_before_the_end_of_a_box_take_linear_time() -> None:
-    start = time.process_time()
-    markdown.anchors("::: a\n" * 33_000 + ":::")
-    assert time.process_time() - start < 10
+def test_many_names_before_the_end_of_a_box_take_linear_time(
+    check_linear: Callable[..., None],
+) -> None:
+    check_linear(markdown.anchors, lambda count: "::: a\n" * count + ":::", 33_000)
 
 
 @pytest.mark.parametrize("unit", ["_", "1", "_1", "_1 "])
-def test_a_long_heading_that_comes_twice_takes_linear_time(unit: str) -> None:
-    title = f"# _1{unit * 60_000}a\n"
-    start = time.process_time()
-    markdown.anchors(title * 2)
-    assert time.process_time() - start < 10
+def test_a_long_heading_that_comes_twice_takes_linear_time(
+    check_linear: Callable[..., None], unit: str
+) -> None:
+    check_linear(markdown.anchors, lambda count: f"# _1{unit * count}a\n" * 2, 60_000)
 
 
 @pytest.mark.parametrize("unit", [" ", "> ", "a ", " #", ":name: "])
-def test_a_long_option_takes_linear_time(unit: str) -> None:
-    line = unit * 60_000
-    start = time.process_time()
-    markdown.anchors(f"{line}\n:name: {line}")
-    assert time.process_time() - start < 10
+def test_a_long_option_takes_linear_time(check_linear: Callable[..., None], unit: str) -> None:
+    check_linear(markdown.anchors, lambda count: f"{unit * count}\n:name: {unit * count}", 60_000)
 
 
-@pytest.mark.parametrize("opening", ["> " * 30_000, "- " * 30_000, "- > " * 15_000, "1. " * 30_000])
+@pytest.mark.parametrize("opening", ["> > ", "- - ", "- > ", "1. 1. "])
 @pytest.mark.parametrize("line", ["\n", "a\n", " a\n", ">\n", "- a\n", "> a\n", "\n    a\n"])
-def test_many_lines_below_a_deep_nesting_take_linear_time(opening: str, line: str) -> None:
-    text = f"{opening}a\n" + line * 30_000
-    start = time.process_time()
-    markdown.links(text)
-    assert time.process_time() - start < 10
+def test_many_lines_below_a_deep_nesting_take_linear_time(
+    check_linear: Callable[..., None], opening: str, line: str
+) -> None:
+    def text(count: int) -> str:
+        return opening * (count // 2) + "a\n" + line * count
+
+    check_linear(markdown.links, text, 30_000)
