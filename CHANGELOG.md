@@ -12,7 +12,9 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 - Phase 3, Illidan: the contract of the mutation operators and the first one, `remove-rule`, which takes one
   rule out of a guidance file and leaves every other rule as it was. An experiment gives a task to the
   setup with and without such a change, in turns, and stops when a sequential test with stated error rates
-  calls the change *load-bearing* or *inert*. No command uses them yet. See the
+  calls the change *load-bearing* or *inert*. A trial of an earlier run counts again when nothing it depends
+  on has changed, as its [record](docs/reference/record-format.md#when-a-record-counts-again) tells. No
+  command uses them yet. See the
   [reference](docs/reference/operators.md).
 - Record format 1 has a new optional field, `variant`: for a trial of a changed setup it names the operator
   and the rules it changed.

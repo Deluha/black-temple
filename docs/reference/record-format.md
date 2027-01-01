@@ -174,6 +174,39 @@ Ordinary text may be hidden as well: `password: str` in a program reads `passwor
 
 Look at a record before you publish it.
 
+## When a record counts again
+
+The records are also a cache: a trial of an earlier run need not be run and paid for again while nothing it
+depends on has changed. This is for the command `black-temple measure`, which is still to come: this release
+writes the records and does not read them back.
+
+A record in the folder of a run counts again when all of this holds:
+
+- its `outcome` is `passed` or `failed`; an error is tried again;
+- `task.hash` and `setup.hash` are those of the trial to run, and so is the `operator` of the `variant`, or
+  neither has one;
+- the `name` and the `settings` of the `runner` are the same;
+- its `model` and `version` are those of the record that started last among the ones that fit so far. What
+  the harness would report today is known only after a trial: when a new one reports something else, none of
+  the earlier trials count any more. A new trial that ends in an error is compared by whichever of the two
+  it reports.
+
+No earlier trial counts for a task whose name, prompt or judges the [redaction](#redaction) alters, and none
+at all when it alters the `settings` of the `runner`. A record shows only what the redaction left, so an
+edit of the hidden part, such as `password: int` to `password: bytes`, would go unseen; and a hash of the
+whole text would help to guess what is hidden.
+
+The sessions of the `scripted` runner are not part of its `settings`, so after you change one the earlier
+trials still count, and `--fresh` leaves them out. `setup.hash` does not cover the executable bit of a file,
+so the same holds after a `chmod`.
+
+A file that cannot be read as a record of this version, or whose `task` or `runner` no longer fits its hash,
+is passed over and counted, never an error. No link is followed, neither to a record nor to the folder of a
+run. The number in `trial` goes on after the earlier trials that count, so the first one of a run need not
+be 1.
+
+To forget the trials of a run, delete its folder.
+
 ## Reading a record
 
 A reader ignores a field it does not know; `black-temple verify`, from Phase 5 of the roadmap, still

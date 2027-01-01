@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -126,6 +127,29 @@ class TimesOut:
         return self._runner.run(request)
 
 
+class Reports:
+    """Another runner that says which model answered; for an error only what it is told to."""
+
+    name = "reports"
+    calls_model = False
+    secrets = ()
+
+    def __init__(
+        self, runner: Runner, model: str, mode: str = "", *, on_error: Session | None = None
+    ) -> None:
+        self.settings = {"mode": mode}
+        self._on_error = on_error or Session()
+        self._runner = runner
+        self._model = model
+
+    def run(self, request: Request) -> Session:
+        session = self._runner.run(request)
+        if session.failure:
+            known = self._on_error
+            return replace(session, model=known.model, version=known.version)
+        return replace(session, model=self._model, version="1")
+
+
 # Whose turn it is
 
 
@@ -169,9 +193,10 @@ def test_a_rule_that_matters_shows_in_the_counts_and_the_setup_stays(
         assert comparison.sides == (Side(0, 0), Side(0, 0))
         assert finish(experiment, comparison) == ["U1", "C1", "C2", "U2", "U3", "C3"]
     assert comparison.sides == (Side(3, 3), Side(0, 3))
-    assert [trial.number for trial in comparison.unchanged] == [1, 2, 3]
-    assert {trial.setup_hash for trial in comparison.changed} == {comparison.setup_hash}
-    assert {trial.setup_hash for trial in comparison.unchanged}.isdisjoint({comparison.setup_hash})
+    changed = {trial.setup_hash for trial in experiment.trials if trial.variant}
+    unchanged = {trial.setup_hash for trial in experiment.trials if not trial.variant}
+    assert changed == {comparison.setup_hash}
+    assert unchanged.isdisjoint(changed)
     assert (experiment.stopped, len(experiment.trials)) == (None, 6)
     assert [path.name for path in root.iterdir()] == ["CLAUDE.md"]
     assert (root / "CLAUDE.md").read_bytes() == RULES
@@ -184,8 +209,8 @@ def test_both_setups_get_the_same_session_for_the_same_number(prepare: Prepare) 
         comparison = compare(experiment, line=2)
         finish(experiment, comparison)
     expected = [Outcome.PASSED, Outcome.FAILED, Outcome.PASSED]
-    assert [trial.outcome for trial in comparison.unchanged] == expected
-    assert [trial.outcome for trial in comparison.changed] == expected
+    assert comparison.unchanged == expected
+    assert comparison.changed == expected
 
 
 def test_comparisons_share_the_unchanged_trials_of_their_task_only(prepare: Prepare) -> None:
@@ -197,7 +222,7 @@ def test_comparisons_share_the_unchanged_trials_of_their_task_only(prepare: Prep
         assert finish(experiment, second) == ["C1", "C2"]
         assert finish(experiment, other) == ["U1", "C1", "C2", "U2"]
     assert second.unchanged == first.unchanged
-    assert {trial.task.name for trial in other.unchanged} == {"b"}
+    assert [trial.task.name for trial in experiment.trials] == ["a"] * 6 + ["b"] * 4
     assert [comparison.number for comparison in experiment.comparisons] == [1, 2, 3]
 
 
@@ -384,8 +409,9 @@ def test_the_hash_of_a_variant_is_that_of_its_trials(
         comparison = compare(experiment, line=2)
         expected = comparison.setup_hash
         finish(experiment, comparison)
-        assert experiment.snapshot.digest == comparison.unchanged[0].setup_hash != expected
-    assert comparison.changed[0].setup_hash == expected
+        unchanged, changed = experiment.trials
+        assert experiment.snapshot.digest == unchanged.setup_hash != expected
+    assert changed.setup_hash == expected
     assert comparison.sides == (Side(1, 1), Side(0, 1))
     assert (root / "CLAUDE.md").is_symlink() == linked
     assert (root / "CLAUDE.md").read_bytes() == raw
@@ -412,3 +438,200 @@ def test_every_trial_has_a_record_of_its_own_whatever_the_tasks_are_called(
     assert changed["variant"] == {"operator": "remove-rule", "rules": rules}
     assert (changed["trial"], unchanged["trial"]) == (2, 2)
     assert "variant" not in unchanged
+
+
+# The trials of earlier runs
+
+MATTERS = (task("a"), session("a", OK, when=WITH), session("a", SAY, when=WITHOUT))
+
+
+def measure(
+    experiment: Experiment, *lines: int, decision: Decision = USUAL, fresh: bool = False
+) -> list[str]:
+    """Run the comparisons of the rules on these lines, and return the trials that were new."""
+    with experiment.opened():
+        comparisons = [compare(experiment, line) for line in lines]
+        if not fresh:
+            experiment.use_earlier_trials()
+        return [name for each in comparisons for name in finish(experiment, each, decision)]
+
+
+def results(experiment: Experiment) -> list[tuple[object, ...]]:
+    return [(c.verdict, c.unchanged, c.changed) for c in experiment.comparisons]
+
+
+def test_a_finished_run_is_replayed_without_a_trial(prepare: Prepare) -> None:
+    # The sessions take turns, so that the order of the trials matters.
+    parts = (*MATTERS, session("a", SAY, when=WITH), session("a", OK))
+    first = prepare(*parts, cap=9)
+    ran = measure(first, 2, 3)
+    second = prepare(*parts, cap=9, trials=1)
+    assert measure(second, 2, 3) == []
+    assert results(second) == results(first)
+    assert (second.replayed, second.skipped, second.trials) == (len(ran), 0, [])
+    assert (second.stopped, second.outdated, record_names(second)) == (None, False, [])
+
+
+def test_each_of_two_equal_variants_gets_its_own_trials_back(prepare: Prepare, root: Path) -> None:
+    (root / "CLAUDE.md").write_bytes(b"- Be brief.\n- Be brief.\n")
+    parts = (task("a"), session("a", OK))
+    first = prepare(*parts, cap=3)
+    assert measure(first, 1, 2, decision=NEVER)[-3:] == ["C1", "C2", "C3"]
+    assert len({comparison.setup_hash for comparison in first.comparisons}) == 1
+    second = prepare(*parts, cap=3)
+    assert measure(second, 1, 2, decision=NEVER) == []
+    assert (results(second), second.replayed) == (results(first), 9)
+
+
+def test_a_run_that_the_budget_ended_is_gone_on_with(prepare: Prepare) -> None:
+    whole = prepare(*MATTERS, cap=9)
+    order = measure(whole, 2, fresh=True)
+    assert whole.folder is not None
+    for record in whole.folder.iterdir():
+        record.unlink()
+    ran = []
+    part = whole
+    for replayed in range(0, len(order), 3):
+        part = prepare(*MATTERS, cap=9, trials=3)
+        ran += measure(part, 2)
+        assert part.replayed == replayed
+    assert ran == order  # the numbers go on as well
+    assert results(part) == results(whole)
+    assert part.stopped is None
+
+
+def test_without_being_asked_an_experiment_ignores_earlier_trials(prepare: Prepare) -> None:
+    ran = measure(prepare(*MATTERS, cap=9), 2)
+    again = prepare(*MATTERS, cap=9)
+    assert measure(again, 2, fresh=True) == ran
+    assert again.replayed == 0
+
+
+def test_no_more_earlier_trials_count_than_the_cap_allows(prepare: Prepare) -> None:
+    measure(prepare(*MATTERS, cap=3), 2, decision=NEVER)
+    fewer = prepare(*MATTERS, cap=2)
+    assert measure(fewer, 2, decision=NEVER) == []
+    assert (len(fewer.comparisons[0].unchanged), fewer.replayed) == (2, 4)
+
+
+def test_an_error_is_tried_again(prepare: Prepare) -> None:
+    broken = session("a", SAY, when=WITHOUT, keys='error = "It broke."')
+    measure(prepare(task("a"), session("a", OK, when=WITH), broken, cap=2), 2, decision=NEVER)
+    repaired = prepare(*MATTERS, cap=2)
+    assert measure(repaired, 2, decision=NEVER) == ["C1", "C2", "U2"]
+    assert repaired.replayed == 1
+
+
+def test_what_a_trial_depends_on_leaves_its_record_out(prepare: Prepare, root: Path) -> None:
+    def new(*, prompt: str = "Go.", mode: str = "") -> tuple[int, int]:
+        parts = [part.replace('"Go."', f'"{prompt}"') for part in MATTERS]
+        experiment = prepare(*parts, cap=1)
+        experiment.runner = Reports(experiment.runner, "m", mode)
+        trials = measure(experiment, 2, decision=NEVER)
+        return len(trials), experiment.replayed
+
+    assert new() == (2, 0)
+    assert new() == (0, 2)
+    assert new(prompt="Go!") == (2, 0)
+    assert new(mode="other") == (2, 0)
+    (root / "CLAUDE.md").write_bytes(RULES.replace(b"kind", b"kinD"))
+    assert new() == (2, 0)
+    (root / "CLAUDE.md").write_bytes(RULES)
+    assert new() == (0, 2)
+
+
+def reporting(prepare: Prepare, model: str, *parts: str, cap: int, trials: int = 50) -> Experiment:
+    experiment = prepare(*parts, cap=cap, trials=trials)
+    experiment.runner = Reports(experiment.runner, model)
+    return experiment
+
+
+def backdate(experiment: Experiment) -> None:
+    """Let the trials of a run have started long ago, and not within the second of the next run."""
+    assert experiment.folder is not None
+    for path in experiment.folder.iterdir():
+        fields = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**fields, "started": "2026-01-01T00:00:00Z"}), encoding="utf-8")
+
+
+def test_another_model_makes_the_earlier_trials_outdated(prepare: Prepare) -> None:
+    before = reporting(prepare, "old", *MATTERS, cap=2)
+    measure(before, 2, 3, decision=NEVER)
+    backdate(before)
+    experiment = reporting(prepare, "new", *MATTERS, cap=3)
+    with experiment.opened():
+        first, second = compare(experiment, line=2), compare(experiment, line=3)
+        experiment.use_earlier_trials()
+        # The earlier ones have two a side, so the third unchanged trial is the first new one.
+        assert finish(experiment, first) == ["U3"]
+        assert (experiment.outdated, experiment.replayed, experiment.stopped) == (True, 0, None)
+        assert results(experiment) == [(Verdict.UNDECIDED, [Outcome.PASSED], [])] * 2
+        # Once more from the first: what this run has tried is not tried again.
+        assert finish(experiment, first) == ["C3", "C4", "U4", "U5", "C5"]
+        assert finish(experiment, second) == ["C3", "C4", "C5"]
+        assert experiment.outdated
+    assert first.sides == (Side(3, 3), Side(0, 3))
+    assert second.sides == (Side(3, 3), Side(3, 3))
+    assert len(record_names(experiment)) == len(experiment.trials) == 9
+    # The next run takes those of the new model, and none of the old one.
+    after = reporting(prepare, "new", *MATTERS, cap=3)
+    assert measure(after, 2, 3, decision=NEVER) == []
+    assert results(after) == results(experiment)
+
+
+def test_a_verdict_from_outdated_trials_does_not_stay(prepare: Prepare) -> None:
+    measure(reporting(prepare, "old", *MATTERS, cap=30), 2)
+    experiment = reporting(prepare, "new", *MATTERS, cap=30)
+    with experiment.opened():
+        first, second = compare(experiment, line=2), compare(experiment, line=3)
+        experiment.use_earlier_trials()
+        assert finish(experiment, first, USUAL) == []
+        before = first.verdict
+        assert len(finish(experiment, second, USUAL)) == 1  # a trial of its own variant
+        assert (before, first.verdict) == (Verdict.LOAD_BEARING, Verdict.UNDECIDED)
+        assert (first.sides, second.sides) == (
+            (Side(0, 0), Side(0, 0)),
+            (Side(0, 0), Side(1, 1)),
+        )
+        assert len(finish(experiment, first, USUAL)) == len(until_settled(USUAL, passes=False))
+    assert first.verdict is Verdict.LOAD_BEARING
+
+
+@pytest.mark.parametrize(
+    ("known", "outdated"),
+    [
+        pytest.param(Session(), False, id="neither"),
+        pytest.param(Session(model="m"), False, id="same model"),
+        pytest.param(Session(version="1"), False, id="same version"),
+        pytest.param(Session(model="m", version="1"), False, id="same"),
+        pytest.param(Session(model="n"), True, id="other model"),
+        pytest.param(Session(version="2"), True, id="other version"),
+        pytest.param(Session(model="m", version="2"), True, id="same model, other version"),
+    ],
+)
+def test_an_error_makes_the_earlier_trials_outdated_only_by_what_it_reports(
+    prepare: Prepare, known: Session, outdated: bool
+) -> None:
+    measure(reporting(prepare, "m", *MATTERS, cap=1), 2, decision=NEVER)
+    broken = session("a", SAY, keys='error = "It broke."')
+    experiment = prepare(task("a"), broken, cap=2)
+    experiment.runner = Reports(experiment.runner, "m", on_error=known)
+    trials = measure(experiment, 2, decision=NEVER)
+    assert experiment.outdated is outdated
+    if outdated:  # the first new trial ends the comparison, and only its error is left
+        assert (trials, experiment.replayed) == (["C2"], 0)
+        assert results(experiment) == [(Verdict.UNDECIDED, [], [Outcome.ERROR])]
+    else:
+        assert (trials, experiment.replayed) == (["C2", "U2"], 2)
+
+
+def test_a_model_that_changes_during_a_run_changes_nothing(prepare: Prepare) -> None:
+    experiment = reporting(prepare, "old", *MATTERS, cap=2)
+    with experiment.opened():
+        comparison = compare(experiment, line=2)
+        experiment.use_earlier_trials()
+        trials = experiment.run(comparison, NEVER)
+        next(trials)
+        experiment.runner = Reports(experiment.runner, "new")
+        assert len(list(trials)) == 3
+    assert not experiment.outdated

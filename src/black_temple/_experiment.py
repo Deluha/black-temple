@@ -5,11 +5,14 @@ from __future__ import annotations
 import dataclasses
 import enum
 import hashlib
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from black_temple._cache import Earlier, Tried, earlier_trials
 from black_temple._judge import Outcome
-from black_temple._record import Variant
+from black_temple._record import Variant, runner_fields
+from black_temple._redact import Redactor
 from black_temple._series import Series
 from black_temple._setup.discovery import read_text, real_path
 from black_temple._stats import Side, Verdict
@@ -20,7 +23,6 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Iterable
 
     from black_temple._mutate.contract import Operator, Target
-    from black_temple._record import Trial
     from black_temple._stats import Decision
     from black_temple._task import Task
     from black_temple._trial import Ended
@@ -60,10 +62,11 @@ class Comparison:
     alteration: Alteration = field(repr=False)
     setup_hash: str
     """The hash of the variant, as the record of each of its trials will state it."""
-    unchanged: list[Trial] = field(default_factory=list, init=False)
-    """The trials of the unchanged setup it has seen, errors included, in the order they ran."""
-    changed: list[Trial] = field(default_factory=list, init=False)
-    """The trials of the variant, likewise."""
+    unchanged: list[Outcome] = field(default_factory=list, init=False)
+    """How the trials of the unchanged setup it has seen ended: those of earlier runs that count
+    again, then those of this run, errors included."""
+    changed: list[Outcome] = field(default_factory=list, init=False)
+    """How the trials of the variant ended, likewise."""
     verdict: Verdict = field(default=Verdict.UNDECIDED, init=False)
     """What the trials say; the first verdict that is not *undecided* ends the comparison."""
 
@@ -75,8 +78,8 @@ class Comparison:
     def cannot_be_judged(self, cap: int) -> bool:
         """Return whether a setup has all its trials and not one that could be judged."""
         return any(
-            len(trials) >= cap and not _side(trials).trials
-            for trials in (self.unchanged, self.changed)
+            len(outcomes) >= cap and not _side(outcomes).trials
+            for outcomes in (self.unchanged, self.changed)
         )
 
 
@@ -88,6 +91,22 @@ class Experiment(Series):
     """The most trials of one task with one setup."""
     comparisons: list[Comparison] = field(default_factory=list, init=False)
     """Those that were prepared, in that order."""
+    outdated: bool = field(default=False, init=False)
+    """Whether a trial of this run reported another model or version than the earlier trials had.
+    Since then these are forgotten and every comparison is undecided: run them all once more, from
+    the first. That can happen only once."""
+    _earlier: Earlier = field(default_factory=Earlier, init=False, repr=False)
+    _replayed: Counter[Tried] = field(default_factory=Counter, init=False, repr=False)
+
+    @property
+    def replayed(self) -> int:
+        """How many trials of earlier runs have counted; one that comparisons share counts once."""
+        return self._replayed.total()
+
+    @property
+    def skipped(self) -> int:
+        """How many files among the earlier records could not be read or relied on."""
+        return self._earlier.skipped
 
     def prepare(self, task: Task, operator: Operator, target: Target) -> Comparison | None:
         """Return the comparison of a task with and without one change, before any of its trials.
@@ -126,18 +145,31 @@ class Experiment(Series):
         self.comparisons.append(comparison)
         return comparison
 
+    def use_earlier_trials(self) -> None:
+        """Let the trials of earlier runs count again, as far as nothing they depend on changed.
+
+        Call it once, after the last ``prepare`` and before the first ``run``. Without it only the
+        trials of this run count.
+        """
+        tried = {key for comparison in self.comparisons for key in self._tried(comparison).values()}
+        # Any copy will do for the redactor: no experiment file can name one.
+        redactor = Redactor(self.runner.secrets, self.snapshot.root)
+        self._earlier = earlier_trials(self.experiment.records, tried, self.runner, redactor)
+
     def run(self, comparison: Comparison, decision: Decision) -> Generator[Ended, None, None]:
         """Run the trials of a comparison, and yield each once it has ended and is recorded.
 
         It starts from the unchanged trials that earlier comparisons of the task have left, and
-        ``next_turn`` says which setup is next. It ends as soon as the ``decision`` settles it,
-        which may be before its first trial.
+        ``next_turn`` says which setup is next. That setup gets the next trial of an earlier run,
+        which costs nothing and is not yielded; only when none is left a new one is run. It ends as
+        soon as the ``decision`` settles it, which may be before its first trial.
 
         A trial that ends in an error counts for neither side, but it takes its turn and a place
         under the cap like any other. So a comparison that is not settled ends after at most ``cap``
         trials of each setup, whatever becomes of them, and earlier where one setup has used up its
         own without a single one that could be judged. It also ends when the budget does not allow
-        the next trial: then ``stopped`` says why.
+        the next trial: then ``stopped`` says why. And it ends, undecided, with the trial that makes
+        the earlier ones ``outdated``.
 
         Run one comparison at a time, while the experiment is ``opened``.
 
@@ -145,29 +177,83 @@ class Experiment(Series):
             WorkspaceError: A copy of the setup cannot be made.
             OutputError: A record cannot be written.
         """
-        task, unchanged, changed = comparison.task, comparison.unchanged, comparison.changed
-        unchanged[:] = [t for t in self.trials if t.variant is None and t.task.name == task.name]
+        tried = self._tried(comparison)
+        outcomes = {Turn.UNCHANGED: comparison.unchanged, Turn.CHANGED: comparison.changed}
+        pool = tried[Turn.UNCHANGED]
+        seen = self._earlier.trials.get(pool, ())[: self._replayed[pool]]
+        comparison.unchanged[:] = [*seen, *self._own(comparison.task, None)]
         while True:
             comparison.verdict = decision.verdict(*comparison.sides)
             if comparison.verdict is not Verdict.UNDECIDED or comparison.cannot_be_judged(self.cap):
                 return
-            turn = next_turn(len(unchanged), len(changed), self.cap)
-            if turn is None or not self.may_go_on():
+            turn = next_turn(len(comparison.unchanged), len(comparison.changed), self.cap)
+            if turn is None:
                 return
-            if turn is Turn.UNCHANGED:
-                number = len(unchanged) + 1
-                ended = self.try_task(task, number, name=f"{task.name}-{number}.json")
-                unchanged.append(ended.trial)
-            else:
-                number = len(changed) + 1
-                # No task name has an underscore, so this is no other task's record. A dot would
-                # not do: Windows takes con.1-1.json for the console.
-                name = f"{task.name}_{comparison.number}-{number}.json"
-                ended = self.try_task(task, number, name=name, alteration=comparison.alteration)
-                changed.append(ended.trial)
+            if earlier := self._replay(tried[turn]):
+                outcomes[turn].append(earlier)
+                continue
+            if not self.may_go_on():
+                return
+            ended = self._try(comparison, turn, tried[turn])
+            outcomes[turn].append(ended.trial.outcome)
+            if forget := self._is_other_agent(ended):
+                self._forget()
             yield ended
+            if forget:
+                return
+
+    def _tried(self, comparison: Comparison) -> dict[Turn, Tried]:
+        task, operator = comparison.task, comparison.operator.name
+        return {
+            Turn.UNCHANGED: Tried(task, self.snapshot.digest, None),
+            Turn.CHANGED: Tried(task, comparison.setup_hash, operator),
+        }
+
+    def _own(self, task: Task, variant: Variant | None) -> list[Outcome]:
+        """Return how the trials of this run with one task and setup ended."""
+        return [
+            trial.outcome
+            for trial in self.trials
+            if trial.task.name == task.name and trial.variant == variant
+        ]
+
+    def _replay(self, tried: Tried) -> Outcome | None:
+        """Return how the next trial of an earlier run ended, None when no other is left."""
+        earlier = self._earlier.trials.get(tried, ())
+        if self.outdated or self._replayed[tried] >= len(earlier):
+            return None
+        self._replayed[tried] += 1
+        return earlier[self._replayed[tried] - 1]
+
+    def _try(self, comparison: Comparison, turn: Turn, tried: Tried) -> Ended:
+        task = comparison.task
+        alteration = comparison.alteration if turn is Turn.CHANGED else None
+        own = self._own(task, alteration.variant if alteration else None)
+        # Forgotten trials count here as well, so that no number comes twice.
+        number = len(self._earlier.trials.get(tried, ())) + len(own) + 1
+        # No task name has an underscore, so this is no other task's record. A dot would not do:
+        # Windows takes con.1-1.json for the console.
+        name = f"{task.name}_{comparison.number}" if alteration else task.name
+        return self.try_task(task, number, name=f"{name}-{number}.json", alteration=alteration)
+
+    def _is_other_agent(self, ended: Ended) -> bool:
+        """Return whether a trial shows that the earlier ones had another model or version."""
+        trial = ended.trial
+        if self.outdated:
+            return False
+        runner = runner_fields(trial.runner, trial.settings, trial.session, ended.redactor)
+        return not self._earlier.fit(runner, error=trial.outcome is Outcome.ERROR)
+
+    def _forget(self) -> None:
+        """Take the earlier trials out of every comparison, and leave those of this run."""
+        self.outdated = True
+        self._replayed.clear()
+        for comparison in self.comparisons:
+            comparison.unchanged[:] = self._own(comparison.task, None)
+            comparison.changed[:] = self._own(comparison.task, comparison.alteration.variant)
+            comparison.verdict = Verdict.UNDECIDED
 
 
-def _side(trials: Iterable[Trial]) -> Side:
-    judged = [trial.outcome for trial in trials if trial.outcome is not Outcome.ERROR]
+def _side(outcomes: Iterable[Outcome]) -> Side:
+    judged = [outcome for outcome in outcomes if outcome is not Outcome.ERROR]
     return Side(judged.count(Outcome.PASSED), len(judged))
