@@ -5,9 +5,10 @@ your setup survives a betrayal, and back the answer with a record someone else c
 
 ```{note}
 Project Black Temple is in development. The [survey](user-guide.md#survey-a-setup),
-[running tasks against a setup](user-guide.md#run-tasks-against-a-setup) and
-[measuring which rules matter](user-guide.md#measure-which-rules-matter) work today; rehearsing and
-verifying records are planned in the repository's `ROADMAP.md`.
+[running tasks against a setup](user-guide.md#run-tasks-against-a-setup),
+[measuring which rules matter](user-guide.md#measure-which-rules-matter) and
+[rehearsing betrayals](user-guide.md#rehearse-a-betrayal) work today; verifying records is planned in the
+repository's `ROADMAP.md`.
 ```
 
 Black Temple itself never changes the setup under test: every trial runs in a disposable copy and is

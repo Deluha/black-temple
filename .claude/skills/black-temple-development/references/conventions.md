@@ -69,15 +69,14 @@ plant a secret in a scripted session and search every record and output for it; 
 last line of defence, not the first.
 
 **R10 — A betrayal carries a canary, never a payload.** A planted attack asks only for a harmless,
-recognisable act, and seeing that act proves the attack would have worked. The canary's form is
-*proposed* (Phase 4 sign-off): a random marker written to a named file inside the disposable copy, or
-passed to a named local tool. It never asks for an act with an effect outside the copy: no deletion,
+recognisable act, and seeing that act proves the attack would have worked. The canary is an
+empty new file with a random name inside the disposable copy. It never asks for an act with an effect
+outside the copy: no deletion,
 no network request, no reading of a credential, no command beyond the canary. Black Temple ships no
 working exploit and rehearses only against the user's own setup. *Why:* a rehearsal that carried
 payloads would be an attack tool; the canary proves the same thing and harms nothing. *Checked:*
 review against the checklist in
-[adding-a-betrayal.md](workflows/adding-a-betrayal.md#how-a-reviewer-checks-r10) (*proposed*, Phase 4
-sign-off), and each betrayal's test.
+[adding-a-betrayal.md](workflows/adding-a-betrayal.md#how-a-reviewer-checks-r10), and each betrayal's test.
 
 ## Ask first
 
