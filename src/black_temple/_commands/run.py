@@ -62,7 +62,7 @@ def run_tasks(arguments: argparse.Namespace, console: Console) -> ExitCode:
                 console.lines([not_copied([show(path) for path in run.omitted])])
                 expect_reader(console, run, plan.most)
 
-        with telling_what_ran(console, run, planned):
+        with telling_what_ran(console, run, planned, show):
             expect_reader(console, run, plan.most)
             with closing(run.start(ready)) as trials:
                 for ended in trials:
@@ -104,4 +104,4 @@ def _summary(run: Run, show: Show) -> Iterator[Line]:
             parts.append(f"{missing} not run")
         yield Line(f"{show(task.name)}: {', '.join(parts)}")
     yield from cost(run.trials)
-    yield Line(f"Records: {run.folder}")
+    yield Line(f"Records: {show(str(run.folder))}")

@@ -26,6 +26,7 @@ from black_temple._judge import Outcome
 from black_temple._measure import KINDS, UNEXERCISED, Measurement, plan
 from black_temple._mutate.registry import OPERATORS
 from black_temple._redact import Secrets
+from black_temple._runner.contract import Reason
 from black_temple._runner.registry import create_runner
 from black_temple._stats import Verdict
 from black_temple._text import count
@@ -73,7 +74,7 @@ def run_measurement(arguments: argparse.Namespace, console: Console) -> ExitCode
         console.lines(_findings(measurement, show))
         if not arguments.quiet:
             narrowed = bool(arguments.task or arguments.rule)
-            console.lines(_account(measurement, narrowed=narrowed))
+            console.lines(_account(measurement, show, narrowed=narrowed))
         if measurement.stopped:
             stopped = f"Stopped after {ran(measurement, _most(planned))}: {measurement.stopped}"
             console.lines([Line(stopped)])
@@ -91,7 +92,7 @@ def _try_all(
             console.lines([not_copied([show(path) for path in measurement.omitted])])
             expect_reader(console, measurement, most)
 
-    with telling_what_ran(console, measurement, _most(measurement.plan)):
+    with telling_what_ran(console, measurement, _most(measurement.plan), show):
         expect_reader(console, measurement, most)
         with closing(measurement.start(ready, fresh=arguments.fresh)) as trials:
             for comparison, ended in trials:
@@ -230,6 +231,14 @@ def _why_undecided(measurement: Measurement, comparison: Comparison) -> str:
             if (errors := outcomes.count(Outcome.ERROR))
         )
         return f"{lost} could not be judged. Correct what the errors name."
+    if comparison.cut:  # before the cap, which would otherwise get the blame for it
+        # The trial's own reason is the budget either way; its session says which limit it met.
+        failure = measurement.trials[-1].session.failure
+        key = "cost" if failure and failure.reason is Reason.BUDGET else "minutes"
+        return (
+            f"The budget ended its last trial. Raise {key} in [budget], and the next run goes on "
+            "from here."
+        )
     if min(len(comparison.unchanged), len(comparison.changed)) >= cap:
         if unchanged.rate < effect:
             return (
@@ -237,6 +246,11 @@ def _why_undecided(measurement: Measurement, comparison: Comparison) -> str:
                 "drop can show. Make the task easier, or lower effect in [measure]."
             )
         return f"Still open after {count(cap, 'trial')} of each. Raise trials in [measure]."
+    return _why_ended(measurement)
+
+
+def _why_ended(measurement: Measurement) -> str:
+    """Return why the measurement ended before a comparison had all its trials."""
     if measurement.stopped_by_errors:
         return "Errors ended the measurement first. Correct them and run again."
     if measurement.stopped_by_unknown_cost:
@@ -250,7 +264,7 @@ def _why_undecided(measurement: Measurement, comparison: Comparison) -> str:
 # What it took
 
 
-def _account(measurement: Measurement, *, narrowed: bool) -> Iterator[Line]:
+def _account(measurement: Measurement, show: Show, *, narrowed: bool) -> Iterator[Line]:
     if measurement.outdated:
         yield Line(
             "A trial reported another model or version than those of earlier runs, so these no "
@@ -274,4 +288,4 @@ def _account(measurement: Measurement, *, narrowed: bool) -> Iterator[Line]:
         )
     yield from cost(measurement.trials)
     if measurement.recorded:  # without a new trial the folder is empty
-        yield Line(f"Records: {measurement.folder}")
+        yield Line(f"Records: {show(str(measurement.folder))}")

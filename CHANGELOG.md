@@ -15,7 +15,7 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   [user guide](docs/user-guide.md#measure-which-rules-matter).
 - The mutation operators, each of which changes one thing in the guidance and leaves the rest as it was:
   `remove-section` takes out the rules under one heading, `remove-rule` one rule, `move-rule` puts a rule last
-  in its file, `weaken-rule` takes its force away ("must" becomes "should"). See the
+  in its file, `weaken-rule` takes the emphasis out of a rule ("**MUST**" becomes "must"). See the
   [reference](docs/reference/operators.md). An experiment gives a task to the setup with and without such a
   change, in turns, and stops when a sequential test with stated error rates calls the change *load-bearing* or
   *inert*. A trial of an earlier run counts again when nothing it depends on has changed, as its

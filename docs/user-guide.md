@@ -376,7 +376,8 @@ comparison ends as soon as one answer is settled. Three optional keys of
 - `trials`, where to give up: more leaves fewer comparisons *undecided* and makes none less sure.
 
 A task that the unchanged setup passes less often than `effect` cannot show such a drop, so its comparisons
-stay *undecided*. Use tasks that the setup passes nearly always; find out with `black-temple run`.
+are never *inert*: they are *load-bearing* or stay *undecided*. Use tasks that the setup passes nearly
+always; find out with `black-temple run`.
 
 ### What it costs
 
@@ -400,7 +401,8 @@ can end a slow trial before the task does.
 | 2 | Trials that could not be judged ended the measurement or were at least half of those on one side of a comparison that stayed undecided after all its `trials`, or it could not start or go on |
 | 3 | The budget or the cap on trials left something undecided, and nothing is *inert* |
 
-When several apply, 2 wins, then 1, then 3. What a trial can reach, and what an interrupt does, is
+When several apply, 2 wins, then 1, then 3. A trial that the budget's `minutes` or `cost` cut short could not
+be judged either, but it counts for 3, not for 2. What a trial can reach, and what an interrupt does, is
 [the same as for a run](#what-a-trial-can-reach).
 
 ## Use it from Python

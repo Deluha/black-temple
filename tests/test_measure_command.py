@@ -15,6 +15,7 @@ from black_temple.__main__ import main
 from black_temple._commands import measure
 from black_temple._exit_codes import ExitCode
 from black_temple._mutate.registry import OPERATORS
+from black_temple._runner.contract import Failure, Reason, Session
 from black_temple._runner.scripted import ScriptedRunner
 from black_temple._setup.rules import split
 
@@ -22,7 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-    from black_temple._runner.contract import Request, Session
+    from black_temple._runner.contract import Request
 
     Write = Callable[[dict[str, str]], None]
     Capture = pytest.CaptureFixture[str]
@@ -313,6 +314,50 @@ def test_the_cap_says_what_to_raise(write: Write, capsys: Capture) -> None:
     assert "Stopped" not in text
 
 
+@pytest.mark.parametrize("cap", [1, 2])
+@pytest.mark.parametrize(
+    ("reason", "minutes", "code", "said"),
+    [
+        # A task has 300 seconds, so with fewer minutes than five it is the budget that ends it.
+        (
+            *(Reason.TIMEOUT, 4, ExitCode.BUDGET),
+            "The budget ended its last trial. Raise minutes in [budget], and the next run goes on",
+        ),
+        (
+            *(Reason.BUDGET, 9, ExitCode.BUDGET),
+            "The budget ended its last trial. Raise cost in [budget], and the next run goes on",
+        ),
+        (Reason.TIMEOUT, 9, ExitCode.ERROR, "could not be judged. Correct what the errors name."),
+    ],
+    ids=["minutes", "cost", "error"],
+)
+def test_a_last_trial_that_the_budget_cut_short_says_what_to_raise(
+    write: Write,
+    capsys: Capture,
+    monkeypatch: pytest.MonkeyPatch,
+    cap: int,
+    reason: Reason,
+    minutes: int,
+    code: ExitCode,
+    said: str,
+) -> None:
+    run = ScriptedRunner.run
+    left = [2 * cap]
+
+    def cut(self: ScriptedRunner, request: Request) -> Session:
+        left[0] -= 1
+        return run(self, request) if left[0] else Session(failure=Failure(reason, "It ended."))
+
+    monkeypatch.setattr(ScriptedRunner, "run", cut)
+    file = FILE.replace("trials = 20\neffect = 1.0\nerror = 0.5", f"trials = {cap}")
+    write({"black-temple.toml": file.replace("minutes = 9", f"minutes = {minutes}")})
+    assert main(["measure", "--quiet", "--rule", PUSH]) == code
+    text = output(capsys)
+    assert ", 1 error\n    " in text
+    assert said in text
+    assert "Raise trials" not in text
+
+
 def test_a_task_that_fails_anyway_cannot_show_an_effect(write: Write, capsys: Capture) -> None:
     never = FILE.replace("Add tests.", "Nowhere.").replace("trials = 20", "trials = 2")
     write({"black-temple.toml": never})
@@ -525,6 +570,23 @@ def test_a_secret_in_a_name_of_the_setup_is_never_shown(
         "unexercised   [redacted]-c/CLAUDE.md  1 rule",
     ):
         assert shown in text
+
+
+def test_a_secret_in_the_folder_of_the_records_is_never_shown(
+    tmp_path: Path, capsys: Capture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hidden = "hollow-lantern-seven"
+    monkeypatch.setenv("SOME_TOKEN", hidden)
+    folder = tmp_path / hidden
+    folder.mkdir()
+    (folder / "CLAUDE.md").write_text(SETUP, encoding="utf-8")
+    (folder / "black-temple.toml").write_text(FILE, encoding="utf-8")
+    monkeypatch.chdir(folder)
+    assert main(["measure"]) == ExitCode.FINDINGS
+    printed = capsys.readouterr()
+    assert "hollow" not in printed.out + printed.err
+    (line,) = (line for line in printed.out.splitlines() if line.startswith("Records: "))
+    assert "[redacted]" in line
 
 
 def test_an_identifier_without_a_secret_can_be_given_to_rule_as_it_is_shown(

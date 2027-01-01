@@ -10,6 +10,7 @@ from black_temple._console import Line, Style
 from black_temple._errors import BlackTempleError, ExperimentError
 from black_temple._findings import shorten
 from black_temple._judge import Outcome
+from black_temple._redact import Secrets
 from black_temple._text import count, dollars
 
 if TYPE_CHECKING:
@@ -75,7 +76,7 @@ def closing(trials: Generator[_Yielded, None, None]) -> Iterator[Iterator[_Yield
 
 
 @contextlib.contextmanager
-def telling_what_ran(console: Console, series: Series, planned: str) -> Iterator[None]:
+def telling_what_ran(console: Console, series: Series, planned: str, show: Show) -> Iterator[None]:
     """Say after an interrupt or an error how many trials ran and where their records are.
 
     What has run may have cost money. The error itself is passed on, to be told later. For
@@ -89,7 +90,8 @@ def telling_what_ran(console: Console, series: Series, planned: str) -> Iterator
             kept = ""
             if series.recorded:  # the last trial has no record if it could not be written
                 verb = "is" if series.recorded == 1 else "are"
-                kept = f" {count(series.recorded, 'record')} {verb} in {series.folder}."
+                folder = show(str(series.folder))
+                kept = f" {count(series.recorded, 'record')} {verb} in {folder}."
             what = "interrupted" if interrupted else "stopped"
             console.error(f"{what} after {ran(series, planned)}.{kept}")
         raise
@@ -113,8 +115,10 @@ def chosen(experiment: ExperimentFile, names: Sequence[str]) -> tuple[Task, ...]
     known = [task.name for task in experiment.tasks]
     for name in names:
         if name not in known:
+            # Hidden first: a secret that was escaped would no longer be recognised.
+            shown = repr(Secrets().hide(name))
             message = (
-                f"{experiment.path.name} has no task {name!r}. Name one of: {', '.join(known)}."
+                f"{experiment.path.name} has no task {shown}. Name one of: {', '.join(known)}."
             )
             raise ExperimentError(message)
     return tuple(task for task in experiment.tasks if not names or task.name in names)

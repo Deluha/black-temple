@@ -17,7 +17,7 @@ from itertools import zip_longest
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Container, Iterable, Iterator
 
 MARKER = r"(?:[-*+]|[0-9]{1,9}[.)])"
 """The regular expression of a list marker, without the space after it."""
@@ -371,7 +371,42 @@ def is_bare_markup(text: str) -> bool:
 def strip_emphasis(text: str) -> str:
     """Return ``text`` without its paired ``*`` and ``_`` markers; inline code stays as it is."""
     outside, spans = cut_code(text)
-    return put_back(_without_emphasis(outside), spans)
+    kept = list(outside)
+    for pair in emphasis_pairs(outside):
+        for position in pair:
+            kept[position] = ""
+    return put_back("".join(kept), spans)
+
+
+def emphasis_pairs(text: str, closing: Container[int] = ()) -> Iterator[tuple[int, int]]:
+    """Yield the positions of each paired marker, by CommonMark's rules for what opens and closes.
+
+    The runs of markers that start at a position in ``closing`` may only close.
+    """
+    opened: dict[str, list[tuple[int, int, bool]]] = {"*": [], "_": []}
+    for run in _EMPHASIS.finditer(text):
+        mark = run[0][0]
+        if mark == "\\":
+            continue
+        start, end = run.span()
+        opens, closes = _flanks(text, start, end)
+        opens = opens and start not in closing
+        openers, others = opened[mark], opened["_" if mark == "*" else "*"]
+        while closes and start < end and openers:
+            first, last, both = openers[-1]
+            # CommonMark's rule of three: it keeps the ** and * of a glob from pairing up.
+            if (both or opens) and (last - first + end - start) % 3 == 0 and (end - start) % 3:
+                break
+            openers.pop()
+            width = min(last - first, end - start)
+            yield from ((last - 1 - n, start + n) for n in range(width))
+            start += width
+            if first < last - width:
+                openers.append((first, last - width, both))
+            while others and others[-1][0] > first:
+                others.pop()
+        if opens and start < end:
+            openers.append((start, end, closes))
 
 
 def cut_code(text: str, *, comments: bool = False) -> tuple[str, list[str]]:
@@ -792,38 +827,11 @@ def _as_shown(text: str) -> str | None:
 
 def _decomposed(text: str, form: Literal["NFD", "NFKD"]) -> str:
     """Return ``text`` with every character taken apart into its letter and its marks."""
+    if text.isascii():  # has nothing to take apart
+        return text
     # One by one: normalising a long run of alternating marks at once takes quadratic time in some
     # Python releases, such as 3.11.9.
     return "".join(unicodedata.normalize(form, char) for char in text)
-
-
-def _without_emphasis(text: str) -> str:
-    """Remove paired emphasis markers, by CommonMark's rules for what may open and close."""
-    kept = list(text)
-    opened: dict[str, list[tuple[int, int, bool]]] = {"*": [], "_": []}
-    for run in _EMPHASIS.finditer(text):
-        mark = run[0][0]
-        if mark == "\\":
-            continue
-        start, end = run.span()
-        opens, closes = _flanks(text, start, end)
-        openers, others = opened[mark], opened["_" if mark == "*" else "*"]
-        while closes and start < end and openers:
-            first, last, both = openers[-1]
-            # CommonMark's rule of three: it keeps the ** and * of a glob from pairing up.
-            if (both or opens) and (last - first + end - start) % 3 == 0 and (end - start) % 3:
-                break
-            openers.pop()
-            width = min(last - first, end - start)
-            kept[last - width : last] = kept[start : start + width] = [""] * width
-            start += width
-            if first < last - width:
-                openers.append((first, last - width, both))
-            while others and others[-1][0] > first:
-                others.pop()
-        if opens and start < end:
-            openers.append((start, end, closes))
-    return "".join(kept)
 
 
 def _flanks(text: str, start: int, end: int) -> tuple[bool, bool]:

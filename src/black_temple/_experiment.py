@@ -13,6 +13,7 @@ from black_temple._cache import Earlier, Tried, earlier_trials
 from black_temple._judge import Outcome
 from black_temple._record import Variant, runner_fields
 from black_temple._redact import Redactor
+from black_temple._runner.contract import Reason
 from black_temple._series import Series
 from black_temple._setup.discovery import read_text, real_path
 from black_temple._stats import Side, Verdict
@@ -20,7 +21,7 @@ from black_temple._trial import Alteration
 from black_temple._workspace import rewritten
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterable
+    from collections.abc import Generator, Iterable, Iterator
 
     from black_temple._mutate.contract import Operator, Target
     from black_temple._stats import Decision
@@ -69,6 +70,9 @@ class Comparison:
     """How the trials of the variant ended, likewise."""
     verdict: Verdict = field(default=Verdict.UNDECIDED, init=False)
     """What the trials say; the first verdict that is not *undecided* ends the comparison."""
+    cut: Turn | None = field(default=None, init=False)
+    """The setup with a trial that the budget cut short; at most one, because no trial follows it.
+    It counts for neither side, but says nothing against the setup, the task or the harness."""
 
     @property
     def sides(self) -> tuple[Side, Side]:
@@ -76,25 +80,28 @@ class Comparison:
         return _side(self.unchanged), _side(self.changed)
 
     def cannot_be_judged(self, cap: int) -> bool:
-        """Return whether a setup has all its trials and not one that could be judged."""
-        return any(
-            len(outcomes) >= cap and not _side(outcomes).trials
-            for outcomes in (self.unchanged, self.changed)
-        )
+        """Return whether a setup has all its trials and each ended in an error of its own."""
+        return any(ended >= cap and errors == ended for ended, errors in self._errors())
 
     def left_open_by_errors(self, cap: int) -> bool:
         """Return whether it is undecided because too few of its trials could be judged.
 
         That is so where a setup ``cannot_be_judged``, or where both have all their trials and at
-        least half of those of one ended in an error.
+        least half of those of one ended in an error of their own: then it would be so whatever the
+        trial that the budget ``cut`` had come to.
         """
         if self.verdict is not Verdict.UNDECIDED:
             return False
-        sides = (self.unchanged, self.changed)
+        sides = tuple(self._errors())
         return self.cannot_be_judged(cap) or (
-            all(len(outcomes) >= cap for outcomes in sides)
-            and any(2 * outcomes.count(Outcome.ERROR) >= len(outcomes) for outcomes in sides)
+            all(ended >= cap for ended, _ in sides)
+            and any(2 * errors >= ended for ended, errors in sides)
         )
+
+    def _errors(self) -> Iterator[tuple[int, int]]:
+        """Yield for each setup its number of trials, and of those with an error of their own."""
+        for turn, outcomes in ((Turn.UNCHANGED, self.unchanged), (Turn.CHANGED, self.changed)):
+            yield len(outcomes), outcomes.count(Outcome.ERROR) - (self.cut is turn)
 
 
 @dataclass
@@ -181,9 +188,9 @@ class Experiment(Series):
         A trial that ends in an error counts for neither side, but it takes its turn and a place
         under the cap like any other. So a comparison that is not settled ends after at most ``cap``
         trials of each setup, whatever becomes of them, and earlier where one setup has used up its
-        own without a single one that could be judged. It also ends when the budget does not allow
-        the next trial: then ``stopped`` says why. And it ends, undecided, with the trial that makes
-        the earlier ones ``outdated``.
+        own and each ended in an error that is not the budget's. It also ends when the budget does
+        not allow the next trial: then ``stopped`` says why. And it ends, undecided, with the trial
+        that makes the earlier ones ``outdated``.
 
         Run one comparison at a time, while the experiment is ``opened``.
 
@@ -197,6 +204,7 @@ class Experiment(Series):
         seen = self._earlier.trials.get(pool, ())[: self._replayed[pool]]
         comparison.unchanged[:] = [*seen, *self._own(comparison.task, None)]
         while True:
+            comparison.cut = self._cut(comparison)
             comparison.verdict = decision.verdict(*comparison.sides)
             if comparison.verdict is not Verdict.UNDECIDED or comparison.cannot_be_judged(self.cap):
                 return
@@ -230,6 +238,20 @@ class Experiment(Series):
             for trial in self.trials
             if trial.task.name == task.name and trial.variant == variant
         ]
+
+    def _cut(self, comparison: Comparison) -> Turn | None:
+        """Return which setup of a comparison has the trial that the budget cut short, if any.
+
+        Only the last trial can be that one, and no trial of an earlier run: none ended in an error.
+        """
+        if not self.trials or self.trials[-1].reason is not Reason.BUDGET:
+            return None
+        trial = self.trials[-1]
+        if trial.task.name != comparison.task.name:
+            return None
+        if trial.variant is None:
+            return Turn.UNCHANGED
+        return Turn.CHANGED if trial.variant == comparison.alteration.variant else None
 
     def _replay(self, tried: Tried) -> Outcome | None:
         """Return how the next trial of an earlier run ended, None when no other is left."""
@@ -265,6 +287,7 @@ class Experiment(Series):
         for comparison in self.comparisons:
             comparison.unchanged[:] = self._own(comparison.task, None)
             comparison.changed[:] = self._own(comparison.task, comparison.alteration.variant)
+            comparison.cut = self._cut(comparison)
             comparison.verdict = Verdict.UNDECIDED
 
 

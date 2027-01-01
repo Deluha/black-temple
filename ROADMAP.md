@@ -505,7 +505,7 @@ Decided (2026-12-31, by the session under the owner's delegation; the owner can 
   *load-bearing* when "the change lowers the pass rate by nothing" is rejected, *inert* when "it lowers it
   by the smallest effect or more" is. Not Wald's test, as proposed: that needs one of the rates to be
   known. A task that the unchanged setup passes less often than the smallest effect can show no such drop,
-  so its comparisons are *undecided*, never *inert*.
+  so its comparisons are never *inert*: *load-bearing* or *undecided*.
 - **Defaults**, all optional in `[measure]`: `effect = 0.5`, `error = 0.05`, `trials = 30`, the cap per
   task and setup. Without an effect 8 to 17 trials settle a comparison on a task that always passes, with
   a total one 5 to 9; 90 % against 50 % often stays undecided.
@@ -532,8 +532,9 @@ Decided (2026-12-31, by the session under the owner's delegation; the owner can 
   [--dry-run]` and the shared flags. No Python function yet.
 - **Exit codes.** 1 for at least one inert finding: there is a rule to look at. 2 when trials that could
   not be judged stopped the run, or were at least half of those on one side of a comparison left undecided
-  at the cap. 3 when a budget or the cap left one
-  undecided. 0 otherwise, *load-bearing* and *unexercised* included.
+  at the cap. A trial that the budget cut short is none of those: it counts for 3, as it does for `run`
+  (decided 2027-01-01 under the owner's delegation). 3 when a budget or the cap left one undecided.
+  0 otherwise, *load-bearing* and *unexercised* included.
 - **Report.** One block per finding, the inert ones first:
 
   ```text

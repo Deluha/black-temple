@@ -11,6 +11,7 @@ from black_temple._exit_codes import ExitCode
 from black_temple._experiment import Experiment
 from black_temple._findings import shorten
 from black_temple._mutate.registry import OPERATORS
+from black_temple._redact import Secrets
 from black_temple._scope import matching, scope
 from black_temple._setup.discovery import read_text
 from black_temple._setup.model import load_setup
@@ -127,10 +128,11 @@ def _given(setup: Setup, entries: Sequence[str]) -> tuple[Rule, ...]:
     for entry in entries:
         rules = matching(setup, entry)
         if not rules:
+            # Hidden first: a secret that was cut or escaped would no longer be recognised.
+            shown = shorten(printable(Secrets().hide(entry)))
             message = (
-                f"--rule {shorten(printable(entry))} matches no rule of the setup. Name a file or a"
-                " folder ending in /, relative to the setup, or a rule's identifier, which changes"
-                " with its text."
+                f"--rule {shown} matches no rule of the setup. Name a file or a folder ending in /,"
+                " relative to the setup, or a rule's identifier, which changes with its text."
             )
             raise ExperimentError(message)
         found.update(rules)

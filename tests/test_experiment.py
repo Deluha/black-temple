@@ -127,6 +127,25 @@ class TimesOut:
         return self._runner.run(request)
 
 
+class CutShort:
+    """Another runner, whose session with this number the budget ends."""
+
+    name = "cut-short"
+    calls_model = False
+    secrets = ()
+
+    def __init__(self, runner: Runner, number: int) -> None:
+        self.settings: dict[str, str] = {}
+        self._runner = runner
+        self._left = number
+
+    def run(self, request: Request) -> Session:
+        self._left -= 1
+        if self._left == 0:
+            return Session(failure=Failure(Reason.BUDGET, "Too dear."))
+        return self._runner.run(request)
+
+
 class Reports:
     """Another runner that says which model answered; for an error only what it is told to."""
 
@@ -305,6 +324,50 @@ def test_half_of_the_trials_of_a_setup_in_errors_leave_a_comparison_open(
     assert comparison.left_open_by_errors(4) is expected
     comparison.verdict = Verdict.INERT
     assert not comparison.left_open_by_errors(4)
+
+
+@pytest.mark.parametrize(
+    ("unchanged", "changed", "cut", "cannot", "left_open"),
+    [
+        ("P", "E", Turn.CHANGED, False, False),
+        ("PE", "PP", Turn.UNCHANGED, False, False),
+        ("PPPE", "PPEP", Turn.UNCHANGED, False, False),
+        ("PPPP", "PPEE", Turn.CHANGED, False, False),
+        # Here errors are to blame whatever the trial that was cut short had come to.
+        ("EE", "PP", Turn.UNCHANGED, False, True),
+        ("PE", "EP", Turn.UNCHANGED, False, True),
+        ("PE", "EE", Turn.UNCHANGED, True, True),
+    ],
+)
+def test_a_trial_that_the_budget_cut_short_is_no_error_of_a_setup(
+    prepare: Prepare, unchanged: str, changed: str, cut: Turn, cannot: bool, left_open: bool
+) -> None:
+    ends = {"P": Outcome.PASSED, "E": Outcome.ERROR}
+    cap = len(unchanged)
+    experiment = prepare(task("a"), session("a", OK), cap=cap)
+    with experiment.opened():
+        comparison = compare(experiment, line=2)
+    comparison.unchanged[:] = [ends[end] for end in unchanged]
+    comparison.changed[:] = [ends[end] for end in changed]
+    comparison.cut = cut
+    assert comparison.cannot_be_judged(cap) is cannot
+    assert comparison.left_open_by_errors(cap) is left_open
+
+
+def test_a_shared_trial_that_the_budget_cut_short_stops_the_next_comparison(
+    prepare: Prepare,
+) -> None:
+    experiment = prepare(task("a"), task("b"), session("a", OK), session("b", OK), cap=2)
+    experiment.runner = CutShort(experiment.runner, 4)
+    with experiment.opened():
+        first, second = compare(experiment, line=2), compare(experiment, line=3)
+        other = compare(experiment, line=2, of=1)
+        assert finish(experiment, first) == ["U1", "C1", "C2", "U2"]
+        assert finish(experiment, second) == []
+        assert "budget ended the last trial" in (experiment.stopped or "")
+        assert finish(experiment, other) == []
+    assert (first.cut, second.cut, other.cut) == (Turn.UNCHANGED, Turn.UNCHANGED, None)
+    assert first.sides == (Side(1, 1), Side(2, 2))
 
 
 def test_a_pool_that_cannot_be_judged_costs_no_further_trial(prepare: Prepare) -> None:
@@ -547,6 +610,30 @@ def test_an_error_is_tried_again(prepare: Prepare) -> None:
     repaired = prepare(*MATTERS, cap=2)
     assert measure(repaired, 2, decision=NEVER) == ["C1", "C2", "U2"]
     assert repaired.replayed == 1
+
+
+def test_a_trial_that_the_budget_cut_short_is_tried_again(prepare: Prepare) -> None:
+    before = prepare(*MATTERS, cap=1)
+    before.runner = CutShort(before.runner, 2)
+    assert measure(before, 2, decision=NEVER) == ["U1", "C1"]
+    assert before.comparisons[0].cut is Turn.CHANGED
+    after = prepare(*MATTERS, cap=1)
+    after.runner = CutShort(after.runner, 0)
+    assert measure(after, 2, decision=NEVER) == ["C1"]
+    assert (after.replayed, after.comparisons[0].cut) == (1, None)
+
+
+def test_a_cut_trial_of_another_model_is_still_the_budget_s(prepare: Prepare) -> None:
+    before = reporting(prepare, "old", *MATTERS, cap=1)
+    measure(before, 2, decision=NEVER)
+    backdate(before)
+    experiment = prepare(*MATTERS, cap=2)
+    cut = CutShort(experiment.runner, 1)
+    experiment.runner = Reports(cut, "new", on_error=Session(model="new"))
+    assert measure(experiment, 2, 3, decision=NEVER) == ["C2"]
+    first, second = experiment.comparisons
+    assert experiment.outdated
+    assert (first.cut, second.cut) == (Turn.CHANGED, None)
 
 
 def test_what_a_trial_depends_on_leaves_its_record_out(prepare: Prepare, root: Path) -> None:

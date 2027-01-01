@@ -17,6 +17,7 @@ from black_temple._errors import ExperimentError
 from black_temple._exit_codes import ExitCode
 from black_temple._measure import KINDS, Measurement, plan
 from black_temple._mutate.registry import DEFAULT_OPERATOR, OPERATORS
+from black_temple._runner.contract import Failure, Reason, Session
 from black_temple._runner.registry import create_runner
 from black_temple._setup.rules import split
 from black_temple._stats import Verdict
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
 
     from black_temple._measure import Attempt, Item
     from black_temple._mutate.contract import Operator, Target
-    from black_temple._runner.contract import Request, Runner, Session
+    from black_temple._runner.contract import Request, Runner
 
     Write = Callable[[dict[str, str]], None]
     Prepare = Callable[..., Measurement]
@@ -153,6 +154,26 @@ class Reports:
 
     def run(self, request: Request) -> Session:
         return replace(self._runner.run(request), model=next(self._models), version="1")
+
+
+class Fails:
+    """Another runner, whose sessions with these numbers end for a reason."""
+
+    name = "fails"
+    calls_model = False
+    secrets = ()
+
+    def __init__(self, runner: Runner, reasons: dict[int, Reason]) -> None:
+        self.settings: dict[str, str] = {}
+        self._runner = runner
+        self._reasons = reasons
+        self._ran = 0
+
+    def run(self, request: Request) -> Session:
+        self._ran += 1
+        if reason := self._reasons.get(self._ran):
+            return Session(failure=Failure(reason, "It ended."))
+        return self._runner.run(request)
 
 
 def always(model: str) -> Iterator[str]:
@@ -530,3 +551,36 @@ def test_errors_that_use_up_half_of_the_cap_are_an_error(
     )
     assert len(finish(measurement)) == 2 * (good + 1)  # none the less, all trials are run
     assert (measurement.stopped, measurement.exit_code) == (None, code)
+
+
+@pytest.mark.parametrize(
+    ("cap", "reasons", "code"),
+    [
+        # In the order U C, and U C C U.
+        (1, {1: Reason.BUDGET}, ExitCode.BUDGET),
+        (1, {2: Reason.BUDGET}, ExitCode.BUDGET),
+        (2, {3: Reason.BUDGET}, ExitCode.BUDGET),
+        (2, {4: Reason.BUDGET}, ExitCode.BUDGET),
+        (1, {2: Reason.TIMEOUT}, ExitCode.ERROR),
+        (2, {4: Reason.TIMEOUT}, ExitCode.ERROR),
+        (2, {2: Reason.TIMEOUT, 4: Reason.BUDGET}, ExitCode.ERROR),
+    ],
+)
+def test_a_trial_that_the_budget_cut_short_is_a_matter_of_the_budget(
+    prepare: Prepare, cap: int, reasons: dict[int, Reason], code: ExitCode
+) -> None:
+    measurement = prepare(task("a", "Add tests."), cap=cap, measure="", rules=[PUSH])
+    measurement.runner = Fails(measurement.runner, reasons)
+    assert len(finish(measurement)) == (2 * cap if code is ExitCode.ERROR else max(reasons))
+    assert not measurement.stopped_by_errors
+    assert measurement.exit_code is code
+
+
+def test_an_inert_finding_comes_before_a_trial_that_the_budget_cut_short(prepare: Prepare) -> None:
+    part = task("a", "Add tests.")
+    settled = len(finish(prepare(part, rules=[BRIEF, KIND])))
+    measurement = prepare(part)
+    measurement.runner = Fails(measurement.runner, {settled + 4: Reason.BUDGET})
+    assert len(finish(measurement, fresh=True)) == settled + 4
+    assert verdicts(measurement)[STYLE] is Verdict.INERT
+    assert measurement.exit_code is ExitCode.FINDINGS

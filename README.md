@@ -64,6 +64,7 @@ inert         CLAUDE.md:1  "Style"  remove-section, 2 rules
 load-bearing  CLAUDE.md:8  "Work"  remove-rule, CLAUDE.md#658320a454
   fix-bug: 9 of 9 passed without the change, 0 of 4 with it
 unexercised   docs/CLAUDE.md  1 rule: no task names it
+...
 Inert means that no effect was found on these tasks, never that a rule is useless.
 ```
 

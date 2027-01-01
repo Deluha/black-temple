@@ -282,6 +282,81 @@ def test_a_secret_in_the_message_of_an_error_is_never_shown(
     assert errors.count("[redacted]") == named
 
 
+@pytest.mark.parametrize(
+    ("start", "hidden"),
+    [
+        pytest.param(0, "hollow-" * 20 + "sound", id="long"),
+        pytest.param(70, "hollow-sound-of-hooves-in-the-dusk", id="late"),
+        pytest.param(0, "hollow\xa0sound", id="escaped"),
+    ],
+)
+def test_a_secret_is_hidden_before_an_entry_that_names_no_rule_is_cut(
+    write: Write,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    start: int,
+    hidden: str,
+) -> None:
+    monkeypatch.setenv("SHADOWMOON_TOKEN", hidden)
+    entry = "x" * start + hidden
+    assert main(["measure", "--rule", entry]) == ExitCode.ERROR
+    rules = f'name = "note"\nrules = ["{entry}"]\nprompt'
+    write({"black-temple.toml": SCRIPTED.replace('name = "note"\nprompt', rules)})
+    assert main(["measure"]) == ExitCode.ERROR
+    given, named = capsys.readouterr().err.splitlines()
+    shown = "x" * start + "[redacted]"
+    assert given.startswith(f"black-temple: --rule {shown} matches no rule ")
+    assert named.startswith(f"black-temple: task note: {shown} in rules matches no rule ")
+
+
+def test_a_secret_with_quotes_in_the_name_of_an_unknown_task_is_never_shown(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hidden = 'hollow\'s "sound" of\\hooves'
+    monkeypatch.setenv("SHADOWMOON_TOKEN", hidden)
+    assert main(["run", "--task", hidden]) == ExitCode.ERROR
+    assert " has no task '[redacted]'. Name one of: note, docs." in capsys.readouterr().err
+
+
+def test_a_secret_in_the_folder_of_the_records_is_never_shown(
+    write: Write, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hidden = "hollow-sound-of-hooves"
+    monkeypatch.setenv("SHADOWMOON_TOKEN", hidden)
+    write({f"{hidden}/CLAUDE.md": "Be brief.\n", f"{hidden}/black-temple.toml": SCRIPTED})
+    main(["run", f"{hidden}/black-temple.toml"])
+    printed = capsys.readouterr()
+    assert "hollow" not in printed.out + printed.err
+    assert re.search(r"^Records: .*\[redacted\]", printed.out, re.MULTILINE)
+
+
+@pytest.mark.parametrize("command", ["run", "measure"])
+def test_a_secret_in_the_folder_of_the_records_is_not_shown_when_an_error_ends_the_run(
+    write: Write,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    command: str,
+) -> None:
+    hidden = "hollow-sound-of-hooves"
+    make = Snapshot.workspace
+    made = []
+
+    def fail(snapshot: Snapshot, change: Any) -> object:
+        made.append(snapshot)
+        if len(made) == 2:
+            message = "CLAUDE.md cannot be copied."
+            raise WorkspaceError(message)
+        return make(snapshot, change)
+
+    monkeypatch.setenv("SHADOWMOON_TOKEN", hidden)
+    monkeypatch.setattr(Snapshot, "workspace", fail)
+    write({f"{hidden}/CLAUDE.md": "Be brief.\n", f"{hidden}/black-temple.toml": SCRIPTED})
+    assert main([command, f"{hidden}/black-temple.toml"]) == ExitCode.ERROR
+    printed = capsys.readouterr()
+    assert "hollow" not in printed.out + printed.err
+    assert re.search(r" 1 record is in .*\[redacted\]", printed.err)
+
+
 def test_a_run_whose_notice_nobody_reads_starts_no_trial(
     root: Path, write: Write, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

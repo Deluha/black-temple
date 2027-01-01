@@ -3,18 +3,47 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import re
 import sys
 import traceback
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from black_temple import __version__
 from black_temple._commands.measure import run_measurement
 from black_temple._commands.run import run_tasks
 from black_temple._commands.survey import LISTED, run_survey
 from black_temple._mutate.registry import DEFAULT_OPERATOR, OPERATORS
+from black_temple._redact import Secrets
+
+if TYPE_CHECKING:
+    from typing import NoReturn
 
 ISSUES_URL = "https://github.com/Deluha/black-temple/issues"
 """Where a crash is reported."""
+
+_ESCAPE = r"\\(?:[\\'nrt]|x[0-9a-f]{2}|u[0-9a-f]{4}|U00(?:0[0-9a-f]|10)[0-9a-f]{4})"
+_QUOTED = re.compile(rf"'(?:[^'\\]|{_ESCAPE})*+'|\"(?:[^\"\\]|{_ESCAPE})*+\"")
+"""A text as ``repr`` writes it, with no other escape than it uses."""
+
+
+class _Parser(argparse.ArgumentParser):
+    """A parser whose errors show no secret; those of the commands become one of these too."""
+
+    def error(self, message: str) -> NoReturn:
+        """Print the usage and the message, which quotes the arguments, and end the program."""
+        hide = Secrets().hide
+
+        def quoted(found: re.Match[str]) -> str:
+            # argparse quotes some arguments with repr, whose escapes would disguise a secret.
+            if not found[0].isprintable():  # not written by repr: an argument shown as it is
+                return found[0]
+            text = ast.literal_eval(found[0])
+            shown = hide(text)
+            return found[0] if shown == text else repr(shown)
+
+        super().error(hide(_QUOTED.sub(quoted, message)))
 
 
 def parser(*, colour: bool) -> argparse.ArgumentParser:
@@ -22,7 +51,7 @@ def parser(*, colour: bool) -> argparse.ArgumentParser:
 
     Without ``colour`` its help is plain; with it, ``argparse`` decides, from Python 3.14 on.
     """
-    top = argparse.ArgumentParser(
+    top = _Parser(
         prog="black-temple", description="Assurance for AI agent setups.", allow_abbrev=False
     )
     if sys.version_info >= (3, 14):

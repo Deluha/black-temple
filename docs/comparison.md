@@ -6,8 +6,8 @@ can pick the tool that fits your question.
 ```{note}
 Checked on 2026-12-23. None of these projects was run: the page rests on their source code or their
 documentation, in the version named or, where none is, as they stood that day. They move fast,
-so check their own pages before you decide. Of Black Temple itself the survey and running tasks against a
-setup work; measuring, rehearsing and verifying records are planned.
+so check their own pages before you decide. Of Black Temple itself the survey, running tasks against a
+setup and measuring its rules work; rehearsing and verifying records are planned.
 ```
 
 ## What is different, and what is not

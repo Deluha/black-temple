@@ -173,16 +173,35 @@ may be a name. These count as code without backticks too:
 - a glob that starts with a star and a dot, a hyphen or a slash, such as `*.lock`, `*-test` or `**/test`, or
   that is a file name such as `*_test.go`;
 - a word with `=` in it, such as `RESTART=ALWAYS`, with its value in quotes if it has one;
-- a word with stars between letters, digits or hyphens, such as `60*60*24` or `mcp__*__read`;
+- a word with stars between ASCII letters, digits, hyphens or underscores, such as `60*60*24` or
+  `mcp__*__read`;
 - a name such as `__all__`: two underscores on either side of lower-case letters, digits and underscores.
 
 Around such a word, markers go as around any other: `**docs/a.md**` becomes `docs/a.md`. Which markers are
-paired follows Markdown, but for one thing: a `*` with something other than a space before it and closing
-punctuation behind it starts no emphasis. So `src/*, lib/*` and `Bash(git:*), Bash(npm:*)` keep their stars.
-A glob such as `*Test.java` starts with what Markdown reads as emphasis: put it in backticks.
+paired follows Markdown, but for two things, which keep the stars of globs:
+
+- a `*` with closing punctuation behind it starts no emphasis, as in `src/*, lib/*`,
+  `Bash(git:*), Bash(npm:*)` and `Bash(git push *)`; after a space this does not hold for `.`, `:`, `!` and `?`;
+- the stars at the start of a glob, and those between a slash and a slash or dot, pair with nothing, as in
+  `*.lock` and `docs/**/*.md`.
+
+A word such as `*Test.java` or `**kwargs` starts with what Markdown reads as emphasis, and one such as
+`config.*` or `.env*` may end it when the rule has other emphasis: put them in backticks.
 
 The identifier of the rule changes when a word loses its capitals, because case is part of it.
 
-A rule without such emphasis is no target, nor is one that would say something else without it: `**1.** Plan`
-would become an item of a list. It does not apply when another rule or import would change, or when the words
-to change also stand in a comment on a line of its own above them.
+A rule is no target when:
+
+- it has no such emphasis;
+- it would say something else without it: `**1.** Plan` would become an item of a list, and Markdown ends the
+  bold of `**Read docs/**/*.md**` inside the path;
+- a marker would be left over that may belong to emphasis: Markdown takes the star in
+  `**NEVER edit dist/* by hand.**` for the end of the emphasis, and pairs nothing in `**NEVER****推送**`. Put
+  the glob in backticks, or a space between the two;
+- a word that counts as code holds one marker of a pair whose other one is outside, so that emphasis would
+  stay or move to other words: `*pre*-commit`, `*all*.md` or `**a/b**,**c/d**`. Put the whole word in the
+  emphasis, as in `*pre-commit*`, or in backticks.
+
+A pair wholly within words that count as code stays, and the rest of the rule is weakened. The operator does
+not apply when another rule or import would change, or when the words to change also stand in a comment on a
+line of its own above them.

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from black_temple._errors import ExperimentError
 from black_temple._findings import shorten
+from black_temple._redact import Secrets
 from black_temple._setup.discovery import loaded_at_start, owners
 from black_temple._text import printable
 
@@ -70,8 +71,10 @@ def _named(setup: Setup, task: str, entries: Iterable[str]) -> tuple[Rule, ...]:
     for entry in entries:
         rules = matching(setup, entry)
         if not rules:
+            # Hidden first: a secret that was cut or escaped would no longer be recognised.
+            shown = shorten(printable(Secrets().hide(entry)))
             message = (
-                f"task {task}: {shorten(printable(entry))} in rules matches no rule of the setup."
+                f"task {task}: {shown} in rules matches no rule of the setup."
                 " Name a file or a folder ending in /, relative to the setup, or a rule's"
                 " identifier, which changes with its text."
             )

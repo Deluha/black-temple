@@ -13,7 +13,13 @@ from hypothesis import strategies as st
 
 from black_temple._mutate.contract import Operator, Target
 from black_temple._mutate.registry import DEFAULT_OPERATOR, OPERATORS
-from black_temple._setup.markdown import imports, link_definitions, tags
+from black_temple._setup.markdown import (
+    emphasis_pairs,
+    imports,
+    link_definitions,
+    strip_emphasis,
+    tags,
+)
 from black_temple._setup.rules import normalise, outline, split
 
 MOVE_RULE = OPERATORS["move-rule"]
@@ -43,6 +49,11 @@ LINES = (
 MARKDOWN = st.lists(
     st.sampled_from(LINES) | st.text(alphabet="ab -*_`~#|<>!:1.\té", max_size=8), max_size=14
 ).map("\n".join)
+
+# Emphasis around and inside words that weaken-rule takes for code, such as "Pre*Post-".
+STARRED = st.lists(
+    st.sampled_from(("*", "**", "_", " ", "Pre", "Post-", "必须", "。")), min_size=3, max_size=12
+).map(lambda parts: "NEVER " + "".join(parts))
 
 # A line that may stay when the lines around it go or move.
 MAY_STAY = re.compile(r"[ \t>]*(?:</?\w+>|\[a\]: b)[ \t]*")
@@ -416,6 +427,21 @@ def test_removing_any_section_leaves_every_other_one_alone(text: str) -> None:
         ("ONLY a__*__b and a__*__c, a-*-b or a-*-c", "Only a__*__b and a__*__c, a-*-b or a-*-c"),
         ("*Keep* __all__, **__a_1__**,__b__", "Keep __all__, __a_1__,__b__"),
         ("__Never do this__ or __That__", "Never do this or That"),
+        ("**_IMPORTANT_**: run", "Important: run"),
+        ("**_NEVER_**, ever", "Never, ever"),
+        ("*__NEVER__*: push.", "Never: push."),
+        ("Push **_only_**.", "Push only."),
+        ("**必须**先运行测试\uff0c**禁止**直接推送。", "必须先运行测试\uff0c禁止直接推送。"),
+        ("NEVER edit a/*/b, a/**/*.c or d/*.", "Never edit a/*/b, a/**/*.c or d/*."),
+        ("**Read** docs/**/*.md", "Read docs/**/*.md"),
+        ("NEVER use _private, edit tmp* or a.*", "Never use _private, edit tmp* or a.*"),
+        ("**NEVER edit a/b.md** or lib/*", "Never edit a/b.md or lib/*"),
+        ("**NEVER** run Bash(git push *)", "Never run Bash(git push *)"),
+        ("**NEVER** run Bash(a *), Bash(b:*) or c/*", "Never run Bash(a *), Bash(b:*) or c/*"),
+        ("NEVER SELECT *, use COUNT(*)", "Never SELECT *, use COUNT(*)"),
+        ('NEVER use *"--force" on git*, ask', 'Never use "--force" on git, ask'),
+        ("**NEVER** run 'rm *', 'ls *' or \"*\"", "Never run 'rm *', 'ls *' or \"*\""),
+        ("**Keep** my_name, _a and 2 * 3", "Keep my_name, _a and 2 * 3"),
     ],
     ids=[
         *("no-newline-at-the-end", "sentences", "apostrophe", "nested-items", "star-as-marker"),
@@ -429,6 +455,21 @@ def test_removing_any_section_leaves_every_other_one_alone(text: str) -> None:
             "stars-inside",
             "dunder",
             "bold-words",
+            "underscore-before-colon",
+            "underscore-before-comma",
+            "underscores-before-colon",
+            "underscore-before-stop",
+            "no-spaces",
+            "globs-with-folders",
+            "glob-of-folders",
+            "markers-of-names",
+            "glob-after-bold-path",
+            "star-alone",
+            "stars-after-spaces",
+            "star-of-sql",
+            "quote-in-emphasis",
+            "stars-in-quotes",
+            "names-after-bold",
         ),
     ],
 )
@@ -442,12 +483,57 @@ def test_a_rule_loses_its_emphasis_only(text: str, result: str) -> None:
         *("a", "Use the API", "`NEVER` a", "2 * 3 * 4", "DO_NOT_TRACK", "docs/NEVER.md", "# MUST"),
         *("**1.** a", "\0 *a*", "```\n*a*\n```", "a <!-- MUST -->", "A=ALWAYS", "a __all__"),
         *("*.lock or a_*", "60*60*24", "src/*, lib/*"),
+        # A word kept as code holds one marker of a pair.
+        *("**NEVER skip the *pre*-commit hook.**", "**Do not run *non*-deterministic tests.**"),
+        *("**Read *all*.md files first**", "**pre**-commit and **post**-commit"),
+        *("NEVER skip *pre*-commit", "**NEVER read *a*/b now**", "NEVER **a/b**,**c/d**"),
+        *("**Set *A*=1**", "**NEVER run a*b now**", "**Read docs/**/*.md**"),
+        "- **NEVER** push\n  - skip *pre*-commit",
+        # Markdown pairs none of these markers, or only some of them.
+        *("**必须****先运行测试**\uff0cNEVER 推送", "**NEVER****直接推送**", "NEVER *必须**bar*"),
+        "NEVER edit *Test.java",
+        # Markdown takes the star of a glob for the end of the emphasis, or for a part of it.
+        *("**NEVER edit dist/* by hand.** Run it.", "**NEVER edit src/** by hand.**"),
+        *("**NEVER edit src/** or lib/**", "**NEVER use test_* names**", "**NEVER run (a *) b**"),
+        *("**NEVER add *.env or build/* files**", "**NEVER** add *.env files*."),
+        *('*NEVER run Bash(a:*) or "-f"*', '*NEVER edit b/* or "c"*', '*NEVER allow "*"*'),
+        "**NEVER read **/node_modules/** and dist**",
+        *(
+            "**NEVER use a.* by hand.**",
+            "*NEVER run Bash(a:*) in `b.json`*",
+            "*NEVER a.* or b/c.py*",
+        ),
+        *(
+            "*NEVER run Bash(a:*) in b/*",
+            '*NEVER use "*" in b/c.ts*',
+            "NEVER 调用**mcp__*__write 工具**",
+        ),
     ],
 )
 def test_a_rule_without_emphasis_is_no_target_of_weaken_rule(text: str) -> None:
     assert WEAKEN_RULE.targets("a.md", text) == []
     for target in REMOVE_RULE.targets("a.md", text):
         assert WEAKEN_RULE.apply(text, target) is None
+
+
+def emphasised(text: str) -> Counter[str]:
+    """Return what each pair of markers in the text is around, without markers and case."""
+    return Counter(
+        strip_emphasis(text[first + 1 : last]).strip("*_").casefold()
+        for first, last in emphasis_pairs(text)
+    )
+
+
+@given(STARRED)
+def test_weakening_leaves_and_moves_no_emphasis_outside_code(text: str) -> None:
+    result = variant(WEAKEN_RULE, text, 0) if WEAKEN_RULE.targets("a.md", text) else None
+    if result is None:
+        return
+    assert emphasised(result) <= emphasised(text)
+    for first, last in emphasis_pairs(result):  # both markers are inside a word
+        assert not result[first - 1].isspace()
+        assert not result[last + 1 :][:1].isspace()
+        assert last + 1 < len(result)
 
 
 def test_a_rule_whose_words_also_stand_in_a_comment_is_not_weakened() -> None:

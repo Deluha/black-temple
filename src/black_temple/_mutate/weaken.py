@@ -13,11 +13,11 @@ from black_temple._mutate.contract import (
     first_sound,
     layout,
 )
-from black_temple._setup.markdown import cut_code, put_back, strip_emphasis
+from black_temple._setup.markdown import cut_code, emphasis_pairs, put_back
 from black_temple._setup.rules import blocks, normalise, outline, split
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
 
 # What gives an instruction its force, and the labels that announce one. Any other word in capitals
 # may be a name or an abbreviation.
@@ -43,35 +43,110 @@ _KEPT = re.compile(
     re.VERBOSE | re.MULTILINE,
 )
 _AROUND_CODE = "*_.,:;!?"
-_IS_CODE = re.compile(r"[/=]|^[@*]|[\w*]\.\w|[\w-]\*+[\w-]")
+# Stars between letters count in ASCII only: a script without spaces has emphasis there.
+_IS_CODE = re.compile(r"[/=]|^[@*]|[\w*]\.\w|[A-Za-z0-9_-]\*+[A-Za-z0-9_-]")
+# The markers of such a word that are a glob's for certain, so they pair with nothing.
+_GLOB = re.compile(r"^\*[*_]*|(?<=/)\*+(?=[/.])")
 # Here a star ends emphasis or is one of a glob, as in "src/*, lib/*" and "Bash(a:*), Bash(b:*)".
-# Markdown would let the first one start emphasis that the second one ends.
-_NO_START = re.compile(r"""(?<=[^\s*])(?=\*+(?:[,:;!?)\]}|]|[."'](?!\w)))""")
-_LETTER = "\u3164"  # a letter that no text needs; behind a letter such a star cannot start emphasis
+# Markdown would let the first one start emphasis that the second one ends. After a space, as in
+# "git push *", a quote behind the star has to be a closing one.
+_NO_START = re.compile(
+    r"""(?<=[^\s*\\])\*++(?=[,:;!?)\]}|]|[."'](?!\w))
+    | (?<=\s)\*(?=[,;)\]}|]|["'](?=[\s,;:)\]}|]|$|[.!?](?!\w)|[*_]++(?!["'])))""",
+    re.VERBOSE,
+)
+# Markers without a partner that are no emphasis: escaped, inside a name or alone as in "2 * 3".
+_LITERAL = re.compile(
+    r"""\\[*_] | (?<=\w)_+(?=\w)
+    | (?<![^\s(\[|])[*_]++(?![^\s)\]|"'.,:;!?]) | (?<=["'])[*_]++(?=["'])""",
+    re.VERBOSE,
+)
+# The same where no pair goes: the end of a glob, and the start or the end of a private name.
+_ANY_GLOB_END = re.compile(r"(?<=\w)_?\*(?![\w*])|(?<=[\x01/:.-])\*++(?!\w)")
+_PRIVATE = re.compile(r"(?<![\w*])_{1,2}(?=[A-Za-z0-9])|(?<=[A-Za-z0-9])_{1,2}(?![\w*])")
+# The same beside a pair that goes: what cannot be the end of emphasis around plain words.
+_GLOB_END = re.compile(r"(?:(?<=[/-])|(?<=\w)_)\*++(?!\w)|(?<=[\w\x01]:)\*(?=[)\]])")
+_CUT = "\x01"  # stands for a character that is no emphasis; Markdown takes it for punctuation
 
 
-def _quiet(block: str) -> str:
+def _quiet(block: str) -> str | None:
     """Return a paragraph without emphasis; code, comments, link targets and tags stay as written.
 
     Code is also what looks like it without backticks: a path, a glob, an assignment, a product.
+    None when emphasis outside of these would stay or move to other words, or may do so.
     """
-    if any(mark in block for mark in ("\0", "\x01", _LETTER)):  # they mark places in the text
+    if "\0" in block:  # it marks places in the text
         return block
-    kept: list[str] = []
-
-    def cut(match: re.Match[str]) -> str:
-        piece = match[0]
+    outside, spans = cut_code(block, comments=True)
+    # Of equal length, so that a position means the same in each: without what is kept, and
+    # without the markers that are a glob's for certain.
+    bare, read = list(outside), list(outside)
+    for match in _KEPT.finditer(outside):
+        piece, start = match[0], match.start()
+        glob = _CUT * len(piece)
         if match["word"]:
             piece = piece.rstrip(_AROUND_CODE) if piece[0] == "*" else piece.strip(_AROUND_CODE)
             if not _IS_CODE.search(piece):
-                return match[0]
-        kept.append(piece)
-        return match[0].replace(piece, "\x01", 1)
+                continue
+            start += match[0].index(piece)
+            glob = _GLOB.sub(lambda stars: _CUT * len(stars[0]), piece)
+        span = slice(start, start + len(piece))
+        bare[span], read[span] = _CUT * len(piece), glob
+    gone = {position for pair in _pairs(bare) for position in pair}
+    left = [position for position in range(len(outside)) if position not in gone]
+    if len(gone) < read.count("*") + read.count("_") and (
+        _pairs_up_anew(bare, read, left) or _leaves_emphasis(outside, bare, gone)
+    ):
+        return None
+    plain = _in_lower_case("".join(bare[position] for position in left))
+    shown = (
+        outside[position] if char == _CUT else char
+        for position, char in zip(left, plain, strict=True)
+    )
+    return put_back("".join(shown), spans)
 
-    outside, spans = cut_code(block, comments=True)
-    marked = _NO_START.sub(_LETTER, _KEPT.sub(cut, outside))
-    plain = _in_lower_case(strip_emphasis(marked).replace(_LETTER, ""))
-    return put_back(put_back(plain.replace("\x01", "\0"), kept), spans)
+
+def _pairs(chars: list[str]) -> Iterator[tuple[int, int]]:
+    """Yield the positions of paired markers, without emphasis that only a glob's star starts."""
+    text = "".join(chars)
+    return emphasis_pairs(text, {match.start() for match in _NO_START.finditer(text)})
+
+
+def _pairs_up_anew(bare: list[str], read: list[str], left: list[int]) -> bool:
+    """Tell whether markers that are left over become a pair that they were not before.
+
+    A kept word may hold one marker of a pair, as ``*pre*-commit`` does. Then the other one stays
+    too, or the two halves pair up with others.
+    """
+    within = {pair for pair in _pairs(read) if all(bare[end] == _CUT for end in pair)}
+    pairs = _pairs([read[position] for position in left])
+    return any((left[first], left[last]) not in within for first, last in pairs)
+
+
+def _leaves_emphasis(outside: str, bare: list[str], gone: set[int]) -> bool:
+    """Tell whether a marker that is neither kept nor removed may be one of emphasis.
+
+    Markdown pairs no markers in ``**a****b**``, and takes the star of a glob for the end of the
+    emphasis around it. So a marker that is left over is a glob's only where it looks like one and
+    no pair ends like a glob.
+    """
+    text = "".join(
+        "\x02" if position in gone else outside[position] if outside[position] in "/-" else char
+        for position, char in enumerate(bare)
+    )
+    text = _LITERAL.sub("", text)
+    if not any(outside[position] == "_" for position in gone):
+        text = _PRIVATE.sub("", text)
+    if not gone:
+        text = _ANY_GLOB_END.sub("", text)
+    elif not any(
+        outside[position - 1] in "/_-"
+        or (outside[position - 1] in ".:\"'(" and position + 1 not in gone)  # one star, no bold
+        for position in gone
+        if position
+    ):
+        text = _GLOB_END.sub("", text)
+    return "*" in text or "_" in text
 
 
 def _in_lower_case(text: str) -> str:
@@ -89,10 +164,12 @@ def _in_lower_case(text: str) -> str:
 
 
 def _changes(text: str) -> list[tuple[str, str]]:
-    """Return each line of a rule's text before and after, none when the rule has no emphasis."""
+    """Return each line of a rule's text before and after, none when it cannot lose its emphasis."""
     changes: list[tuple[str, str]] = []
     for block, is_code in blocks(text):
         after = block if is_code else _quiet(block)
+        if after is None:
+            return []
         changes += zip(block.split("\n"), after.split("\n"), strict=True)
     result = _replaced(text, changes)
     # What is left can read differently: "**1.** a" would become an item of a list.
