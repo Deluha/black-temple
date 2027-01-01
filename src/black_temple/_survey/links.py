@@ -6,7 +6,7 @@ import re
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
-from black_temple._findings import DEAD_ANCHOR, DEAD_LINK, finding, shorten
+from black_temple._findings import DEAD_ANCHOR, DEAD_LINK, finding, shown
 from black_temple._setup.discovery import INSTRUCTIONS
 from black_temple._setup.markdown import anchor_key, anchors, imports, links, target_path
 
@@ -40,7 +40,7 @@ def dead_links(context: Context) -> Iterator[Finding]:
             path, _ = _destination(guide, target)
             if path is not None and context.disk.is_missing(path):
                 message = (
-                    f"the link to {shorten(target)} leads nowhere; fix the path or remove the link"
+                    f"the link to {shown(target)} leads nowhere; fix the path or remove the link"
                 )
                 yield finding(DEAD_LINK, guide.path, line, message)
         for line, target in imports(guide.text) if guide.kind == INSTRUCTIONS else ():
@@ -49,7 +49,7 @@ def dead_links(context: Context) -> Iterator[Finding]:
             path = target_path(guide.base, target)
             if path is not None and context.disk.is_missing(path):
                 message = (
-                    f"the import of @{shorten(target)} finds no file;"
+                    f"the import of @{shown(target)} finds no file;"
                     " fix the path or remove the import"
                 )
                 yield finding(DEAD_LINK, guide.path, line, message)
@@ -74,8 +74,7 @@ def dead_anchors(context: Context) -> Iterator[Finding]:
             present = known[path]
             if present is not None and present.isdisjoint((key, anchor_key(fragment))):
                 message = (
-                    f"the link to {shorten(target)} names no heading there;"
-                    " fix the part after the #"
+                    f"the link to {shown(target)} names no heading there; fix the part after the #"
                 )
                 yield finding(DEAD_ANCHOR, guide.path, line, message)
 

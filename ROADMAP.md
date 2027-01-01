@@ -723,6 +723,18 @@ Decided (2027-01-01, by the session under the owner's delegation; the owner can 
   nothing is affected, nothing is tried and the exit code is 0.
 - **The public API** stays as it is: a report is read as JSON.
 
+Decided while commit 2 was built (2027-01-01, in the same way):
+
+- **Verdicts after a change of model.** When a trial reports another model or version than the earlier ones
+  had, these are forgotten, and each comparison is judged at once by the trials of this run. Before, every
+  comparison became *undecided* until it was tried again. If the budget ends first, the exit code can now be
+  0 or 1 instead of 3. Every verdict in a report has to follow from the trials it lists.
+- **The JSON layout.** `narrowed` is new: whether a flag left out a part. `runner` has no `hash`, because it
+  would cover the model and the version, which can differ between the records. `setup_hash` is null where
+  there was nothing to try.
+- **Redacted task names.** Names that look the same once redacted are numbered, and the name of a record
+  follows that of its task. `verify` finds the file of such a record by its hash.
+
 ### Phase 7 — The Black Temple: release
 
 | Commit | Content |

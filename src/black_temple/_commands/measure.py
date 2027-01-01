@@ -227,9 +227,9 @@ def _why_undecided(measurement: Measurement, comparison: Comparison) -> str:
     if comparison.left_open_by_errors(cap):
         sides = (("without", comparison.unchanged), ("with", comparison.changed))
         lost = " and ".join(
-            f"{errors} of {count(len(outcomes), 'trial')} {side} the change"
-            for side, outcomes in sides
-            if (errors := outcomes.count(Outcome.ERROR))
+            f"{errors} of {count(len(trials), 'trial')} {side} the change"
+            for side, trials in sides
+            if (errors := sum(trial.outcome is Outcome.ERROR for trial in trials))
         )
         return f"{lost} could not be judged. Correct what the errors name."
     if comparison.cut:  # before the cap, which would otherwise get the blame for it

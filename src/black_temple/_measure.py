@@ -199,6 +199,11 @@ class Attempt:
         return Verdict.INERT if verdicts == {Verdict.INERT} else Verdict.UNDECIDED
 
     @property
+    def judged_parts(self) -> tuple[Attempt, ...]:
+        """Its parts that are to be tried, which they are only when it is load-bearing."""
+        return self.parts if self.verdict is Verdict.LOAD_BEARING else ()
+
+    @property
     def is_redundant(self) -> bool:
         """Whether it is load-bearing although each of its rules alone is inert.
 
@@ -250,7 +255,7 @@ class Measurement(Experiment):
             # what the trials show.
             decision = Decision(settings.effect, settings.error, len(self.comparisons))
             yield from self._pass(decision)
-            if self.outdated:  # every verdict is gone, and this cannot happen again
+            if self.outdated:  # the earlier trials are gone, and this cannot happen again
                 yield from self._pass(decision)
 
     def _prepared(self, items: Iterable[Item]) -> Iterator[Attempt]:
@@ -279,8 +284,7 @@ class Measurement(Experiment):
         """Yield what is to be tried in turn: the parts only of what is load-bearing by then."""
         yield from self.attempts
         for attempt in self.attempts:
-            if attempt.verdict is Verdict.LOAD_BEARING:
-                yield from attempt.parts
+            yield from attempt.judged_parts
 
     def was_reached(self, attempt: Attempt) -> bool:
         """Return whether the change was tried, or need not be because no trial can be judged."""

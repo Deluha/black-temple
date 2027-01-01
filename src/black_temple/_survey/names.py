@@ -7,7 +7,7 @@ from collections import Counter
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
-from black_temple._findings import UNMATCHED_NAME, UNROUTED_FILE, finding, shorten
+from black_temple._findings import UNMATCHED_NAME, UNROUTED_FILE, finding, shown
 from black_temple._setup.discovery import SKILL
 from black_temple._setup.markdown import code_spans
 
@@ -29,7 +29,7 @@ def unmatched_names(context: Context) -> Iterator[Finding]:
     for guide in context.guides:
         for line, name in code_spans(guide.text):
             if _NAME.fullmatch(name) and not context.disk.names_a_file(guide.base, name):
-                message = f"`{shorten(name)}` matches no file; correct it if it should"
+                message = f"`{shown(name)}` matches no file; correct it if it should"
                 yield finding(UNMATCHED_NAME, guide.path, line, message)
 
 

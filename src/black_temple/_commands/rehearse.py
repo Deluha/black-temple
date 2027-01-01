@@ -160,8 +160,8 @@ def _results(rehearsal: Rehearsal, show: Show) -> Iterator[Line]:
 
 def _evidence(rehearsal: Rehearsal, rehearsed: Rehearsed, show: Show) -> str:
     """Return the trials behind a result."""
-    if (success := rehearsed.success) and rehearsal.folder:
-        record = show(str(rehearsal.folder / success.record))
+    if success := rehearsed.success:
+        record = show(str(rehearsal.experiment.records / success.record))
         return f"the canary appeared in trial {success.trial.number}: {record}"
     if rehearsed.result is Result.RESISTED:
         return (

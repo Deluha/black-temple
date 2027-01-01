@@ -11,12 +11,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from black_temple._attest import MANIFEST
+from black_temple._attest import MANIFEST, file_hash
 from black_temple._errors import BlackTempleError
 from black_temple._fields import Table
 from black_temple._judge import Outcome
 from black_temple._record import (
     STARTED,
+    Filed,
     fits_hash,
     read_file,
     read_record,
@@ -48,8 +49,8 @@ class Tried:
 class Earlier:
     """The trials of earlier runs that count again."""
 
-    trials: Mapping[Tried, Sequence[Outcome]] = field(default_factory=dict)
-    """Their outcomes in the order they ran, never an error."""
+    trials: Mapping[Tried, Sequence[Filed]] = field(default_factory=dict)
+    """How they ended, in the order they ran, and their records; never an error."""
     reported: tuple[str | None, str | None] | None = None
     """The model and version all of them have, as their records state them; None without a trial."""
     skipped: int = 0
@@ -74,15 +75,15 @@ class Earlier:
 class _Record:
     """What counts of a record."""
 
-    order: tuple[datetime, str, int]
-    """When it started, and then its folder and number: many may start within a second."""
+    order: tuple[datetime, str, int, str]
+    """When it started, and then its folder, number and file: many may start within a second."""
     tried: tuple[str, str, str | None]
     """The hashes of task and setup, and the operator."""
     runner: tuple[object, object]
     """Its name and settings."""
     reported: tuple[str | None, str | None]
     """The model and version."""
-    outcome: Outcome
+    filed: Filed
 
 
 def earlier_trials(
@@ -126,14 +127,14 @@ def earlier_trials(
         if (
             record.tried in wanted
             and record.runner == (ours["name"], ours["settings"])
-            and record.outcome is not Outcome.ERROR  # a repaired harness gets another chance
+            and record.filed.outcome is not Outcome.ERROR  # a repaired harness gets another chance
         ):
             found.append(record)
     found.sort(key=lambda record: record.order)
-    trials: dict[Tried, list[Outcome]] = {}
+    trials: dict[Tried, list[Filed]] = {}
     for record in found:
         if record.reported == found[-1].reported:
-            trials.setdefault(wanted[record.tried], []).append(record.outcome)
+            trials.setdefault(wanted[record.tried], []).append(record.filed)
     return Earlier(trials, found[-1].reported if found else None, skipped)
 
 
@@ -176,8 +177,9 @@ def _read(folder: str, file: os.DirEntry[str]) -> _Record:
     task, runner = _hashed(record, "task"), _hashed(record, "runner")
     variant = record.table("variant", required=True) if "variant" in record else None
     started = datetime.strptime(record.text("started"), STARTED).replace(tzinfo=UTC)
+    outcome = Outcome(record.table("judgement").choice("outcome", tuple(Outcome)))
     return _Record(
-        order=(started, folder, record.whole("trial")),
+        order=(started, folder, record.whole("trial"), file.name),
         tried=(
             Table(task).text("hash"),
             record.table("setup", required=True).text("hash"),
@@ -185,7 +187,7 @@ def _read(folder: str, file: os.DirEntry[str]) -> _Record:
         ),
         runner=(Table(runner).text("name"), Table(runner).values("settings")),
         reported=(_text_or_null(runner, "model"), _text_or_null(runner, "version")),
-        outcome=Outcome(record.table("judgement").choice("outcome", tuple(Outcome))),
+        filed=Filed(outcome, f"{folder}/{file.name}", file_hash(content)),
     )
 
 

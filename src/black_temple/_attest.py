@@ -36,6 +36,11 @@ SHA256 = re.compile(r"[0-9a-f]{64}")
 _MAX_NAME = 255  # characters, the most that a file system takes
 
 
+def file_hash(content: bytes) -> str:
+    """Return the SHA-256 of a file with this content, as the manifest lists it."""
+    return hashlib.sha256(content).hexdigest()
+
+
 @dataclass
 class Manifest:
     """The manifest of one run, made from what was written and never from the files read back.
@@ -45,9 +50,11 @@ class Manifest:
 
     _records: list[dict[str, str]] = field(default_factory=list, init=False)
 
-    def add(self, name: str, text: str) -> None:
-        """Add the record whose file has this ``name`` and ``text``, after those already there."""
-        self._records.append({"hash": _sha256(text.encode("utf-8")), "name": name})
+    def add(self, name: str, text: str) -> str:
+        """Add the record whose file has this ``name`` and ``text``, and return its hash."""
+        found = file_hash(text.encode("utf-8"))
+        self._records.append({"hash": found, "name": name})
+        return found
 
     @property
     def text(self) -> str:
@@ -58,7 +65,7 @@ class Manifest:
     def hash(self) -> str:
         """The SHA-256 of its file."""
         # The output module writes this text as UTF-8 and leaves its newlines alone.
-        return _sha256(self.text.encode("utf-8"))
+        return file_hash(self.text.encode("utf-8"))
 
 
 class Fault(NamedTuple):
@@ -119,7 +126,7 @@ def check_run(folder: Path, expected: str | None) -> Checked:
     found = None
     try:
         content = _content(manifest)
-        found = _sha256(content)
+        found = file_hash(content)
         faults += _compared(MANIFEST, found, expected)
         listed = _listed(content)
     except RecordError as err:
@@ -156,7 +163,7 @@ def check_record(file: Path, expected: str | None) -> Checked:
         content = _content(target)
     except RecordError as err:
         return Checked((Fault(file.name, str(err), checked=False),), 1, None)
-    found = _sha256(content)
+    found = file_hash(content)
     faults = [*_compared(file.name, found, expected), *_examine(file.name, content)]
     return Checked(tuple(faults), 1, found)
 
@@ -167,7 +174,7 @@ def _check_listed(file: Path, wanted: str) -> list[Fault]:
     except RecordError as err:
         return [Fault(file.name, str(err), checked=False)]
     faults = _examine(file.name, content)
-    if _sha256(content) == wanted:
+    if file_hash(content) == wanted:
         return faults
     differs = Fault(file.name, "its SHA-256 is not the one that the manifest lists.")
     # That it cannot be checked any further matters no more: it is not what the run wrote.
@@ -325,7 +332,3 @@ def _finite(text: str) -> float:
 def _no_number(_text: str) -> NoReturn:
     message = "it has a number that JSON does not know or that is too large, as no run writes it."
     raise _AmbiguousError(message)
-
-
-def _sha256(content: bytes) -> str:
-    return hashlib.sha256(content).hexdigest()

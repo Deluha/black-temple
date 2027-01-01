@@ -11,7 +11,7 @@ from black_temple._attest import MANIFEST, Manifest
 from black_temple._budget import Spending
 from black_temple._judge import Outcome
 from black_temple._output import RunDirectory
-from black_temple._record import record, record_text
+from black_temple._record import Filed, record, record_text
 from black_temple._runner.contract import Reason
 from black_temple._text import dollars
 from black_temple._trial import run_trial
@@ -38,10 +38,14 @@ class Series:
     runner: Runner
     trials: list[Trial] = field(default_factory=list, init=False)
     """The trials that have ended, in the order they ran."""
-    recorded: int = field(default=0, init=False)
-    """How many of them have a record: the last one has none if it could not be written."""
+    filed: list[Filed] = field(default_factory=list, init=False)
+    """The records of these trials in the same order; the last trial has none if it could not be
+    written."""
     omitted: tuple[str, ...] = field(default=(), init=False)
     """The paths of the setup that no copy has, known once the setup is frozen."""
+    setup_hash: str | None = field(default=None, init=False)
+    """The hash of the frozen setup, as each record of an unchanged trial states it; None until it
+    is frozen."""
     folder: Path | None = field(default=None, init=False)
     """Where the records are, once there is such a folder."""
     manifest_hash: str | None = field(default=None, init=False)
@@ -69,13 +73,18 @@ class Series:
         # the same setup would get another hash, and the agent could read how it is judged.
         without = (self.experiment.path, self.experiment.records)
         with Snapshot.take(self.experiment.root, without=without) as self.snapshot:
-            self.omitted = self.snapshot.omitted
+            self.omitted, self.setup_hash = self.snapshot.omitted, self.snapshot.digest
             if ready is not None:
                 ready()
             self._directory = RunDirectory.create(self.experiment.records, datetime.now(UTC))
             self._manifest = Manifest()
             self.folder = self._directory.path
             yield
+
+    @property
+    def recorded(self) -> int:
+        """How many trials have a record."""
+        return len(self.filed)
 
     def may_go_on(self) -> bool:
         """Return whether another trial may start; if not, ``stopped`` says why."""
@@ -133,8 +142,8 @@ class Series:
         self.trials.append(ended.trial)  # first, because it counts even without a record
         text = record_text(record(ended.trial, ended.redactor))
         self._directory.write(name, text)
-        self.recorded += 1
-        self._manifest.add(name, text)
+        place = f"{self._directory.path.name}/{name}"
+        self.filed.append(Filed(ended.trial.outcome, place, self._manifest.add(name, text)))
         # After every record, so that a run which is interrupted has a manifest as well.
         self._directory.write(MANIFEST, self._manifest.text)
         self.manifest_hash = self._manifest.hash

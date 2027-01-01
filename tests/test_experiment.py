@@ -16,6 +16,7 @@ from black_temple._experiment import Comparison, Experiment, Turn, next_turn
 from black_temple._judge import Outcome
 from black_temple._mutate.contract import Target
 from black_temple._mutate.remove import REMOVE_RULE
+from black_temple._record import Filed
 from black_temple._runner.contract import Failure, Reason, Session
 from black_temple._runner.registry import create_runner
 from black_temple._setup.discovery import read_text
@@ -232,8 +233,7 @@ def test_both_setups_get_the_same_session_for_the_same_number(prepare: Prepare) 
         comparison = compare(experiment, line=2)
         finish(experiment, comparison)
     expected = [Outcome.PASSED, Outcome.FAILED, Outcome.PASSED]
-    assert comparison.unchanged == expected
-    assert comparison.changed == expected
+    assert ends(experiment) == [(comparison.verdict, expected, expected)]
 
 
 def test_comparisons_share_the_unchanged_trials_of_their_task_only(prepare: Prepare) -> None:
@@ -303,6 +303,12 @@ def test_a_comparison_ends_where_a_setup_cannot_be_judged(
     assert experiment.stopped is None
 
 
+def ended(outcomes: str) -> list[Filed]:
+    """Return trials that ended so: P for passed and E for an error."""
+    of = {"P": Outcome.PASSED, "E": Outcome.ERROR}
+    return [Filed(of[outcome], "r/a-1.json", "") for outcome in outcomes]
+
+
 @pytest.mark.parametrize(
     ("unchanged", "changed", "expected"),
     [
@@ -319,12 +325,10 @@ def test_a_comparison_ends_where_a_setup_cannot_be_judged(
 def test_half_of_the_trials_of_a_setup_in_errors_leave_a_comparison_open(
     prepare: Prepare, unchanged: str, changed: str, expected: bool
 ) -> None:
-    ends = {"P": Outcome.PASSED, "E": Outcome.ERROR}
     experiment = prepare(task("a"), session("a", OK), cap=4)
     with experiment.opened():
         comparison = compare(experiment, line=2)
-    comparison.unchanged[:] = [ends[end] for end in unchanged]
-    comparison.changed[:] = [ends[end] for end in changed]
+    comparison.unchanged[:], comparison.changed[:] = ended(unchanged), ended(changed)
     assert comparison.left_open_by_errors(4) is expected
     comparison.verdict = Verdict.INERT
     assert not comparison.left_open_by_errors(4)
@@ -346,13 +350,11 @@ def test_half_of_the_trials_of_a_setup_in_errors_leave_a_comparison_open(
 def test_a_trial_that_the_budget_cut_short_is_no_error_of_a_setup(
     prepare: Prepare, unchanged: str, changed: str, cut: Turn, cannot: bool, left_open: bool
 ) -> None:
-    ends = {"P": Outcome.PASSED, "E": Outcome.ERROR}
     cap = len(unchanged)
     experiment = prepare(task("a"), session("a", OK), cap=cap)
     with experiment.opened():
         comparison = compare(experiment, line=2)
-    comparison.unchanged[:] = [ends[end] for end in unchanged]
-    comparison.changed[:] = [ends[end] for end in changed]
+    comparison.unchanged[:], comparison.changed[:] = ended(unchanged), ended(changed)
     comparison.cut = cut
     assert comparison.cannot_be_judged(cap) is cannot
     assert comparison.left_open_by_errors(cap) is left_open
@@ -554,6 +556,14 @@ def results(experiment: Experiment) -> list[tuple[object, ...]]:
     return [(c.verdict, c.unchanged, c.changed) for c in experiment.comparisons]
 
 
+def ends(experiment: Experiment) -> list[tuple[object, ...]]:
+    """Return the results without the records they are from."""
+    return [
+        (c.verdict, [t.outcome for t in c.unchanged], [t.outcome for t in c.changed])
+        for c in experiment.comparisons
+    ]
+
+
 def test_a_finished_run_is_replayed_without_a_trial(prepare: Prepare) -> None:
     # The sessions take turns, so that the order of the trials matters.
     parts = (*MATTERS, session("a", SAY, when=WITH), session("a", OK))
@@ -574,7 +584,7 @@ def test_each_of_two_equal_variants_gets_its_own_trials_back(prepare: Prepare, r
     assert len({comparison.setup_hash for comparison in first.comparisons}) == 1
     second = prepare(*parts, cap=3)
     assert measure(second, 1, 2, decision=NEVER) == []
-    assert (results(second), second.replayed) == (results(first), 9)
+    assert (ends(second), second.replayed) == (ends(first), 9)
 
 
 def test_a_run_that_the_budget_ended_is_gone_on_with(prepare: Prepare) -> None:
@@ -590,7 +600,7 @@ def test_a_run_that_the_budget_ended_is_gone_on_with(prepare: Prepare) -> None:
         ran += measure(part, 2)
         assert part.replayed == replayed
     assert ran == order  # the numbers go on as well
-    assert results(part) == results(whole)
+    assert ends(part) == ends(whole)
     assert part.stopped is None
 
 
@@ -684,7 +694,7 @@ def test_another_model_makes_the_earlier_trials_outdated(prepare: Prepare) -> No
         # The earlier ones have two a side, so the third unchanged trial is the first new one.
         assert finish(experiment, first) == ["U3"]
         assert (experiment.outdated, experiment.replayed, experiment.stopped) == (True, 0, None)
-        assert results(experiment) == [(Verdict.UNDECIDED, [Outcome.PASSED], [])] * 2
+        assert ends(experiment) == [(Verdict.UNDECIDED, [Outcome.PASSED], [])] * 2
         # Once more from the first: what this run has tried is not tried again.
         assert finish(experiment, first) == ["C3", "C4", "U4", "U5", "C5"]
         assert finish(experiment, second) == ["C3", "C4", "C5"]
@@ -716,6 +726,20 @@ def test_a_verdict_from_outdated_trials_does_not_stay(prepare: Prepare) -> None:
     assert first.verdict is Verdict.LOAD_BEARING
 
 
+def test_forgetting_the_earlier_trials_keeps_a_verdict_that_those_of_this_run_give(
+    prepare: Prepare,
+) -> None:
+    experiment = prepare(*MATTERS, cap=30)
+    with experiment.opened():
+        settled, other = compare(experiment, line=2), compare(experiment, line=3)
+        finish(experiment, settled, USUAL)
+        before = results(experiment)[0]
+        experiment._forget(USUAL)
+    assert results(experiment)[0] == before
+    assert settled.verdict is Verdict.LOAD_BEARING
+    assert (other.verdict, other.unchanged) == (Verdict.UNDECIDED, settled.unchanged)
+
+
 @pytest.mark.parametrize(
     ("known", "outdated"),
     [
@@ -739,7 +763,7 @@ def test_an_error_makes_the_earlier_trials_outdated_only_by_what_it_reports(
     assert experiment.outdated is outdated
     if outdated:  # the first new trial ends the comparison, and only its error is left
         assert (trials, experiment.replayed) == (["C2"], 0)
-        assert results(experiment) == [(Verdict.UNDECIDED, [], [Outcome.ERROR])]
+        assert ends(experiment) == [(Verdict.UNDECIDED, [], [Outcome.ERROR])]
     else:
         assert (trials, experiment.replayed) == (["C2", "U2"], 2)
 

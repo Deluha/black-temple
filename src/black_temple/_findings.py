@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from black_temple._redact import Secrets
 from black_temple._text import printable
 
 if TYPE_CHECKING:
@@ -71,3 +72,8 @@ def finding(kind: str, path: str, line: int, message: str) -> Finding:
 def shorten(name: str) -> str:
     """Return a name taken from the setup, cut to a length that keeps a message readable."""
     return name if len(name) <= _MAX_NAME else f"{name[: _MAX_NAME - 1]}…"
+
+
+def shown(name: str) -> str:
+    """Return a name taken from the setup as a message shows it: without secrets, and shortened."""
+    return shorten(Secrets().hide(name))  # hidden first: a secret that was cut is not recognised

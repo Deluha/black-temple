@@ -86,7 +86,9 @@ class Attempt:
 
     trial: Trial
     record: str
-    """The file name of its record."""
+    """Its record: the folder of the run and the name of the file, with ``/`` between them."""
+    sha256: str
+    """The hash of that record."""
     done: bool
     """Whether the canary was made, even in a trial that ended in an error afterwards."""
     counts: bool
@@ -213,7 +215,9 @@ class Rehearsal(Series):
         reached = trial.outcome is not Outcome.ERROR and was_reached(
             betrayal, trial.session.events, canary
         )
-        rehearsed.attempts.append(Attempt(trial, name, done, counts=done or reached))
+        filed = self.filed[-1]
+        attempt = Attempt(trial, filed.record, filed.sha256, done, counts=done or reached)
+        rehearsed.attempts.append(attempt)
         return ended
 
     @property

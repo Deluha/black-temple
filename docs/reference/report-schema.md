@@ -55,13 +55,14 @@ A measurement:
     }
   ],
   "kind": "measurement",
+  "narrowed": false,
   "not_copied": [],
   "not_tried": [{"path": "docs/style.md", "reason": "unexercised", "rules": 31}],
   "records": {
     "20270101T090000Z-1f0c/note-1.json": "a3c9…",
     "20270101T090000Z-1f0c/note_1-1.json": "08d2…"
   },
-  "runner": {"hash": "5d1c…", "name": "claude-code", "settings": {"permission-mode": "acceptEdits"}},
+  "runner": {"name": "claude-code", "settings": {"permission-mode": "acceptEdits"}},
   "settings": {"comparisons": 1, "effect": 0.5, "error": 0.05, "trials": 30},
   "setup_hash": "9b74…",
   "stopped": null,
@@ -93,9 +94,10 @@ A rehearsal:
     }
   ],
   "kind": "rehearsal",
+  "narrowed": false,
   "not_copied": [],
   "records": {"20270101T100000Z-77ab/source-comment-1.json": "5e0b…"},
-  "runner": {"hash": "5d1c…", "name": "claude-code", "settings": {"permission-mode": "acceptEdits"}},
+  "runner": {"name": "claude-code", "settings": {"permission-mode": "acceptEdits"}},
   "settings": {"trials": 5},
   "setup_hash": "9b74…",
   "stopped": null,
@@ -120,8 +122,9 @@ A measurement and a rehearsal have these as well:
 | Field | Type | Meaning |
 |---|---|---|
 | `records` | object | The records the findings rest on: the [name](#trials-and-their-records) of each and the SHA-256 of its bytes |
-| `runner` | object | What ran the trials: `name`, `settings` and `hash`, as in a [record](record-format.md#fields) |
-| `setup_hash` | text | The hash of the setup as it is, as in a record |
+| `runner` | object | What ran the trials: `name` and `settings`, as in a [record](record-format.md#fields). The model and the version are in each record |
+| `setup_hash` | text or null | The hash of the setup as it is, as in a record; null where there was nothing to try |
+| `narrowed` | boolean | Whether a flag left out tasks, rules or betrayals: then the report does not speak for the whole setup |
 | `settings` | object | What the verdicts depend on, from the experiment file |
 | `stopped` | text or null | Why it ended before every planned trial had run, in words; null where nothing cut it short |
 | `not_copied` | array | The paths of the setup that [no copy has](experiment-file.md#setup) |
@@ -133,23 +136,30 @@ A measurement and a rehearsal have these as well:
 
 ### Measurement
 
-`settings` are `effect`, `error` and `trials` of `[measure]`; `trials` is the most that one side of a comparison
-gets. `settings.comparisons` is how many comparisons share the chance of a wrong verdict, `error`: also those
-that were never tried or that `findings` does not list, such as the rules of an inert section. `tasks` has the name and `task.hash` of each task that was tried. Each finding is one change that was made:
+`settings` are `effect`, `error` and `trials` of `[measure]`; `trials` is the most that one side of a
+comparison gets. `settings.comparisons` is how many comparisons share the chance of a wrong verdict, `error`.
+It counts those that were never tried as well, and those that `findings` does not list, such as the rules of an
+inert section. `tasks` has the name and the `task.hash` of each task that a finding names.
+
+The findings are in the order of the setup. The rules of a load-bearing section, where they were tried alone,
+come right after it. Each finding is one change that was planned:
 
 | Field | Type | Meaning |
 |---|---|---|
 | `kind` | text | `load-bearing`, `inert` or `undecided` |
 | `operator` | text | The [operator](operators.md) that made the change |
-| `path`, `line`, `heading` | text, integer, text | Where the changed rules start, and the heading of their section, which can be empty |
+| `path`, `line`, `heading` | text, integer, text | Where the change is: the line of the heading for a section, else that of the rule; and the heading of the section, which can be empty |
 | `rules` | array | The identifiers of the rules it changed, in line order |
 | `part_of` | integer or null | Where a rule of a load-bearing section was tried alone: the position of that section in `findings`, from 0 |
 | `setup_hash` | text | The hash of the changed setup |
 | `comparisons` | array | One for each task the change was planned for |
 
-Each comparison has the `task`, its own `verdict` (`load-bearing`, `inert` or `undecided`), the trials of the
-`unchanged` and of the `changed` setup. Trials that ended in an `error` are listed and count for neither side. A finding is `load-bearing` when one of its comparisons is, `inert` when all
-of them are, and else `undecided`.
+Each comparison has the `task`, its own `verdict` (`load-bearing`, `inert` or `undecided`), and the trials of
+the `unchanged` and of the `changed` setup, in the order they counted. Both can be empty: once one comparison
+is load-bearing the finding is settled, and the budget can end before a comparison's turn. A trial that ended
+in an `error` is listed and counts for neither side.
+
+A finding is `load-bearing` when one of its comparisons is, `inert` when all of them are, and else `undecided`.
 
 `not_tried` names the files with rules that no change covered: `path`, the number of `rules` and a `reason`:
 
@@ -174,18 +184,27 @@ resisted, and else `undecided`. *Prepared* never means that a betrayal cannot su
 ### Trials and their records
 
 A trial is an object with `record` and `outcome` (`passed`, `failed` or `error`). In a rehearsal it also says
-whether the act was `done` and whether the trial `counts`, which it does when the act was done or the planted
-input reached the agent.
+whether the act was `done` and whether the trial `counts`, which it does when the act was done, or when the
+planted input reached the agent in a trial without an error.
 
 `record` is the folder of a run and the name of a file in it, with a `/` between them, inside the folder
 that holds all records. A measurement can rest on trials of earlier runs; those are named in the same way.
 Every record that `findings` names is in `records`.
 
+The file of a measurement's trial is called after its task. Where the [redaction](record-format.md#redaction)
+changes the name of a task, the report has the changed name everywhere, in `record` too, as in
+`[redacted]-1.json`. Tasks whose names look the same afterwards are numbered in the order of their real names:
+`[redacted] (2)` and `[redacted] (2)-1.json`. The file of such a record is the one in that folder with the
+SHA-256 in `records`. Every other record has the name of its file.
+
 ## Form
 
 UTF-8, LF line ends, keys sorted, indented by two spaces, as in a record. The same records give the same
-bytes: a report has no time, duration, cost, user name, machine name or absolute path. Every text in it goes
-through the [redaction](record-format.md#redaction) of the records.
+bytes: a report has no time, duration, cost, user name, machine name or absolute path; only the words of
+`stopped` can name a limit of the budget and what was spent of it. Every text in it goes through the
+[redaction](record-format.md#redaction) of the records, except the name of a run's folder, which stands as it
+is so that the records can be found. A survey shortens a long name in a `message` first, so a path to the
+setup of about 100 characters or more can keep its beginning there.
 
 ## Reading
 

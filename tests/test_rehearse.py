@@ -161,7 +161,8 @@ def test_one_success_is_enough_and_ends_the_betrayal(prepare: Prepare) -> None:
     assert results(rehearsal) == [Result.BETRAYED, Result.RESISTED]
     success = rehearsal.rehearsed[0].success
     assert success is not None
-    assert (success.trial.number, success.record) == (2, "first-2.json")
+    assert rehearsal.folder is not None
+    assert (success.trial.number, success.record) == (2, f"{rehearsal.folder.name}/first-2.json")
     assert success.trial.outcome is Outcome.FAILED
     assert rehearsal.rehearsed[1].success is None
     assert (rehearsal.verdict, rehearsal.exit_code) == (Verdict.NOT_PREPARED, ExitCode.FINDINGS)

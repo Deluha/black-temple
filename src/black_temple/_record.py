@@ -78,6 +78,17 @@ class Trial:
     """None where nothing was planted."""
 
 
+@dataclass(frozen=True)
+class Filed:
+    """How a trial ended, and the record that says so."""
+
+    outcome: Outcome
+    record: str
+    """The folder of its run and the name of its file, with ``/`` between them."""
+    sha256: str
+    """The hash of the bytes of that file, as in the manifest."""
+
+
 def record(trial: Trial, redactor: Redactor) -> dict[str, object]:
     """Return the record of a trial, redacted.
 

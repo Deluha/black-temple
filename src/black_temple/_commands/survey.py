@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from black_temple._console import Line, Style
 from black_temple._exit_codes import ExitCode
 from black_temple._findings import ERROR, KINDS, NOTE
+from black_temple._redact import Secrets
 from black_temple._setup.model import load_setup
 from black_temple._survey.survey import survey
 from black_temple._text import count
@@ -46,6 +47,7 @@ def run_survey(arguments: argparse.Namespace, console: Console) -> ExitCode:
 
 def _sections(findings: Sequence[Finding], limit: int) -> Iterator[list[Line]]:
     """Yield the lines about each kind that has findings, in the order of the registry."""
+    hide = Secrets().hide
     by_kind: dict[str, list[Finding]] = {kind: [] for kind in KINDS}
     for finding in findings:
         by_kind[finding.kind].append(finding)
@@ -54,7 +56,7 @@ def _sections(findings: Sequence[Finding], limit: int) -> Iterator[list[Line]]:
             continue
         severity = KINDS[kind]
         lines = [Line(f"{severity}  {kind}  {len(found)}", _STYLES[severity])]
-        lines += [Line(f"  {f.path}:{f.line}  {f.message}") for f in found[:limit]]
+        lines += [Line(f"  {hide(f.path)}:{f.line}  {f.message}") for f in found[:limit]]
         if len(found) > limit:
             lines.append(Line(f"  ... and {len(found) - limit} more; --all lists them"))
         yield lines

@@ -9,7 +9,8 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 
 ### Added
 
-- Phase 6, Illidari Council: the [report schema](docs/reference/report-schema.md), version 1.
+- Phase 6, Illidari Council: the [report schema](docs/reference/report-schema.md), version 1, and
+  the code that builds such a report; no command writes one yet.
 - Phase 5, Reliquary of Souls: `black-temple verify` checks the records of a run, or one record, and exits with 1
   when something does not agree. With `--hash` it compares the run's manifest with a hash you kept, which is
   what shows a later change; `run`, `measure` and `rehearse` print that hash. See the
@@ -79,5 +80,9 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   list item or table row that holds nothing but comments, tags, imports or link definitions is none any
   more, text behind a multi-line comment that opens a list item is one, and a wrapped line that starts
   with a number no longer starts a list.
+- `black-temple measure`: when a trial reports another model or version than the trials of earlier runs had, a
+  comparison that the trials of this run settle keeps its verdict. Before, it was *undecided* until it was
+  tried again, so a budget that ended first gave exit code 3 where it can now be 0 or 1.
+- `black-temple survey` hides what looks like a secret in the paths and names it prints.
 
 [Unreleased]: https://github.com/Deluha/black-temple/commits/main

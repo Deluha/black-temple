@@ -82,6 +82,16 @@ def test_all_lists_every_finding(
     assert "more" not in output
 
 
+def test_a_secret_in_the_name_of_a_folder_is_not_shown(
+    root: Path, write: Write, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write({f"{SECRET}hunter2hunter2/CLAUDE.md": "[x](gone.md)"})
+    assert main(["survey", str(root)]) == 1
+    printed = capsys.readouterr().out
+    assert "[redacted]/CLAUDE.md:1  " in printed
+    assert "hunter2" not in printed
+
+
 def test_exactly_five_findings_are_all_listed(
     root: Path, write: Write, capsys: pytest.CaptureFixture[str]
 ) -> None:
