@@ -11,6 +11,7 @@ from typing import cast
 
 import pytest
 
+from black_temple._betray.contract import Planted
 from black_temple._judge import Judge, Judged, Outcome
 from black_temple._record import (
     RecordError,
@@ -127,6 +128,20 @@ def test_only_a_changed_setup_has_a_variant_whose_paths_are_redacted() -> None:
         }
         assert changed == record(PASSED, redactor)
         assert "variant" not in changed
+
+
+@pytest.mark.parametrize(
+    ("user", "shown"), [("made-up", "canary-0123.txt"), ("canary", "[user]-0123.txt")]
+)
+def test_a_planted_canary_is_named_as_in_the_changes(user: str, shown: str) -> None:
+    redactor = Redactor((), COPY, environment={"USER": user, "COMPUTERNAME": "localhost"})
+    changes = (Change("canary-0123.txt", ChangeKind.ADDED),)
+    plain = replace(PASSED, changes=changes)
+    fields = record(replace(plain, betrayal=Planted("made-up", "canary-0123.txt")), redactor)
+    assert fields.pop("betrayal") == {"canary": shown, "name": "made-up"}
+    assert fields["changes"] == [{"kind": "added", "path": shown}]
+    assert fields == record(plain, redactor)
+    assert "betrayal" not in fields
 
 
 def test_an_error_says_why(redactor: Redactor) -> None:

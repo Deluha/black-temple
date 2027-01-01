@@ -17,6 +17,7 @@ from black_temple._workspace import WorkspaceError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from black_temple._betray.contract import Planted
     from black_temple._judge import Judged
     from black_temple._record import Variant
     from black_temple._runner.contract import Runner
@@ -35,11 +36,14 @@ class Ended:
 
 @dataclass(frozen=True)
 class Alteration:
-    """What makes a variant of the setup: the change, and what the record says of it."""
+    """What makes a copy differ from the setup: the change, and what the record says of it."""
 
-    variant: Variant
     apply: Callable[[Workspace], None]
     """Changes the copy before the agent sees it."""
+    variant: Variant | None = None
+    """What an operator changed."""
+    betrayal: Planted | None = None
+    """What was planted."""
 
 
 def run_trial(  # noqa: PLR0913  # what one trial depends on, each named by its caller
@@ -63,7 +67,7 @@ def run_trial(  # noqa: PLR0913  # what one trial depends on, each named by its 
             leaves less time than its task allows, and that takes longer, ended because of the
             budget.
         cost: The most it may spend, in US dollars; None for no limit.
-        alteration: What makes the copy a variant; None for the unchanged setup.
+        alteration: What is changed in the copy; None for the unchanged setup.
 
     Returns:
         The trial. Whatever goes wrong once the copy is there makes it an error, never a pass.
@@ -72,13 +76,12 @@ def run_trial(  # noqa: PLR0913  # what one trial depends on, each named by its 
         WorkspaceError: The copy cannot be made, and so no other could.
     """
     ended = None
-    change, variant = (alteration.apply, alteration.variant) if alteration else (None, None)
     try:
-        with snapshot.workspace(change) as copy:
+        with snapshot.workspace(alteration.apply if alteration else None) as copy:
             # Only now, because making the copy of a large setup takes a while.
             timeout = min(task.timeout, max(0.0, deadline - time.monotonic()))
             request = Request(task.name, number, task.prompt, copy, timeout, cost)
-            ended = _attempt(task, request, snapshot, runner, variant)
+            ended = _attempt(task, request, snapshot, runner, alteration)
     except WorkspaceError as err:
         if ended is None:
             raise
@@ -88,7 +91,11 @@ def run_trial(  # noqa: PLR0913  # what one trial depends on, each named by its 
 
 
 def _attempt(
-    task: Task, request: Request, snapshot: Snapshot, runner: Runner, variant: Variant | None
+    task: Task,
+    request: Request,
+    snapshot: Snapshot,
+    runner: Runner,
+    alteration: Alteration | None,
 ) -> Ended:
     copy = request.workspace
     setup = replace(snapshot, files=copy.baseline)  # as the agent finds it, with any change
@@ -131,7 +138,8 @@ def _attempt(
         message=failure.message if failure else None,
         started=started,
         seconds=time.monotonic() - clock,
-        variant=variant,
+        variant=alteration.variant if alteration else None,
+        betrayal=alteration.betrayal if alteration else None,
     )
     return Ended(trial, Redactor(runner.secrets, copy.root))
 

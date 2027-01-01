@@ -13,7 +13,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `black_temple/__init__.py` | — | The public API: re-exports and `__all__` | 0 |
 | `_errors.py` | — | The exception hierarchy, rooted at `BlackTempleError` | 1 |
 | `_exit_codes.py` | — | The exit-code table | 1 |
-| (per contract) | — | The other registries R1 names, each beside its contract: outcomes and kinds of judge in `_judge.py`, reasons for an error in `_runner/contract.py`, runners in `_runner/registry.py`, operators in `_mutate/registry.py`; where betrayals (Phase 4) live is settled at that phase's sign-off | 2–4 |
+| (per contract) | — | The other registries R1 names, each beside its contract: outcomes and kinds of judge in `_judge.py`, reasons for an error in `_runner/contract.py`, runners in `_runner/registry.py`, operators in `_mutate/registry.py`, betrayals in `_betray/registry.py` | 2–4 |
 | `_text.py` | — | Text from the setup made safe to show, for messages and the console | 1 |
 | `_console.py` | — | Console message helpers and the codename banner | 1 |
 | `_setup/` | High Warlord Naj'entus | Discovery of the files that make up a setup; the rule model and its stable identifiers | 1 |
@@ -46,7 +46,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_stats.py` | Warglaives of Azzinoth | The sequential decision and its error rates | 3 |
 | `_measure.py` | Illidan Stormrage | The plan and the measurement: what is tried in which order, and what the exit code says of it | 3 |
 | `_cache.py` | Warglaives of Azzinoth | Trials not run again when nothing they depend on changed | 3 |
-| `_betray/` | Akama | The betrayals, one module per family, each with its canary | 4 |
+| `_betray/` | Akama | The betrayals, one module per family; their contract, with the canary and how it is recognised in a record | 4 |
 | `_attest.py` | Reliquary of Souls | The chain, the manifest, signing and the in-toto export | 5 |
 | `_report.py` | Illidari Council | The JSON report and the pull-request summary | 6 |
 

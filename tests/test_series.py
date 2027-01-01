@@ -87,7 +87,7 @@ def test_the_hash_of_a_changed_copy_is_known_before_there_is_one(
         changed = hashlib.sha256(rewritten("AGENTS.md", raw, shorter)).hexdigest()
         files = {**snapshot.files, "AGENTS.md": changed}
         expected = dataclasses.replace(snapshot, files=files).digest
-        alteration = Alteration(Variant("shorten", ()), change)
+        alteration = Alteration(change, Variant("shorten", ()))
         series.try_task(task, 1, name="a-1-with.json", alteration=alteration)
         assert series.may_go_on()
         series.try_task(task, 1, name="a-1-without.json")
