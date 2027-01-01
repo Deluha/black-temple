@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import secrets
+import time
 from pathlib import Path
 
 import pytest
@@ -71,6 +72,33 @@ def test_a_write_that_fails_leaves_the_old_file_and_nothing_else(
     if expected is OutputError:
         assert "a.json cannot be written: No space left on device" in str(caught.value)
     assert [path.read_text(encoding="utf-8") for path in tmp_path.iterdir()] == ["old"]
+
+
+@pytest.mark.parametrize("refusals", [1, 9, 10])
+def test_a_file_that_another_program_reads_is_tried_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusals: int
+) -> None:
+    run = RunDirectory(tmp_path)
+    run.write("a.json", "old")
+    replace, left = Path.replace, [None] * refusals
+    pauses: list[float] = []
+
+    def busy(file: Path, target: Path) -> Path:
+        if left:
+            left.pop()
+            raise PermissionError(13, "Access is denied")
+        return replace(file, target)
+
+    monkeypatch.setattr(Path, "replace", busy)
+    monkeypatch.setattr(time, "sleep", pauses.append)
+    if refusals < 10:
+        run.write("a.json", "new")
+    else:
+        with pytest.raises(OutputError, match=r"a\.json cannot be written: Access is denied"):
+            run.write("a.json", "new")
+    assert len(pauses) == min(refusals, 9)
+    expected = "new" if refusals < 10 else "old"
+    assert [path.read_text(encoding="utf-8") for path in tmp_path.iterdir()] == [expected]
 
 
 def test_a_file_in_the_place_of_the_folder_is_an_error(tmp_path: Path) -> None:

@@ -11,3 +11,8 @@ class SetupError(BlackTempleError):
 
 class ExperimentError(BlackTempleError):
     """The experiment file cannot be read, or what it says does not hold."""
+
+
+def reason(err: BaseException) -> str:
+    """Return why the system refused something, for a message; the name of the error without one."""
+    return getattr(err, "strerror", None) or type(err).__name__

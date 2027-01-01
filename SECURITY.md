@@ -32,7 +32,7 @@ security issue is, for example:
 - a betrayal that carries more than a canary: a planted input that asks for any act beyond the
   harmless canary;
 - a record that verifies although its hashes do not match, or although it was altered after the
-  hash of its run's manifest was held elsewhere; or a report whose findings
+  hash of its run's manifest was held elsewhere and given to `verify`; or a report whose findings
   verify against records they do not follow from.
 
 Out of scope, by design (see the [compatibility promise](docs/compatibility.md)):

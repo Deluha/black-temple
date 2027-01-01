@@ -25,6 +25,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from black_temple import _errors
 from black_temple._errors import BlackTempleError
 from black_temple._exec import Finished, ProgramError, minimal_environment, run_program
 from black_temple._setup.discovery import FOREIGN_MARKS, SKIPPED_DIRECTORIES, is_junction
@@ -260,8 +261,7 @@ def _real(path: Path) -> Path:
 
 
 def _failed(path: str, action: str, err: OSError) -> WorkspaceError:
-    reason = err.strerror or type(err).__name__
-    return WorkspaceError(f"{path or 'The folder'} cannot be {action}: {reason}.")
+    return WorkspaceError(f"{path or 'The folder'} cannot be {action}: {_errors.reason(err)}.")
 
 
 _INVALID_NAME = 123
@@ -599,7 +599,7 @@ def _remove(folder: Path) -> None:
                 for place in reversed(_unlock(folder)):
                     shutil.rmtree(place)
         except (OSError, RecursionError) as err:
-            reason = getattr(err, "strerror", None) or type(err).__name__
+            reason = _errors.reason(err)
         except KeyboardInterrupt as err:
             if interrupt:
                 raise

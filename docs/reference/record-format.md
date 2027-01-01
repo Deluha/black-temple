@@ -162,8 +162,9 @@ Every hash is a SHA-256 in hexadecimal.
   counts as its target, after `link:`. What is [not copied](experiment-file.md#setup) is not in the hash.
 - `task.hash` covers the other fields of `task`, and `runner.hash` those of `runner`, as they stand in the record:
   JSON in UTF-8 with the keys sorted by code point and no blanks between the parts. Numbers and the escapes in
-  texts stay exactly as the file has them: a non-ASCII character is not escaped, except half a surrogate pair,
-  which is `\ud800` to `\udfff` in lower case.
+  texts are as a run writes them: a non-ASCII character is not escaped, except half a surrogate pair,
+  which is `\ud800` to `\udfff` in lower case. `verify` compares values, so
+  within a record it does not see another spelling of the same number or text; the manifest does.
 - `previous` in an entry of `events` covers the whole entry before it in the same form, that one's own
   `previous` included.
 - `hash` of the record covers every other field of it in the same form, also one that a reader does not know.
@@ -184,9 +185,12 @@ Every hash is a SHA-256 in hexadecimal.
 
 `version` is the record-format version. `name` is the name of a file in the same folder, and `hash` the
 SHA-256 of its bytes, as `sha256sum` prints it. The manifest is written again after every record, so a run
-that is interrupted has one of the trials that ended. An interrupt at the
-very moment of writing can leave the last record out of the manifest, or out of the hash that is printed. A run
-that recorded nothing has no manifest, and neither has one from before the manifest existed.
+that is interrupted has one of the trials that ended. An interrupt or a failed write at that very moment can
+leave the last record out of the manifest, or out of the hash that is printed; when it is the first record, the
+run has no manifest. Neither has a run that recorded nothing, or one from before the manifest existed.
+
+The manifest covers the trials of its own run only. A trial that counts again in `measure` is a record of an
+earlier run, listed in the manifest there.
 
 The commands print the SHA-256 of the manifest itself. Keep it where whoever can change the records cannot
 change it too, such as in the log of a CI job: a record and the manifest can be rewritten together, and only
@@ -271,5 +275,6 @@ To forget the trials of a run, delete its folder.
 
 ## Reading a record
 
-A reader ignores a field it does not know; `black-temple verify`, from Phase 5 of the roadmap, still
-covers it. A file of another version is refused with an error that says so.
+A reader ignores a field it does not know; [`black-temple verify`](../user-guide.md#verify-the-records) still
+covers it. A file of another version is refused with an error that says so, and so is a file of more than 64 MiB,
+which only a trial with an extreme amount of output could leave.

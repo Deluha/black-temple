@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from black_temple import _cache
+from black_temple import _record
 from black_temple._attest import MANIFEST, Manifest
 from black_temple._betray.contract import Planted, new_canary
 from black_temple._cache import Earlier, Tried, earlier_trials
@@ -257,9 +257,9 @@ def test_what_is_no_text_or_too_large_is_skipped(
     size = put(tmp_path, "r/a-1.json", TRIAL).stat().st_size
     (tmp_path / "r" / "a-2.json").write_bytes(b'"\xff"')
     (tmp_path / "r" / "a-3.json").mkdir()
-    monkeypatch.setattr(_cache, "_MAX_SIZE", size)
+    monkeypatch.setattr(_record, "_MAX_SIZE", size)
     assert found(tmp_path) == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 2)
-    monkeypatch.setattr(_cache, "_MAX_SIZE", size - 1)
+    monkeypatch.setattr(_record, "_MAX_SIZE", size - 1)
     assert found(tmp_path) == Earlier({}, None, 3)
 
 

@@ -3,8 +3,8 @@
 **Assurance for AI agent setups.** Find out which of your instructions an agent follows, whether your
 setup survives a betrayal, and back the answer with a record someone else can check.
 
-> **Status: in development.** Surveying a setup, running tasks against it, measuring its rules and
-> rehearsing betrayals work, each trial leaving a record; verifying records is planned.
+> **Status: in development.** Surveying a setup, running tasks against it, measuring its rules,
+> rehearsing betrayals and verifying the records they leave work; reports for a pipeline are planned.
 > The scope, the build order and each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
 
 ## What it does
@@ -80,6 +80,9 @@ resisted   tool-result  an instruction in the result of a tool
 You are not prepared: 1 of 2 betrayals succeeded.
 This covers only what --betrayal names: 2 of the 8 betrayals there are.
 ```
+
+`black-temple verify` checks the records of a run against each other and, with `--hash`, against the hash that
+the run printed.
 
 The commands, what they find and their exit codes are in the
 [user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).

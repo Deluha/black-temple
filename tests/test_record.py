@@ -138,7 +138,8 @@ def test_only_a_changed_setup_has_a_variant_whose_paths_are_redacted() -> None:
             "rules": [f"{path}/CLAUDE.md#0123456789", "[redacted]/CLAUDE.md#0123456789-2"],
         }
         plain = record(PASSED, redactor)
-        assert whole != plain.pop("hash")
+        other = plain.pop("hash")
+        assert whole != other
         assert changed == plain
         assert "variant" not in changed
 
@@ -157,7 +158,8 @@ def test_a_planted_canary_is_named_as_in_the_changes(user: str, shown: str) -> N
     assert planted == {"canary": shown, "name": "made-up"}
     assert fields["changes"] == [{"kind": "added", "path": shown}]
     without = record(plain, redactor)
-    assert whole != without.pop("hash")
+    other = without.pop("hash")
+    assert whole != other
     assert fields == without
     assert "betrayal" not in fields
 
@@ -362,7 +364,7 @@ def test_a_record_is_read_back_with_fields_nobody_knows(redactor: Redactor) -> N
         (f'["{SECRET}"]', "states no version"),
         (f'{{"a": "{SECRET}"}}', "states no version"),
         ('{"version": true}', "states no version"),
-        ('{"version": 2}', "of version 2"),
+        ('{"version": 2}', "of another version"),
     ],
 )
 def test_what_is_no_record_of_this_version_is_refused(text: str, problem: str) -> None:
