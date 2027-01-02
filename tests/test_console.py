@@ -205,3 +205,8 @@ def test_what_has_to_be_announced_is_never_dropped(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(sys, "stderr", FailingStream(errno.ENOSPC))
     with pytest.raises(BlackTempleError, match="standard error cannot be written to: No space"):
         console.announce(REPORT)
+    # Nobody can have read it, and with what is spent in mind that is not silent as for a report.
+    monkeypatch.setattr(sys, "stderr", FailingStream(errno.EPIPE))
+    for _ in range(2):
+        with pytest.raises(BlackTempleError, match="to: its reader has gone away"):
+            console.announce(REPORT)

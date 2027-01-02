@@ -269,8 +269,9 @@ so the same holds after a `chmod`.
 
 A file that cannot be read as a record of this version, or whose `task` or `runner` no longer fits its hash,
 is passed over and counted, never an error. No link is followed, neither to a record nor to the folder of a
-run. The number in `trial` goes on after the earlier trials that count, so the first one of a run need not
-be 1.
+run. Of records with the same bytes, as in a copied folder, only one counts.
+
+The number in `trial` goes on after the earlier trials that count, so the first one of a run need not be 1.
 
 To forget the trials of a run, delete its folder.
 

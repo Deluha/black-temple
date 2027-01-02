@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterator, Sequence
     from types import FrameType
 
-    from black_temple._commands._reports import Reports
+    from black_temple._commands._reports import Reports, Show
     from black_temple._config import Budget, ExperimentFile
     from black_temple._console import Console
     from black_temple._record import Trial
@@ -28,8 +28,6 @@ if TYPE_CHECKING:
     from black_temple._since import Since
     from black_temple._task import Task
     from black_temple._trial import Ended
-
-    Show = Callable[[str], str]
 
 _Yielded = TypeVar("_Yielded")
 

@@ -24,7 +24,9 @@ from black_temple._setup.discovery import (
     SKIPPED_DIRECTORIES,
     kind_of,
     missing,
+    read_text,
 )
+from black_temple._setup.hooks import SETTINGS, started_commands
 from black_temple._setup.rules import split
 from black_temple._text import newlines, printable
 from black_temple._workspace import WorkspaceError, run_git, tracked
@@ -101,8 +103,8 @@ class Since:
     disk: _Disk
     old: Mapping[str, _Old]
     """The files of the revision below the root, by the key of their path."""
-    listed: frozenset[str]
-    """The keys of the files that git tracks or would track now."""
+    listed: Mapping[str, str]
+    """The files that git tracks or would track now, by the key of their path."""
     without: tuple[Path, ...]
     """Files and folders that are no part of the setup, links resolved."""
 
@@ -119,6 +121,8 @@ class Since:
         """
         if self.everything or any(self._differs(file.path) for file in files):
             return True
+        if any(file.path == SETTINGS for file in files) and self._has_changed_script():
+            return True
         # A file is part of the setup by its place, or because another names it, which still does.
         present = {self.disk.key(file.path) for file in files}
         lost = [old.path for key, old in self.old.items() if key not in present]
@@ -131,6 +135,19 @@ class Since:
         }
         gone |= missing(self.root, files)
         return any(self._was_file(path) and not self._is_left_out(path) for path in gone)
+
+    def _has_changed_script(self) -> bool:
+        """Return whether a file differs whose name is in a command of the settings.
+
+        Discovery passes over a command whose shape is not clear. Here the script counts all the
+        same: a trial too many is acceptable, a change that goes unseen is not.
+        """
+        commands = self.disk.key("\n".join(started_commands(read_text(self.root, SETTINGS))))
+        new = (p for k, p in self.listed.items() if k not in self.old and (self.root / p).is_file())
+        return any(
+            self.disk.key(PurePosixPath(path).name) in commands and self._differs(path)
+            for path in (*(old.path for old in self.old.values()), *new)
+        )
 
     def affected(self, setup: Setup) -> frozenset[Rule]:
         """Return the rules whose identifiers the same file did not have at the revision."""
@@ -232,7 +249,7 @@ def compare(experiment: ExperimentFile, revision: str, *, without: Collection[Pa
         root=root,
         disk=disk,
         old=old,
-        listed=frozenset(disk.key(path.rstrip("/")) for path in tracked(root)),
+        listed={disk.key(path): path for path in (p.rstrip("/") for p in tracked(root))},
         # A records folder above the setup holds the setup as well, which does not leave it out.
         without=tuple(place for place in left_out if not root.is_relative_to(place)),
     )

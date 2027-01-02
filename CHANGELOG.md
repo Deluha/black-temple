@@ -94,6 +94,7 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   list item or table row that holds nothing but comments, tags, imports or link definitions is none any
   more, text behind a multi-line comment that opens a list item is one, and a wrapped line that starts
   with a number no longer starts a list.
+- `black-temple measure` counts a copy of a record, as in a copied folder, as no second trial.
 - `black-temple measure`: when a trial reports another model or version than the trials of earlier runs had, a
   comparison that the trials of this run settle keeps its verdict. Before, it was *undecided* until it was
   tried again, so a budget that ended first gave exit code 3 where it can now be 0 or 1.

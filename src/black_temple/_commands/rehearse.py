@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
     from black_temple._betray.contract import Betrayal
-    from black_temple._commands._trials import Show
+    from black_temple._commands._reports import Show
     from black_temple._console import Console
     from black_temple._rehearse import Rehearsed
     from black_temple._runner.contract import Runner
@@ -85,7 +85,7 @@ def run_rehearsal(arguments: argparse.Namespace, console: Console) -> ExitCode:
             return ExitCode.NOTHING
         rehearsal = Rehearsal(experiment, runner, plan, without=reports.files)
         _try_all(rehearsal, console, show, quiet=arguments.quiet)
-        narrowed = bool(arguments.betrayal or not betrayals)
+        narrowed = len(betrayals) < len(BETRAYALS)
         fields = partial(rehearsal_report, rehearsal, narrowed=narrowed)
         with reports.given(fields, kept(rehearsal, show)):
             console.lines(_results(rehearsal, show))

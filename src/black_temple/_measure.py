@@ -80,6 +80,8 @@ class Plan:
     """How many rules the setup has."""
     unaffected: int
     """How many of them are left out because they are as they were at the revision."""
+    narrowed: bool
+    """Whether tasks or rules are left out, for that reason or because others were named."""
     since: Since | None
     """What the setup was compared with, if only what a change affects is to be measured."""
 
@@ -149,6 +151,7 @@ def plan(
         budget=experiment.budget,
         rules=len(setup.rules),
         unaffected=unaffected,
+        narrowed=len(tasks) < len(experiment.tasks) or len(given) < len(setup.rules),
         since=since,
     )
 

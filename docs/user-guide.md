@@ -568,6 +568,8 @@ itself, what others changed there in the meantime would count as your change too
   changed. Behind links that did not change, only the changed rules of the file do.
 - Files are compared as they are on disk. So one that git changes on the way there, by a filter or by `ident`,
   always counts as changed, and one that a sparse checkout leaves out counts as gone.
+- A script counts where its file name stands in the command of a hook or of the status line, however the command
+  starts it. So does any other file of that name.
 - A virtual environment that git tracked counts as a change once its `pyvenv.cfg` is gone.
 
 If nothing is affected, no trial runs, the command says so and the exit code is 0. A rehearsal is then
@@ -588,7 +590,13 @@ also does not see:
 - a change in other files of the project, such as the code or the files that a task works on, although it can
   change how a task ends. The same goes for a `CLAUDE.local.md`, a `.claude/settings.local.json` or a script in the
   folder of a skill: the copy for a trial holds them if git does not ignore them, but they are no part of the
-  setup here, unless a file of the setup imports one or starts it as a hook;
+  setup here, unless a `CLAUDE.md` or `AGENTS.md`, or a file they import, names one with `@path`, or
+  `.claude/settings.json` starts it;
+- a change in a script that only `.mcp.json` or the front matter of an agent or a skill starts, or whose file name
+  the command of a hook does not give as it is, as with `python -m`, a wildcard, a whole folder or an escaped
+  space;
+- a folder that only now became a virtual environment or a repository of its own, although the copy for a trial
+  leaves it out, with any file there that the setup imports;
 - a change in a submodule, even in a file there that the setup imports. The copy for a trial has no submodules.
 
 ## Save a report
@@ -751,10 +759,12 @@ the names of the user and the machine. Where only such a text can have shown tha
 agent made the canary, `verify` says so, and that is no problem.
 
 **What it does not prove.** `verify` cannot see a trial that the report leaves out, and whoever can change the
-records as well can make both agree. It compares the rules of a finding, but not the path, line and heading beside
-them, so go by the rules where it matters. Against changed records, also verify the folder of each run with the
-`--hash` you kept. A survey names no records, so only the form of its report and its exit code are checked. What
-is compared, field by field, is in the [reference](reference/report-schema.md#verifying).
+records as well can make both agree. It does not compare the path, line and heading of a finding. Where its
+rules are not those of a record, it only says so, as that is also what an edited rule looks like: without the rule
+the setup is as before, and the earlier trials count again. `--quiet` leaves that out. Against changed records, also
+verify the folder of each run with the `--hash` you kept. A survey names no records, so only the form of its report
+and its exit code are checked. What is compared, field by field, is in the
+[reference](reference/report-schema.md#verifying).
 
 ### Flags and exit codes of `verify`
 

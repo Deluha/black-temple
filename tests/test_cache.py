@@ -125,12 +125,23 @@ def test_trials_count_for_what_they_tried(tmp_path: Path) -> None:
 def test_each_trial_names_its_record_and_the_hash_of_its_bytes(tmp_path: Path) -> None:
     # All start at once and have one number, so the names decide the order.
     names = ("r/a_2-1.json", "r/a_1-1.json", "q/a-1.json")
-    files = {name: put(tmp_path, name, TRIAL) for name in names}
+    # No two have the same bytes, or they would count as one.
+    trials = [replace(TRIAL, seconds=1.0 + place) for place in range(len(names))]
+    files = {name: put(tmp_path, name, trial) for name, trial in zip(names, trials, strict=True)}
     earlier = earlier_trials(tmp_path, {UNCHANGED}, AnyRunner(), REDACTOR)
     assert earlier.trials[UNCHANGED] == [
         Filed(Outcome.PASSED, name, hashlib.sha256(files[name].read_bytes()).hexdigest())
         for name in sorted(names)
     ]
+
+
+def test_a_copy_of_a_record_is_no_second_trial(tmp_path: Path) -> None:
+    for name in ("r/a-1.json", "q/a-1.json", "r/a-copy.json"):
+        put(tmp_path, name, TRIAL)
+    put(tmp_path, "r/a-2.json", replace(FAILED, number=2))
+    earlier = earlier_trials(tmp_path, {UNCHANGED}, AnyRunner(), REDACTOR)
+    assert [filed.record for filed in earlier.trials[UNCHANGED]] == ["q/a-1.json", "r/a-2.json"]
+    assert earlier.skipped == 0
 
 
 def test_what_is_no_part_of_the_hash_of_a_task_does_not_matter(tmp_path: Path) -> None:

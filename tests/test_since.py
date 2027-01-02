@@ -29,7 +29,6 @@ if TYPE_CHECKING:
 
     from black_temple._runner.contract import Request, Session
 
-    Write = Callable[[dict[str, str]], None]
     Link = Callable[[str, str], None]
     Capture = pytest.CaptureFixture[str]
 
@@ -236,6 +235,52 @@ def test_a_removed_file_changes_the_setup(root: Path, before: dict[str, str], re
     (root / removed).unlink()
     assert has_changed()
     assert affected() == []
+
+
+@pytest.mark.parametrize(
+    ("command", "script"),
+    [
+        ('cd "$CLAUDE_PROJECT_DIR" && ./.claude/hooks/guard.sh', ".claude/hooks/guard.sh"),
+        ("${CLAUDE_PROJECT_DIR:-.}/.claude/hooks/guard.sh", ".claude/hooks/guard.sh"),
+        ("python3 .claude/hooks/guard", ".claude/hooks/guard"),
+        ('cd hooks\npython3 "große Wache.py"', "hooks/große Wache.py"),
+    ],
+)
+def test_a_script_counts_however_a_hook_starts_it(root: Path, command: str, script: str) -> None:
+    hook = {"type": "command", "command": command}
+    save(".claude/settings.json", json.dumps({"hooks": {"Stop": [{"hooks": [hook]}]}}))
+    save("src/other.py", "a = 1\n")
+    commit(root)
+    assert script not in {file.path for file in discover(root)}
+    save(script, "one\n")
+    assert has_changed()  # the command was there before its script
+    commit(root)
+    save("src/other.py", "a = 2\n")
+    assert not has_changed()
+    save(script, "two\n")
+    assert has_changed()
+    (root / script).unlink()
+    assert has_changed()
+
+
+def test_a_new_script_is_found_by_its_real_name_where_case_is_ignored(root: Path) -> None:
+    git(root, "config", "core.ignoreCase", "true")
+    hook = {"type": "command", "command": 'cd hooks && python3 "große Wache.py"'}
+    save(".claude/settings.json", json.dumps({"hooks": {"Stop": [{"hooks": [hook]}]}}))
+    commit(root)
+    assert not has_changed()
+    save("hooks/große Wache.py", "one\n")
+    assert has_changed()
+
+
+def test_a_folder_with_the_name_of_a_script_is_no_script(root: Path) -> None:
+    hook = {"type": "command", "command": "cd hooks && ./guard.sh"}
+    save(".claude/settings.json", json.dumps({"hooks": {"Stop": [{"hooks": [hook]}]}}))
+    save("hooks/guard.sh", "true\n")
+    git(root, "init", "-q", "parts/hooks")
+    git(root / "parts/hooks", "commit", "-q", "--allow-empty", "-m", "x")
+    commit(root)  # the folder as a submodule
+    assert not has_changed()
 
 
 @pytest.mark.parametrize(
@@ -715,6 +760,8 @@ def test_a_changed_setup_affects_every_betrayal(tried: list[str], capsys: Captur
     assert set(tried) == {"document"}
     assert report()["narrowed"] is True
     assert "only what --betrayal names" in Path("report.md").read_text(encoding="utf-8")
+    main(["rehearse", *(f"--betrayal={name}" for name in BETRAYALS), *OUTPUT])
+    assert report()["narrowed"] is False  # all are named, so none is left out
 
 
 def test_a_changed_experiment_file_narrows_nothing(root: Path, capsys: Capture) -> None:
@@ -725,7 +772,13 @@ def test_a_changed_experiment_file_narrows_nothing(root: Path, capsys: Capture) 
     assert fields["since"] == git(root, "rev-parse", "main")
     assert "so every rule is affected." in capsys.readouterr().out
     assert "every rule is affected." in Path("report.md").read_text(encoding="utf-8")
+    main([*MEASURE, "--since", "main", "--rule", "CLAUDE.md", "--task", "fix", *OUTPUT])
+    assert report()["narrowed"] is False  # they name all there is
+    save(".claude/rules/a.md", "- Be kind.\n")
     main([*MEASURE, "--since", "main", "--rule", "CLAUDE.md", *OUTPUT])
+    assert report()["narrowed"] is True
+    save("black-temple.toml", FILE + FILE[FILE.index("[[task]]") :].replace("fix", "other"))
+    main([*MEASURE, "--task", "fix", *OUTPUT])
     assert report()["narrowed"] is True
 
 

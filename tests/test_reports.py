@@ -408,7 +408,8 @@ def test_a_report_that_appears_during_the_run_is_kept(
 
 def test_an_end_by_the_budget_has_a_report(write: Write) -> None:
     write({"black-temple.toml": FILE.replace("trials = 40", "trials = 1")})
-    flags = (*OUTPUT, "--output", "report.md", "--task", "fix")
+    write({"docs/CLAUDE.md": "- Be calm.\n"})
+    flags = (*OUTPUT, "--output", "report.md", "--rule", "CLAUDE.md")
     assert main([*MEASURE, *flags]) == ExitCode.BUDGET == saved()["exit_code"]
     assert "budget" in saved()["stopped"]
     summary = Path("report.md").read_text(encoding="utf-8")

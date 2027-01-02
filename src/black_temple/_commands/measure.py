@@ -58,7 +58,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterator, Mapping
 
-    from black_temple._commands._trials import Show
+    from black_temple._commands._reports import Show
     from black_temple._console import Console
     from black_temple._experiment import Comparison
     from black_temple._measure import Attempt, Plan
@@ -98,12 +98,11 @@ def run_measurement(arguments: argparse.Namespace, console: Console) -> ExitCode
             return ExitCode.NOTHING
         measurement = Measurement(experiment, runner, planned.cap, planned, without=reports.files)
         _try_all(measurement, arguments, console, show)
-        narrowed = bool(arguments.task or arguments.rule or planned.unaffected)
-        fields = partial(measurement_report, measurement, narrowed=narrowed)
+        fields = partial(measurement_report, measurement, narrowed=planned.narrowed)
         with reports.given(fields, kept(measurement, show)):
             console.lines(_findings(measurement, show))
             if not arguments.quiet:
-                console.lines(_account(measurement, show, narrowed=narrowed))
+                console.lines(_account(measurement, show))
             if measurement.stopped:
                 stopped = f"Stopped after {ran(measurement, _most(planned))}: {measurement.stopped}"
                 console.lines([Line(stopped)])
@@ -294,7 +293,7 @@ def _why_ended(measurement: Measurement) -> str:
 # What it took
 
 
-def _account(measurement: Measurement, show: Show, *, narrowed: bool) -> Iterator[Line]:
+def _account(measurement: Measurement, show: Show) -> Iterator[Line]:
     if measurement.outdated:
         yield Line(
             "A trial reported another model or version than those of earlier runs, so these no "
@@ -305,7 +304,7 @@ def _account(measurement: Measurement, show: Show, *, narrowed: bool) -> Iterato
         yield Line(
             f"{count(replayed, 'trial')} of earlier runs {verb} again; --fresh ignores such trials."
         )
-        if narrowed:
+        if measurement.plan.narrowed:
             yield Line(PICKED_LATER)
     if skipped := measurement.skipped:
         verb = "was" if skipped == 1 else "were"

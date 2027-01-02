@@ -132,8 +132,11 @@ def earlier_trials(
             found.append(record)
     found.sort(key=lambda record: record.order)
     trials: dict[Tried, list[Filed]] = {}
+    taken: set[str] = set()
     for record in found:
-        if record.reported == found[-1].reported:
+        # A copy of a record, as in a copied folder, is no second trial.
+        if record.reported == found[-1].reported and record.filed.sha256 not in taken:
+            taken.add(record.filed.sha256)
             trials.setdefault(wanted[record.tried], []).append(record.filed)
     return Earlier(trials, found[-1].reported if found else None, skipped)
 

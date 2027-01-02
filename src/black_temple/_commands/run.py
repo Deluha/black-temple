@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterator
 
-    from black_temple._commands._trials import Show
+    from black_temple._commands._reports import Show
     from black_temple._console import Console
     from black_temple._runner.contract import Runner
     from black_temple._trial import Ended

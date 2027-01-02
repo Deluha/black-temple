@@ -18,7 +18,7 @@ A survey:
     {
       "kind": "dead-link",
       "line": 12,
-      "message": "`docs/old.md` does not exist",
+      "message": "the link to docs/old.md leads nowhere; fix the path or remove the link",
       "path": "CLAUDE.md",
       "severity": "error"
     }
@@ -116,7 +116,7 @@ Every report has these:
 |---|---|---|
 | `version` | integer | The report-schema version: `1` |
 | `kind` | text | `survey`, `measurement` or `rehearsal` |
-| `exit_code` | integer | The [exit code](../user-guide.md#exit-codes) of the command |
+| `exit_code` | integer | The [exit code](../user-guide.md#exit-codes) that the result gives; the command itself ends with 2 where its output cannot be written |
 | `findings` | array | What was found; the entries differ by `kind` and are described below |
 
 A measurement and a rehearsal have these as well:
@@ -232,10 +232,13 @@ decides everything in it that follows from them again:
   under whatever name: two with the same bytes count as one.
 - **The trials.** The record of each has the same `outcome` and the `runner` of the report. In a measurement it has
   the hash in `tasks`, the `setup_hash` of the finding for a changed trial or of the report for an unchanged one,
-  the `operator` and the `rules`. These are compared by the digest of their texts alone: a trial without one of two
-  equal rules counts for the other where the file comes out the same. In a rehearsal it has the betrayal and the `canary`, and its changes and events show whether
+  and the `operator`. In a rehearsal it has the betrayal and the `canary`, and its changes and events show whether
   the act was `done` and whether it `counts`. The planted files are part of the setup's hash in the record, so
   that is compared only for a betrayal without files.
+- **The rules.** Where the record of a changed trial has other `rules` than the finding, `verify` says so, and that
+  is no problem: after an edit of a rule, the setup without it is still the same, so the
+  [earlier trials](record-format.md#when-a-record-counts-again) without it count. Only the digests of the texts are
+  compared: a trial without one of two equal rules counts for the other where the file comes out the same.
 - **The verdicts.** Each `verdict` and `kind` is the one that the rules above give for the trials listed, and
   `settings.comparisons` is not below the number of comparisons listed. It is 0 where there was nothing to try.
 - **The exit code.** It follows from the findings. Whether errors led to a 2 is not in the report, so a 2 is

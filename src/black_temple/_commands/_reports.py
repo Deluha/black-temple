@@ -19,10 +19,10 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterator, Mapping
 
-    from black_temple._commands._trials import Show
     from black_temple._console import Console
 
     Fields = Mapping[str, object]
+    Show = Callable[[str], str]
 
 
 @dataclass(frozen=True)

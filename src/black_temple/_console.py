@@ -83,6 +83,8 @@ class Console:
     def announce(self, report: Iterable[Line]) -> None:
         """Print what has to be said before anything is spent: once stdout gave way, to stderr.
 
+        A reader of stdout that has gone away shows in ``unread``; one of stderr is an error.
+
         Raises:
             BlackTempleError: The stream it goes to is closed or cannot be written to.
         """
@@ -94,6 +96,9 @@ class Console:
                 raise BlackTempleError(message)
             encoding = sys.stderr.encoding
             _write(sys.stderr, "".join(f"{_printable(line.text, encoding)}\n" for line in lines))
+            if sys.stderr.closed:
+                message = _UNWRITABLE.format("error", "its reader has gone away")
+                raise BlackTempleError(message)
 
     def text(self, text: str) -> None:
         """Print a ready text of several lines to stdout, as it would be in a file.

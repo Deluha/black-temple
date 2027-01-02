@@ -201,6 +201,25 @@ def test_a_measurement_follows_from_the_records_of_two_runs(capsys: Capture) -> 
     assert problems(capsys, report) == (ExitCode.NOTHING, [])
 
 
+def test_a_measurement_follows_after_an_edit_of_a_rule(write: Write, capsys: Capture) -> None:
+    note = task("note", "Be kind.")
+    before = measured(note)
+    write({"CLAUDE.md": SETUP.replace("brief", "very brief")})
+    report = measured(note)
+    # Without the rule the setup is as it was, so the trials of the first run count again.
+    earlier = before["records"].keys() & report["records"].keys()
+    assert earlier
+    code, lines = verified(capsys, report)
+    assert code == ExitCode.NOTHING
+    edited = (
+        "its rules are not the ones that the report gives, as after an edit of a rule that the "
+        "change takes out."
+    )
+    assert lines[:-2] == [f"{name}: {edited}" for name in sorted(earlier)]
+    assert lines[-2:] == [f"{len(report['records'])} records: {AGREES}", NOT_NAMED]
+    assert problems(capsys, report) == (ExitCode.NOTHING, [])
+
+
 def test_a_rehearsal_follows_except_where_a_text_was_cut(
     rehearsal: Report, capsys: Capture
 ) -> None:
@@ -339,10 +358,6 @@ def copied(report: Report) -> None:
         (lambda r: r.update(setup_hash="0" * 64), "its setup is not the one"),
         (lambda r: r.update(setup_hash=None), "its setup is not the one"),
         (lambda r: r["findings"][0].update(operator="weaken-rule"), "its operator is not the one"),
-        (
-            lambda r: r["findings"][0].update(rules=["CLAUDE.md#0000000000"]),
-            "its rules are not the ones",
-        ),
         (lambda r: r["tasks"].update(note="0" * 64), "its task is not the one"),
         (lambda r: r["runner"].update(name="other"), "its runner is not the one"),
         (lambda r: r["runner"].update(settings={"model": "x"}), "its runner is not the one"),

@@ -62,11 +62,13 @@ _DIFFERENCES = {
     "task": "its task is not the one that the report gives.",
     "setup": "its setup is not the one that the report gives.",
     "operator": "its operator is not the one that the report gives.",
-    "rules": "its rules are not the ones that the report gives.",
     "runner": "its runner is not the one that the report gives.",
     "betrayal": "its betrayal or canary is not the one that the report gives.",
 }
-"""What to say where a record states something else than a report, by the field of ``_Stated``."""
+"""What to say where a record states something else than a report, by the field of ``_Stated``.
+
+Not its rules: they may have been edited since, and the setup without them is the same.
+"""
 
 
 @dataclass(frozen=True)
@@ -216,7 +218,7 @@ def recheck(report: Report, records: Path) -> Checked:
         for trial in group.trials:
             if record := stated.get(trial.record):
                 faults += _differences(trial, group.expected, record)
-                notes += _unshown(trial, record)
+                notes += _unshown(trial, group.expected, record)
     # Comparisons share trials, so the same may be found more than once.
     unique, noted = tuple(dict.fromkeys(faults)), tuple(dict.fromkeys(notes))
     return Checked(unique, len(report.records), None, noted)
@@ -297,7 +299,7 @@ def _read_measurement(table: Table, report: Report) -> set[ExitCode]:
 
 
 def _read_place(found: Table) -> list[str]:
-    """Read where a change is, and return its rules, the only part that a record can confirm."""
+    """Read where a change is, and return its rules, the only part that a record has as well."""
     _require(found, "heading", "rules")
     found.text("path")
     found.whole("line")
@@ -617,7 +619,11 @@ def _differences(
     """Yield where a record states something else than the report does of its trial."""
     if record.outcome is not trial.outcome:
         yield Fault(trial.record, "its outcome is not the one that the report gives.")
-    differing = [key for key, value in expected.items() if getattr(record, key) != value]
+    differing = [
+        key
+        for key, value in expected.items()
+        if key in _DIFFERENCES and getattr(record, key) != value
+    ]
     for key in differing:
         yield Fault(trial.record, _DIFFERENCES[key])
     if trial.counts is None or "betrayal" in differing:
@@ -635,9 +641,18 @@ def _differences(
         yield Fault(trial.record, f"it shows that the trial {counts}, unlike the report.")
 
 
-def _unshown(trial: _Listed, record: _Stated) -> Iterator[Fault]:
-    """Yield a note where only what was cut or redacted can have shown what the report says."""
-    if trial.done and record.hides_done:
+def _unshown(trial: _Listed, expected: Mapping[str, object], record: _Stated) -> Iterator[Fault]:
+    """Yield a note where a record does not show what the report says, which is no problem.
+
+    Its rules were edited since, or only what was cut or redacted can have shown it.
+    """
+    if "rules" in expected and record.rules != expected["rules"]:
+        text = (
+            "its rules are not the ones that the report gives, as after an edit of a rule that the "
+            "change takes out."
+        )
+        yield Fault(trial.record, text)
+    elif trial.done and record.hides_done:
         text = "one of its paths was redacted, so it does not show that the agent made the canary."
         yield Fault(trial.record, text)
     elif trial.counts and not trial.done and record.hides_counts:

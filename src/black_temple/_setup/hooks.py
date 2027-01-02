@@ -150,6 +150,15 @@ def started_scripts(text: str) -> list[StartedScript]:
     ]
 
 
+def started_commands(text: str) -> list[str]:
+    """Return every command in ``text``, the content of the settings file, and its arguments.
+
+    Raises:
+        SetupError: The text is not JSON. The message holds no content, which may be a secret.
+    """
+    return [text for _, hook in _hooks(_parse(text)) for _, text in _command_texts(hook)]
+
+
 def _parse(text: str) -> object:
     """Return the settings, with its line and a colon put before every string but the keys."""
     line, end = 1, 0
@@ -194,9 +203,14 @@ def _texts(values: list[object]) -> list[_Text]:
     return [_Text(int(line), text) for line, _, text in parts]
 
 
+def _command_texts(hook: dict[str, object]) -> list[_Text]:
+    """Return the command of a hook and its arguments."""
+    return _texts([hook.get("command"), *_items(hook.get("args"))])
+
+
 def _scripts(hook: dict[str, object]) -> Iterator[tuple[str, int, bool]]:
     """Yield path, line and guard of each script a hook starts."""
-    texts = _texts([hook.get("command"), *_items(hook.get("args"))])
+    texts = _command_texts(hook)
     guarded = False
     relative = True
     named: set[str] = set()

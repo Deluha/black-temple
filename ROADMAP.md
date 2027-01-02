@@ -766,6 +766,18 @@ Decided while commit 6 was built (2027-01-01, in the same way):
   Line ends alone are no change. The executable bit of a setup file is one for `rehearse`, because a hook that
   cannot run guards nothing; `measure` looks at rules only. Where a case cannot be told, it counts as changed.
 
+Decided after the review of the whole phase (2027-01-02, in the same way):
+
+- **Other rules in a record are a note, not a problem.** An earlier trial counts again by its task, its setup's hash
+  and its operator, so after an edit of a rule the trials without it count again, although their records name the
+  old rule. `verify` called such an honest report wrong. A stricter check would need a new field in the report or
+  the same trials paid for again. The price: a report whose `rules` were altered by hand gets a note and exit code 0.
+- **Records with the same bytes count once** when trials of earlier runs count again, as `verify` already counted
+  them, so a copied folder adds no trials.
+- **Nobody reads standard error:** where the plan goes there, no trial starts, and the exit code is 2.
+- **Scripts of hooks with `--since`.** A script counts where its file name stands in a command of the settings,
+  also where the survey passes over that command. A trial too many is acceptable, an unseen change is not.
+
 ### Phase 7 — The Black Temple: release
 
 | Commit | Content |
