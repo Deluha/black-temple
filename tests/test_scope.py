@@ -72,7 +72,7 @@ def test_the_default_is_what_every_session_loads(
     setup = load_setup(root)
     found = scope(setup, [task()])
     assert found.exercised["note"] == tuple(r for r in setup.rules if r.path in AT_START)
-    assert found.unexercised == {
+    assert found.unexercised(setup.rules) == {
         ".claude/agents/g.md": 1,
         ".claude/commands/c.md": 1,
         ".claude/output-styles/o.md": 1,
@@ -177,7 +177,7 @@ def test_a_named_scope_replaces_the_default_and_the_rest_is_counted(
     found = scope(setup, tasks)
     assert [r.path for r in found.exercised["note"]] == [skill.path, "docs/a.md", "docs/b.md"]
     assert [r.path for r in found.exercised["b"]] == ["docs/b.md"]
-    assert found.unexercised == {".claude/skills/s/SKILL.md": 1, "CLAUDE.md": 3}
+    assert found.unexercised(setup.rules) == {".claude/skills/s/SKILL.md": 1, "CLAUDE.md": 3}
 
 
 def test_a_repeated_rule_is_named_by_its_own_identifier(
@@ -190,16 +190,17 @@ def test_a_repeated_rule_is_named_by_its_own_identifier(
     assert matching(setup, first.id) == (first,)
     found = scope(setup, [task(second.id)])
     assert found.exercised["note"] == (second,)
-    assert found.unexercised == {"CLAUDE.md": 2}
+    assert found.unexercised(setup.rules) == {"CLAUDE.md": 2}
 
 
 def test_a_setup_without_anything_loaded_at_the_start_leaves_the_default_empty(
     root: Path, write: Callable[[dict[str, str]], None]
 ) -> None:
     write({".claude/agents/g.md": "An agent."})
-    found = scope(load_setup(root), [task()])
+    setup = load_setup(root)
+    found = scope(setup, [task()])
     assert found.exercised == {"note": ()}
-    assert found.unexercised == {".claude/agents/g.md": 1}
+    assert found.unexercised(setup.rules) == {".claude/agents/g.md": 1}
 
 
 def test_the_rules_of_a_task_are_not_in_its_record(root: Path) -> None:

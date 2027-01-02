@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import enum
 import errno
+import io
 import os
 import sys
 from typing import TYPE_CHECKING, NamedTuple, TextIO
@@ -18,9 +19,7 @@ if TYPE_CHECKING:
 _RESET = "\x1b[0m"
 # Windows reports a pipe closed by its reader as EINVAL.
 _CLOSED_PIPE = frozenset({errno.EPIPE, errno.EINVAL})
-_UNWRITABLE = (
-    "standard output cannot be written to: {}. Send it to a terminal or a file and run again."
-)
+_UNWRITABLE = "standard {} cannot be written to: {}. Send it to a terminal or a file and run again."
 
 
 def wants_colour(argv: Sequence[str]) -> bool:
@@ -55,22 +54,64 @@ class Console:
         # Python sets a stream to None when its descriptor is closed at the start (">&-").
         self._interactive = sys.stdout is not None and sys.stdout.isatty()
         self._colour = colour and self._interactive
+        self._gave_way = False
+
+    def give_way(self) -> None:
+        """Leave standard output to a ready text from now on: see ``announce`` and ``lines``.
+
+        Raises:
+            BlackTempleError: Standard output is closed.
+        """
+        _stdout()
+        self._gave_way = True
 
     def banner(self, codename: str, subject: str) -> None:
         """Print the codename banner, on an interactive terminal only."""
-        if self._interactive:
+        if self._interactive:  # and not given way, which ``lines`` heeds
             self.lines([Line(f"{codename}: {subject}")])
 
     def lines(self, report: Iterable[Line]) -> None:
-        """Print a report to stdout in one go.
+        """Print a report to stdout in one go, or nothing once it gave way to a ready text.
 
         Raises:
             BlackTempleError: Standard output is closed or cannot be written to.
         """
-        if sys.stdout is None:
-            message = _UNWRITABLE.format("it is closed")
-            raise BlackTempleError(message)
-        _write(sys.stdout, "".join(f"{self._render(line)}\n" for line in report))
+        if not self._gave_way:
+            stream = _stdout()
+            _write(stream, "".join(f"{self._render(line)}\n" for line in report))
+
+    def announce(self, report: Iterable[Line]) -> None:
+        """Print what has to be said before anything is spent: once stdout gave way, to stderr.
+
+        A reader of stdout that has gone away shows in ``unread``; one of stderr is an error.
+
+        Raises:
+            BlackTempleError: The stream it goes to is closed or cannot be written to.
+        """
+        if not self._gave_way:
+            self.lines(report)
+        elif lines := list(report):
+            if sys.stderr is None:
+                message = _UNWRITABLE.format("error", "it is closed")
+                raise BlackTempleError(message)
+            encoding = sys.stderr.encoding
+            _write(sys.stderr, "".join(f"{_printable(line.text, encoding)}\n" for line in lines))
+            if sys.stderr.closed:
+                message = _UNWRITABLE.format("error", "its reader has gone away")
+                raise BlackTempleError(message)
+
+    def text(self, text: str) -> None:
+        """Print a ready text of several lines to stdout, as it would be in a file.
+
+        Of printable ASCII nothing is changed; anything else is made safe as in ``lines``.
+
+        Raises:
+            BlackTempleError: Standard output is closed or cannot be written to.
+        """
+        stream = _stdout()
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(newline="\n")  # on Windows too, so that it is the same as the file
+        _write(stream, "\n".join(_printable(line, stream.encoding) for line in text.split("\n")))
 
     @property
     def unread(self) -> bool:
@@ -87,6 +128,14 @@ class Console:
         # The colour codes come last, or they would be escaped as well.
         text = _printable(line.text, sys.stdout.encoding)
         return f"{line.style.value}{text}{_RESET}" if self._colour and line.style else text
+
+
+def _stdout() -> TextIO:
+    """Return standard output, or raise a ``BlackTempleError`` where it is closed."""
+    if sys.stdout is None:
+        message = _UNWRITABLE.format("output", "it is closed")
+        raise BlackTempleError(message)
+    return sys.stdout
 
 
 def _printable(text: str, encoding: str) -> str:
@@ -110,5 +159,6 @@ def _write(stream: TextIO, text: str) -> None:
         with contextlib.suppress(OSError):
             stream.close()
         if err.errno not in _CLOSED_PIPE:
-            message = _UNWRITABLE.format(err.strerror)
+            name = "error" if stream is sys.stderr else "output"
+            message = _UNWRITABLE.format(name, err.strerror)
             raise BlackTempleError(message) from err

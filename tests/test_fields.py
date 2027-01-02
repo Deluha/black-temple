@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     [
         ("a b", lambda t: t.text("k"), "a b"),
         ("", lambda t: t.any_text("k"), ""),
+        ("a\0", lambda t: t.any_text("k", nul=True), "a\0"),
         ("a", lambda t: t.optional_text("k"), "a"),
         ("b", lambda t: t.choice("k", ("a", "b")), "b"),
         ("./a//b/", lambda t: t.path("k"), "a/b"),
@@ -27,6 +28,12 @@ if TYPE_CHECKING:
         (0.5, lambda t: t.optional_number("k"), 0.5),
         (["a", "b"], lambda t: t.texts("k"), ("a", "b")),
         ({"a": 1}, lambda t: t.values("k"), {"a": 1}),
+        (0, lambda t: t.whole("k", least=0), 0),
+        (False, lambda t: t.flag("k"), False),
+        ([1, "a\0"], lambda t: t.entries("k"), [1, "a\0"]),
+        ([], lambda t: t.tables("k", least=0), []),
+        (None, lambda t: t.is_null("k"), True),
+        (0, lambda t: t.is_null("k"), False),
     ],
 )
 def test_a_value_is_read(value: object, read: Callable[[Table], object], expected: object) -> None:
@@ -65,6 +72,9 @@ def test_a_missing_key_has_a_default(read: Callable[[Table], object], expected: 
         lambda t: t.number("k"),
         lambda t: t.table("k", required=True),
         lambda t: t.tables("k"),
+        lambda t: t.tables("k", least=0),
+        lambda t: t.entries("k"),
+        lambda t: t.flag("k"),
     ],
 )
 def test_a_missing_key_without_a_default_is_an_error(read: Callable[[Table], object]) -> None:
@@ -102,6 +112,9 @@ def test_a_missing_key_without_a_default_is_an_error(read: Callable[[Table], obj
         ({"hunter2": 1}, lambda t: t.tables("k")),
         ([], lambda t: t.tables("k")),
         ([{}, "hunter2"], lambda t: t.tables("k")),
+        (-4711, lambda t: t.whole("k", least=0)),
+        ("hunter2", lambda t: t.entries("k")),
+        (4711, lambda t: t.flag("k")),
     ],
 )
 def test_a_wrong_value_is_named_by_its_key_only(

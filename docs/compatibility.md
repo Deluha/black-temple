@@ -22,8 +22,9 @@ it is announced.
   release, which the changelog says, so a later rehearsal can come out differently.
 
 Everything else is private and may change in any release: every module or name that starts with an
-underscore, the wording and layout of the console report, the messages of findings and errors, and the
-banner.
+underscore, the wording and layout of the console report and, but for its [first
+line](reference/report-schema.md#summary), of the Markdown summary, the messages of findings and errors,
+and the banner.
 
 ## Version numbers
 
@@ -56,7 +57,7 @@ record-format version, and every JSON report its report-schema version.
   required field is added, or a field changes type or meaning; adding an optional field does not
   change it. An older release that meets a record field it does not know ignores it when reading and
   never refuses the file for it; `black-temple verify` still covers the field when it checks the
-  hashes. The same for a report field is *proposed* until the sign-off of Phase 6.
+  hashes. The same holds for a field of a report.
 
 ## Supported versions
 
@@ -75,8 +76,9 @@ record-format version, and every JSON report its report-schema version.
   mutation or a betrayal exists only there, or in a tool started for that one trial. The copy is not a
   sandbox: what the agent harness may do outside it is set by the permission mode the experiment file
   names, so running trials in a container or a cloud session is recommended. Black Temple writes the
-  records, in the folder the experiment file names, and the copies, in the system's temporary folder,
-  which it removes. The records are its only cache. Where reports go is settled in Phase 6 of the roadmap.
+  records, in the folder the experiment file names, the copies, in the system's temporary folder,
+  which it removes, and a report only to a file you name with `--output`. It replaces such a file only if
+  that is a report already. The records are its only cache.
 - Every trial ends: it has a timeout, and a trial that cannot be judged is an error, never a pass.
 - Nothing is spent or sent unannounced: a model is reached only through a runner, a run that uses
   one first says how many trials it plans, and it stops at its budget. The package itself opens no

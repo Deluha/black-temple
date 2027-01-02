@@ -21,7 +21,7 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_survey/` | High Warlord Naj'entus | The survey: findings about a setup without running a model | 1 |
 | `__main__.py` | — | The `black-temple` command (entry point, flow only) | 1 |
 | `_cli.py` | — | The argument parser and the table of commands | 1 |
-| `_commands/` | — | One module per command: its flow and what it prints; `_trials.py` holds what those that run trials share | 2 |
+| `_commands/` | — | One module per command: its flow and what it prints; `_trials.py` holds what those that run trials share, `_reports.py` where a report goes | 2 |
 | `_versions.py` | — | The format-version registry: experiment-format, record-format and report-schema versions | 2 |
 | `_fields.py` | — | Reads a table of a TOML or JSON file strictly: every key known and typed, no value in a message | 2 |
 | `_config.py` | Supremus | The experiment file | 2 |
@@ -49,7 +49,10 @@ points. Planned modules carry the phase that adds them; none exists before it.
 | `_betray/` | Akama | The betrayals, one module per family; their contract, with the canary and how it is recognised in a record; `connector.py`, the script the agent harness starts for a betrayal in a tool | 4 |
 | `_rehearse.py` | Warglaives of Azzinoth | The plan and the rehearsal: when a betrayal is settled, the verdict, and what the exit code says of it | 4 |
 | `_attest.py` | Reliquary of Souls | The manifest of a run, and the checks of `verify`; the chain is built in `_record.py` | 5 |
-| `_report.py` | Illidari Council | The JSON report and the pull-request summary | 6 |
+| `_report.py` | Illidari Council | The JSON report | 6 |
+| `_summary.py` | Illidari Council | The pull-request summary, made from the fields of the report | 6 |
+| `_since.py` | Illidari Council | What a change since a revision affects, read from git | 6 |
+| `_recheck.py` | Reliquary of Souls | The checks of `verify` on a report and the records it names | 6 |
 
 The guarded modules — the exemptions checker C2 knows — are `_exec.py`, the only module that may
 start a program; and `_output.py` and `_workspace.py`, the only modules that may write, create,

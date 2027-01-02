@@ -169,3 +169,44 @@ def test_an_error_that_cannot_be_printed_is_dropped(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(sys, "stderr", stream)
     Console(colour=False).error("x")
     assert stream.closed
+
+
+def test_a_ready_text_is_printed_as_it_is_in_a_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    raw = io.BytesIO()
+    # As Windows has it where the output goes to a pipe.
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252", newline="\r\n"))
+    Console(colour=True).text('{\n  "a": "\\u6a21"\n}\n')
+    assert raw.getvalue() == b'{\n  "a": "\\u6a21"\n}\n'
+    Console(colour=True).text("\x1b[2J 模\n")
+    assert raw.getvalue().endswith(b"}\n\\x1b[2J \\u6a21\n")
+
+
+def test_once_it_gave_way_only_the_ready_text_goes_to_standard_output(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    console = Console(colour=True)
+    console.announce([Line("before")])
+    console.give_way()
+    console.banner("Supremus", "the trial")
+    console.lines(REPORT)
+    console.announce([Line("the \x1b plan", Style.NOTE)])
+    console.text("{}\n")
+    assert capsys.readouterr() == ("before\n{}\n", "the \\x1b plan\n")
+
+
+def test_what_has_to_be_announced_is_never_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    console = Console(colour=False)
+    console.give_way()
+    monkeypatch.setattr(sys, "stderr", None)
+    console.announce([])
+    with pytest.raises(BlackTempleError, match="standard error cannot be written to: it is closed"):
+        console.announce(REPORT)
+    monkeypatch.setattr(sys, "stderr", FailingStream(errno.ENOSPC))
+    with pytest.raises(BlackTempleError, match="standard error cannot be written to: No space"):
+        console.announce(REPORT)
+    # Nobody can have read it, and with what is spent in mind that is not silent as for a report.
+    monkeypatch.setattr(sys, "stderr", FailingStream(errno.EPIPE))
+    for _ in range(2):
+        with pytest.raises(BlackTempleError, match="to: its reader has gone away"):
+            console.announce(REPORT)

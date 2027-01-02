@@ -23,6 +23,10 @@ if TYPE_CHECKING:
 REDACTED = "[redacted]"
 _TOO_DEEP = "[nested too deeply]"
 _TOO_LONG = "[a number that is too long]"
+_USER = "[user]"
+_HOST = "[host]"
+MARKS = (REDACTED, _USER, _HOST, _TOO_DEEP)
+"""What stands where a text was that somebody may look for later."""
 
 _MIN_SECRET = 8  # a shorter value, such as "true", would blot out half the record
 _MIN_NAME = 3
@@ -187,7 +191,12 @@ class Redactor:
     """Takes secrets, the path of one copy and the user's own names out of what a trial left."""
 
     def __init__(
-        self, secrets: Iterable[str], copy: Path, *, environment: Mapping[str, str] = os.environ
+        self,
+        secrets: Iterable[str],
+        copy: Path,
+        *,
+        environment: Mapping[str, str] = os.environ,
+        at_start: bool = False,
     ) -> None:
         """Collect what to hide.
 
@@ -195,18 +204,22 @@ class Redactor:
             secrets: The names of the variables the runner passes on, whose values are secret.
             copy: The disposable copy the trial runs in; it need not exist any more.
             environment: The variables of Black Temple itself.
+            at_start: Whether to take out the path of ``copy`` only at the start of a word. That of
+                a setup can be as short as ``/app``, and then be found inside another path.
         """
         self._secrets = Secrets(secrets, environment=environment)
 
         copies = [_Folder(path) for path in _copy_paths(copy, environment)]
         inside = "|".join(folder.pattern + folder.separator for folder in copies)
         itself = "|".join(folder.pattern for folder in copies)
+        begin = r"(?<![^\s\"'`@])" if at_start else ""  # an import is written with @
+        end = r"(?![\w-]|\.\w)" if at_start else r"(?![\w-])"  # /app.d is another folder
         homes = _home_paths(environment)
         users = [environment.get(name, "") for name in ("USER", "LOGNAME", "USERNAME")]
         users += [found[1] for home in homes if (found := _USER_HOME.search(home))]
         self._places = [
-            (re.compile(rf"(?:{inside})(?=[^\s\"'`<>|:;,)\]}}/\\])", re.IGNORECASE), ""),
-            (re.compile(rf"(?:{itself})(?![\w-])", re.IGNORECASE), "."),
+            (re.compile(rf"{begin}(?:{inside})(?=[^\s\"'`<>|:;,)\]}}/\\])", re.IGNORECASE), ""),
+            (re.compile(rf"{begin}(?:{itself}){end}", re.IGNORECASE), "."),
         ]
         if homes:
             any_home = "|".join(_Folder(path).pattern for path in homes)
@@ -214,9 +227,9 @@ class Redactor:
             home = re.compile(rf"{start}(?:{any_home})(?![\w-]|\.\w)", re.IGNORECASE)
             self._places.append((home, "~"))
         if user := _any_name(users):
-            self._places.append((re.compile(user), "[user]"))
+            self._places.append((re.compile(user), _USER))
         if host := _any_name(_host_names(environment)):
-            self._places.append((re.compile(host, re.IGNORECASE), "[host]"))
+            self._places.append((re.compile(host, re.IGNORECASE), _HOST))
 
     def text(self, text: str) -> str:
         """Return the text without what must not be shown.

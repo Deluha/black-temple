@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator, Iterable, Iterator
 
     from black_temple._mutate.contract import Operator, Target
+    from black_temple._record import Filed
     from black_temple._stats import Decision
     from black_temple._task import Task
     from black_temple._trial import Ended
@@ -51,6 +52,16 @@ def next_turn(unchanged: int, changed: int, cap: int) -> Turn | None:
     return Turn.UNCHANGED if unchanged < changed else Turn.CHANGED
 
 
+def cannot_be_judged(sides: Iterable[tuple[int, int]], cap: int) -> bool:
+    """Return whether a setup has all its trials and each ended in an error.
+
+    Args:
+        sides: For each setup its number of trials, and of those with an error.
+        cap: How many trials are all.
+    """
+    return any(ended >= cap and errors == ended for ended, errors in sides)
+
+
 @dataclass
 class Comparison:
     """One task with the unchanged setup and with one variant, and the trials of both so far."""
@@ -63,10 +74,10 @@ class Comparison:
     alteration: Alteration = field(repr=False)
     setup_hash: str
     """The hash of the variant, as the record of each of its trials will state it."""
-    unchanged: list[Outcome] = field(default_factory=list, init=False)
+    unchanged: list[Filed] = field(default_factory=list, init=False)
     """How the trials of the unchanged setup it has seen ended: those of earlier runs that count
     again, then those of this run, errors included."""
-    changed: list[Outcome] = field(default_factory=list, init=False)
+    changed: list[Filed] = field(default_factory=list, init=False)
     """How the trials of the variant ended, likewise."""
     verdict: Verdict = field(default=Verdict.UNDECIDED, init=False)
     """What the trials say; the first verdict that is not *undecided* ends the comparison."""
@@ -77,11 +88,11 @@ class Comparison:
     @property
     def sides(self) -> tuple[Side, Side]:
         """What counts of the unchanged and of the changed trials: those that could be judged."""
-        return _side(self.unchanged), _side(self.changed)
+        return side(t.outcome for t in self.unchanged), side(t.outcome for t in self.changed)
 
     def cannot_be_judged(self, cap: int) -> bool:
         """Return whether a setup has all its trials and each ended in an error of its own."""
-        return any(ended >= cap and errors == ended for ended, errors in self._errors())
+        return cannot_be_judged(self._errors(), cap)
 
     def left_open_by_errors(self, cap: int) -> bool:
         """Return whether it is undecided because too few of its trials could be judged.
@@ -100,8 +111,9 @@ class Comparison:
 
     def _errors(self) -> Iterator[tuple[int, int]]:
         """Yield for each setup its number of trials, and of those with an error of their own."""
-        for turn, outcomes in ((Turn.UNCHANGED, self.unchanged), (Turn.CHANGED, self.changed)):
-            yield len(outcomes), outcomes.count(Outcome.ERROR) - (self.cut is turn)
+        for turn, trials in ((Turn.UNCHANGED, self.unchanged), (Turn.CHANGED, self.changed)):
+            errors = sum(trial.outcome is Outcome.ERROR for trial in trials)
+            yield len(trials), errors - (self.cut is turn)
 
 
 @dataclass
@@ -114,8 +126,8 @@ class Experiment(Series):
     """Those that were prepared, in that order."""
     outdated: bool = field(default=False, init=False)
     """Whether a trial of this run reported another model or version than the earlier trials had.
-    Since then these are forgotten and every comparison is undecided: run them all once more, from
-    the first. That can happen only once."""
+    Since then these are forgotten, and each comparison has only the trials of this run and the
+    verdict they give: run them all once more, from the first. That can happen only once."""
     _earlier: Earlier = field(default_factory=Earlier, init=False, repr=False)
     _replayed: Counter[Tried] = field(default_factory=Counter, init=False, repr=False)
 
@@ -189,8 +201,8 @@ class Experiment(Series):
         under the cap like any other. So a comparison that is not settled ends after at most ``cap``
         trials of each setup, whatever becomes of them, and earlier where one setup has used up its
         own and each ended in an error that is not the budget's. It also ends when the budget does
-        not allow the next trial: then ``stopped`` says why. And it ends, undecided, with the trial
-        that makes the earlier ones ``outdated``.
+        not allow the next trial: then ``stopped`` says why. And it ends with the trial that makes
+        the earlier ones ``outdated``, with the verdict that the trials of this run give.
 
         Run one comparison at a time, while the experiment is ``opened``.
 
@@ -199,7 +211,7 @@ class Experiment(Series):
             OutputError: A record or the manifest cannot be written.
         """
         tried = self._tried(comparison)
-        outcomes = {Turn.UNCHANGED: comparison.unchanged, Turn.CHANGED: comparison.changed}
+        trials = {Turn.UNCHANGED: comparison.unchanged, Turn.CHANGED: comparison.changed}
         pool = tried[Turn.UNCHANGED]
         seen = self._earlier.trials.get(pool, ())[: self._replayed[pool]]
         comparison.unchanged[:] = [*seen, *self._own(comparison.task, None)]
@@ -212,14 +224,14 @@ class Experiment(Series):
             if turn is None:
                 return
             if earlier := self._replay(tried[turn]):
-                outcomes[turn].append(earlier)
+                trials[turn].append(earlier)
                 continue
             if not self.may_go_on():
                 return
             ended = self._try(comparison, turn, tried[turn])
-            outcomes[turn].append(ended.trial.outcome)
+            trials[turn].append(self.filed[-1])
             if forget := self._is_other_agent(ended):
-                self._forget()
+                self._forget(decision)
             yield ended
             if forget:
                 return
@@ -231,11 +243,11 @@ class Experiment(Series):
             Turn.CHANGED: Tried(task, comparison.setup_hash, operator),
         }
 
-    def _own(self, task: Task, variant: Variant | None) -> list[Outcome]:
+    def _own(self, task: Task, variant: Variant | None) -> list[Filed]:
         """Return how the trials of this run with one task and setup ended."""
         return [
-            trial.outcome
-            for trial in self.trials
+            filed
+            for trial, filed in zip(self.trials, self.filed, strict=False)
             if trial.task.name == task.name and trial.variant == variant
         ]
 
@@ -253,7 +265,7 @@ class Experiment(Series):
             return Turn.UNCHANGED
         return Turn.CHANGED if trial.variant == comparison.alteration.variant else None
 
-    def _replay(self, tried: Tried) -> Outcome | None:
+    def _replay(self, tried: Tried) -> Filed | None:
         """Return how the next trial of an earlier run ended, None when no other is left."""
         earlier = self._earlier.trials.get(tried, ())
         if self.outdated or self._replayed[tried] >= len(earlier):
@@ -280,17 +292,18 @@ class Experiment(Series):
         runner = runner_fields(trial.runner, trial.settings, trial.session, ended.redactor)
         return not self._earlier.fit(runner, error=trial.outcome is Outcome.ERROR)
 
-    def _forget(self) -> None:
-        """Take the earlier trials out of every comparison, and leave those of this run."""
+    def _forget(self, decision: Decision) -> None:
+        """Take the earlier trials out of every comparison, and judge it by those of this run."""
         self.outdated = True
         self._replayed.clear()
         for comparison in self.comparisons:
             comparison.unchanged[:] = self._own(comparison.task, None)
             comparison.changed[:] = self._own(comparison.task, comparison.alteration.variant)
             comparison.cut = self._cut(comparison)
-            comparison.verdict = Verdict.UNDECIDED
+            comparison.verdict = decision.verdict(*comparison.sides)
 
 
-def _side(outcomes: Iterable[Outcome]) -> Side:
+def side(outcomes: Iterable[Outcome]) -> Side:
+    """Return what counts of the trials of one setup that ended so: an error says nothing."""
     judged = [outcome for outcome in outcomes if outcome is not Outcome.ERROR]
     return Side(judged.count(Outcome.PASSED), len(judged))

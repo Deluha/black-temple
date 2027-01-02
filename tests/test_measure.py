@@ -83,7 +83,7 @@ def prepare(
         limit: str = "",
         measure: str = LOOSE,
         only: Sequence[str] = (),
-        rules: Sequence[str] = (),
+        rules: Sequence[str] | None = None,
         operator: Operator = SECTIONS,
     ) -> Measurement:
         file = tmp_path / "black-temple.toml"
@@ -235,6 +235,12 @@ def test_given_rules_narrow_what_is_tried_and_what_is_unexercised(
     planned = prepare(task("a", "x"), rules=[KIND, TESTS, PUSH, "docs/"]).plan
     assert shown(planned.items) == ["3 remove-rule a", "5 remove-section a"]
     assert planned.unexercised == {"docs/CLAUDE.md": 2}
+
+
+def test_no_entry_names_no_rule_and_not_all(prepare: Prepare) -> None:
+    planned = prepare(task("a", "x"), rules=[]).plan
+    assert (planned.items, planned.total, planned.unexercised) == ((), 0, {})
+    assert prepare(task("a", "x")).plan.items
 
 
 def test_a_given_rule_that_is_not_there_is_an_error(prepare: Prepare) -> None:

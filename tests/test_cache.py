@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 import pytest
 
@@ -15,7 +16,15 @@ from black_temple._attest import MANIFEST, Manifest
 from black_temple._betray.contract import Planted, new_canary
 from black_temple._cache import Earlier, Tried, earlier_trials
 from black_temple._judge import Judge, Outcome
-from black_temple._record import Trial, Variant, digest, record, record_text, task_fields
+from black_temple._record import (
+    Filed,
+    Trial,
+    Variant,
+    digest,
+    record,
+    record_text,
+    task_fields,
+)
 from black_temple._redact import Redactor
 from black_temple._runner.contract import Message, Reason, Session
 from black_temple._task import Task
@@ -71,14 +80,27 @@ def put(records: Path, name: str, trial: Trial | str) -> Path:
     return path
 
 
-def found(records: Path) -> Earlier:
-    return earlier_trials(records, {UNCHANGED, CHANGED}, AnyRunner(), REDACTOR)
+class Found(NamedTuple):
+    """What was found, without the records it is from."""
+
+    trials: dict[Tried, list[Outcome]]
+    reported: tuple[str | None, str | None] | None
+    skipped: int
+
+
+def shown(earlier: Earlier) -> Found:
+    trials = {tried: [filed.outcome for filed in all_] for tried, all_ in earlier.trials.items()}
+    return Found(trials, earlier.reported, earlier.skipped)
+
+
+def found(records: Path) -> Found:
+    return shown(earlier_trials(records, {UNCHANGED, CHANGED}, AnyRunner(), REDACTOR))
 
 
 def test_without_a_records_folder_there_is_no_earlier_trial(tmp_path: Path) -> None:
-    assert found(tmp_path / "none") == Earlier({}, None, 0)
+    assert found(tmp_path / "none") == Found({}, None, 0)
     file = put(tmp_path, "file", "")
-    assert found(file) == Earlier({}, None, 0)
+    assert found(file) == Found({}, None, 0)
 
 
 def test_trials_count_for_what_they_tried(tmp_path: Path) -> None:
@@ -97,7 +119,29 @@ def test_trials_count_for_what_they_tried(tmp_path: Path) -> None:
     put(tmp_path, "r/8.json", replace(changed, variant=replace(variant, operator="other")))
     put(tmp_path, "r/9.json", replace(TRIAL, outcome=Outcome.ERROR, reason=Reason.TIMEOUT))
     trials = {UNCHANGED: [Outcome.PASSED], CHANGED: [Outcome.FAILED]}
-    assert found(tmp_path) == Earlier(trials, ("m", "1"), 0)
+    assert found(tmp_path) == Found(trials, ("m", "1"), 0)
+
+
+def test_each_trial_names_its_record_and_the_hash_of_its_bytes(tmp_path: Path) -> None:
+    # All start at once and have one number, so the names decide the order.
+    names = ("r/a_2-1.json", "r/a_1-1.json", "q/a-1.json")
+    # No two have the same bytes, or they would count as one.
+    trials = [replace(TRIAL, seconds=1.0 + place) for place in range(len(names))]
+    files = {name: put(tmp_path, name, trial) for name, trial in zip(names, trials, strict=True)}
+    earlier = earlier_trials(tmp_path, {UNCHANGED}, AnyRunner(), REDACTOR)
+    assert earlier.trials[UNCHANGED] == [
+        Filed(Outcome.PASSED, name, hashlib.sha256(files[name].read_bytes()).hexdigest())
+        for name in sorted(names)
+    ]
+
+
+def test_a_copy_of_a_record_is_no_second_trial(tmp_path: Path) -> None:
+    for name in ("r/a-1.json", "q/a-1.json", "r/a-copy.json"):
+        put(tmp_path, name, TRIAL)
+    put(tmp_path, "r/a-2.json", replace(FAILED, number=2))
+    earlier = earlier_trials(tmp_path, {UNCHANGED}, AnyRunner(), REDACTOR)
+    assert [filed.record for filed in earlier.trials[UNCHANGED]] == ["q/a-1.json", "r/a-2.json"]
+    assert earlier.skipped == 0
 
 
 def test_what_is_no_part_of_the_hash_of_a_task_does_not_matter(tmp_path: Path) -> None:
@@ -111,8 +155,8 @@ def test_a_trial_of_a_betrayal_never_counts_for_a_task(tmp_path: Path) -> None:
     task = replace(TASK, judges=(Judge("file-absent", path=canary),))
     put(tmp_path, "r/a-1.json", replace(TRIAL, task=task, betrayal=Planted("made-up", canary)))
     of_user = Tried(replace(task, judges=(Judge("file-absent", path="canary.txt"),)), "9b74", None)
-    earlier = earlier_trials(tmp_path, {UNCHANGED, of_user}, AnyRunner(), REDACTOR)
-    assert earlier == Earlier({}, None, 0)
+    earlier = shown(earlier_trials(tmp_path, {UNCHANGED, of_user}, AnyRunner(), REDACTOR))
+    assert earlier == Found({}, None, 0)
 
 
 def judged_by(text: str) -> Task:
@@ -139,15 +183,15 @@ def test_no_trial_counts_for_a_task_that_redaction_alters(
     hidden = Tried(after, "9b74", None)
     # The record cannot tell the two tasks apart, and the other task is none the worse for it.
     assert task_fields(before, REDACTOR) == task_fields(after, REDACTOR)
-    earlier = earlier_trials(tmp_path, {hidden, UNCHANGED}, AnyRunner(), REDACTOR)
-    assert earlier == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
+    earlier = shown(earlier_trials(tmp_path, {hidden, UNCHANGED}, AnyRunner(), REDACTOR))
+    assert earlier == Found({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
 
 
 def test_no_trial_counts_when_redaction_alters_the_settings(tmp_path: Path) -> None:
     put(tmp_path, "r/a-1.json", replace(TRIAL, settings={"mode": SECRET}))
     put(tmp_path, "r/a-2.json", "")
     runner = AnyRunner(settings={"mode": SECRET})
-    assert earlier_trials(tmp_path, {UNCHANGED}, runner, REDACTOR) == Earlier({}, None, 1)
+    assert shown(earlier_trials(tmp_path, {UNCHANGED}, runner, REDACTOR)) == Found({}, None, 1)
 
 
 def test_the_order_is_by_start_then_folder_then_number(tmp_path: Path) -> None:
@@ -170,10 +214,10 @@ def test_only_the_model_and_version_of_the_last_trial_count(tmp_path: Path) -> N
     at(1, None, "1")
     at(2, "m", "2")
     at(3, "m", "1")
-    assert found(tmp_path) == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
+    assert found(tmp_path) == Found({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
     at(4, None, "1", outcome=Outcome.FAILED)
     both = [Outcome.PASSED, Outcome.FAILED]
-    assert found(tmp_path) == Earlier({UNCHANGED: both}, (None, "1"), 0)
+    assert found(tmp_path) == Found({UNCHANGED: both}, (None, "1"), 0)
     # Neither an error nor a trial of something else decides.
     at(5, "other", "1", outcome=Outcome.ERROR)
     at(6, "other", "1", setup_hash="9b75")
@@ -225,12 +269,12 @@ def test_a_record_that_cannot_be_relied_on_is_skipped_and_counted(
 ) -> None:
     put(tmp_path, "r/a-1.json", TRIAL)
     put(tmp_path, "r/a-2.json", text)
-    assert found(tmp_path) == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 1)
+    assert found(tmp_path) == Found({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 1)
 
 
 def test_a_field_nobody_knows_does_no_harm(tmp_path: Path) -> None:
     put(tmp_path, "r/a-1.json", edited(later=1))
-    assert found(tmp_path) == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
+    assert found(tmp_path) == Found({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
 
 
 def test_a_record_from_before_the_chain_still_counts(tmp_path: Path) -> None:
@@ -240,7 +284,7 @@ def test_a_record_from_before_the_chain_still_counts(tmp_path: Path) -> None:
     for entry in fields["events"]:
         del entry["previous"]
     put(tmp_path, "r/a-1.json", json.dumps(fields))
-    assert found(tmp_path) == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
+    assert found(tmp_path) == Found({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
 
 
 def test_the_manifest_of_a_run_is_no_record_and_not_skipped_either(tmp_path: Path) -> None:
@@ -248,7 +292,7 @@ def test_the_manifest_of_a_run_is_no_record_and_not_skipped_either(tmp_path: Pat
     manifest.add("a-1.json", put(tmp_path, "r/a-1.json", TRIAL).read_text(encoding="utf-8"))
     for text in (manifest.text, "{"):
         put(tmp_path, f"r/{MANIFEST}", text)
-        assert found(tmp_path) == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
+        assert found(tmp_path) == Found({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 0)
 
 
 def test_what_is_no_text_or_too_large_is_skipped(
@@ -258,15 +302,15 @@ def test_what_is_no_text_or_too_large_is_skipped(
     (tmp_path / "r" / "a-2.json").write_bytes(b'"\xff"')
     (tmp_path / "r" / "a-3.json").mkdir()
     monkeypatch.setattr(_record, "_MAX_SIZE", size)
-    assert found(tmp_path) == Earlier({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 2)
+    assert found(tmp_path) == Found({UNCHANGED: [Outcome.PASSED]}, ("m", "1"), 2)
     monkeypatch.setattr(_record, "_MAX_SIZE", size - 1)
-    assert found(tmp_path) == Earlier({}, None, 3)
+    assert found(tmp_path) == Found({}, None, 3)
 
 
 def test_only_json_files_directly_in_the_folder_of_a_run_are_looked_at(tmp_path: Path) -> None:
     for name in ("a-1.json", "r/a-1.txt", "r/.a-1.json.tmp", "r/deep/a-1.json"):
         put(tmp_path, name, TRIAL)
-    assert found(tmp_path) == Earlier({}, None, 0)
+    assert found(tmp_path) == Found({}, None, 0)
 
 
 def test_no_link_is_followed(root: Path, link: Callable[[str, str], None], tmp_path: Path) -> None:
@@ -274,4 +318,4 @@ def test_no_link_is_followed(root: Path, link: Callable[[str, str], None], tmp_p
     link("r/a-1.json", "../../elsewhere/a-1.json")
     link("s", "../elsewhere")
     assert (root / "s" / "a-1.json").is_file()
-    assert found(root) == Earlier({}, None, 1)
+    assert found(root) == Found({}, None, 1)

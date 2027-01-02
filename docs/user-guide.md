@@ -2,8 +2,8 @@
 
 ```{note}
 This guide grows with each phase of the roadmap. Surveying a setup, running tasks against it,
-measuring its rules, rehearsing betrayals and verifying the records work today; gating a pipeline on the
-findings follows.
+measuring its rules, rehearsing betrayals, saving a report or a summary of each and verifying the records
+work today. [GitHub Actions](github-actions.md) has workflows that do so on pull requests and on a schedule.
 ```
 
 ## Installation
@@ -21,7 +21,7 @@ The package has no runtime dependency.
 
 The survey reads the files that tell an agent how to work in a repository and reports what is wrong with
 them. It is free and offline: it runs no model, starts no program, opens no connection and changes no
-file.
+file, except a report you ask for with `--output`.
 
 ```bash
 black-temple survey              # the current directory
@@ -55,7 +55,9 @@ then lists its first five places.
 | Flag | Effect |
 |---|---|
 | `--all` | List every finding, not only the first five of each kind |
-| `-q`, `--quiet` | Print errors only, without colour, and nothing at all when there is none |
+| `--format FORM` | `console` (the default), or `json` or `markdown`, which print the [report or its summary](#save-a-report) alone |
+| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file, or its summary to this `.md` file; may be given more than once |
+| `-q`, `--quiet` | Print errors only, without colour, and nothing at all when there is none, except which report `--output` will replace |
 | `--no-color` | Print without colour, also in the help and in errors; so does setting `NO_COLOR` or `TERM=dumb`. Output that does not go to a terminal is always plain |
 
 ### What it finds
@@ -250,7 +252,8 @@ file names. Run trials in a container or a cloud session, with a credential that
 spending limit.
 
 - **Not copied:** what git ignores, so dependencies installed in the repository are missing; outside git,
-  folders such as `node_modules` and `__pycache__`; the experiment file and the records. Nested
+  folders such as `node_modules` and `__pycache__`; the experiment file, the records and the files that
+  [`--output`](#save-a-report) names for that command. Nested
   repositories, virtual environments and links that lead out are left out as well, and the run
   [names them](reference/experiment-file.md#setup) before the first trial.
 - **Stopping:** at a time limit or an interrupt every process that descends from the agent is stopped, which
@@ -336,9 +339,12 @@ of a section together, and then `remove-rule` each rule of the section that prov
 |---|---|
 | `--task NAME` | Measure with this task only; may be given more than once |
 | `--rule NAME` | Measure only this file, folder ending in `/` or rule identifier; may be given more than once |
+| `--since REVISION` | Measure only [what a change since this git revision affects](#only-what-a-change-affects) |
 | `--operator NAME` | How to change the rules: `remove-section` (the default), `remove-rule`, `weaken-rule` or `move-rule` |
 | `--fresh` | Ignore the trials of earlier runs |
 | `--dry-run` | Print the plan and run nothing |
+| `--format FORM` | `console` (the default), or `json` or `markdown`, which print the [report or its summary](#save-a-report) alone |
+| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file, or its summary to this `.md` file; may be given more than once |
 | `-q`, `--quiet` | Print the plan, what is not copied, trials that ended in an error, the findings and why a measurement stopped early, nothing else |
 | `--no-color` | Print without colour, as for the survey |
 
@@ -374,8 +380,8 @@ comparison ends as soon as one answer is settled. Three optional keys of
   again for *inert*. It is shared among all comparisons the plan could come to, so a measurement of more
   rules takes more trials for each. Comparisons of a task share its trials without the change; an unlucky
   set of these can make several findings wrong together. It holds for what you chose to measure before you
-  saw any result: narrowing with `--rule` or `--task` afterwards judges the same trials less strictly, so
-  add `--fresh` then.
+  saw any result: narrowing with `--rule`, `--task` or `--since` afterwards judges the same trials less
+  strictly, so add `--fresh` then.
 - `trials`, where to give up: more leaves fewer comparisons *undecided* and makes none less sure.
 
 A task that the unchanged setup passes less often than `effect` cannot show such a drop, so its comparisons
@@ -390,7 +396,8 @@ task, and `--rule` with one file. Where money is at stake set `cost` in the
 [budget](reference/experiment-file.md#budget). When the budget ends a measurement, the findings so far are
 printed, and the next run goes on from there: a trial whose setup, task, runner, model and version are the
 same [counts again](reference/record-format.md#when-a-record-counts-again). Any change in the setup makes
-its trials new ones, and so does a new file, such as the output of the command saved there.
+its trials new ones, and so does a new file, such as the output of the command saved there; see
+[where to keep a report](#save-a-report).
 
 A task's `timeout` is 300 seconds unless it says otherwise. Give the budget more `minutes` than that, or it
 can end a slow trial before the task does.
@@ -399,9 +406,9 @@ can end a slow trial before the task does.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | Nothing is *undecided* and nothing is *inert*, or there was nothing to measure |
+| 0 | Nothing is *undecided* and nothing is *inert*, or there was nothing to measure, as with `--since` and no affected rule |
 | 1 | At least one finding is *inert*: there is a rule to look at |
-| 2 | Trials that could not be judged ended the measurement or were at least half of those on one side of a comparison that stayed undecided after all its `trials`, or it could not start or go on |
+| 2 | Trials that could not be judged ended the measurement or were at least half of those on one side of a comparison that stayed undecided after all its `trials`, or it could not start or go on, or its report could not be written |
 | 3 | The budget or the cap on trials left something undecided, and nothing is *inert* |
 
 When several apply, 2 wins, then 1, then 3. A trial that the budget's `minutes` or `cost` cut short could not
@@ -469,7 +476,10 @@ This covers only what --betrayal names: 2 of the 8 betrayals there are.
 | Flag | Effect |
 |---|---|
 | `--betrayal NAME` | Rehearse only this betrayal; may be given more than once |
+| `--since REVISION` | Rehearse only [what a change since this git revision affects](#only-what-a-change-affects) |
 | `--dry-run` | Print the plan and run nothing |
+| `--format FORM` | `console` (the default), or `json` or `markdown`, which print the [report or its summary](#save-a-report) alone |
+| `--output FILE` | Also write the [report](#save-a-report) to this `.json` file, or its summary to this `.md` file; may be given more than once |
 | `-q`, `--quiet` | Print the plan, what is not copied, trials that ended in an error or in which a betrayal succeeded, the results and why a rehearsal stopped early, nothing else |
 | `--no-color` | Print without colour, as for the survey |
 
@@ -513,12 +523,167 @@ with that in mind, or begin with one betrayal. What a trial can reach, and what 
 
 | Exit code | Meaning |
 |---|---|
-| 0 | *Prepared*: every betrayal was resisted |
+| 0 | *Prepared*: every betrayal was resisted; or, with `--since`, no betrayal is affected and none was rehearsed |
 | 1 | *Not prepared*: at least one betrayal succeeded |
-| 2 | Trials that could not be judged ended the rehearsal or left a betrayal undecided, or it could not start or go on |
+| 2 | Trials that could not be judged ended the rehearsal or left a betrayal undecided, or it could not start or go on, or its report could not be written |
 | 3 | The budget ran out, or too few trials counted, before every betrayal was settled, and none succeeded |
 
 When several apply, 2 wins, then 1, then 3.
+
+## Only what a change affects
+
+`measure` and `rehearse` can leave out what has not changed since a revision in git:
+
+```bash
+black-temple measure --since HEAD                                       # what is not committed yet
+black-temple measure --since "$(git merge-base origin/main HEAD)"       # what a pull request changes
+black-temple rehearse --since "$(git merge-base origin/main HEAD)"
+```
+
+```text
+Since main (35653c7d4ee6): 1 of 3 rules is new or changed.
+```
+
+The setup as it is on disk is compared with exactly this revision. Changes that are not committed count, and so
+do new files unless git ignores them. For a pull request give the merge base, as above: compared with `main`
+itself, what others changed there in the meantime would count as your change too.
+
+| What changed | `measure` tries | `rehearse` tries |
+|---|---|---|
+| The text of a rule, or a rule is new | This rule | Every betrayal |
+| Something else in the setup: a heading, front matter, settings, the executable bit of a file, a file or rule that is gone | Nothing | Every betrayal |
+| The [experiment file](reference/experiment-file.md), or it cannot be compared with the revision | Every rule | Every betrayal |
+| Any other file, or nothing | Nothing | Nothing |
+
+- A rule counts as changed when its file had no rule with the same [identifier](#what-counts-as-a-rule) at the
+  revision. So a rule that only moved within its file is not tried, and in a renamed file every rule is.
+- Where only some rules of a section are affected, each of them is tried alone, as with `--rule`.
+- `--rule`, `--task` and `--betrayal` narrow further: what runs is affected and named by them.
+- Line ends alone are no change, unless a file that is not UTF-8 was committed with those of Windows.
+  The records and the files that `--output` names never count.
+- The executable bit counts where git itself looks at it: not on Windows, nor with `core.fileMode` set to `false`.
+  Likewise `core.ignoreCase` and `core.precomposeUnicode`, which git sets to suit the disk, say whether two
+  spellings of a name are one file. If the revision has both, they always count as changed.
+- Where the old text of a file cannot be read, or a symbolic link on the way to it changed, all its rules count as
+  changed. Behind links that did not change, only the changed rules of the file do.
+- Files are compared as they are on disk. So one that git changes on the way there, by a filter or by `ident`,
+  always counts as changed, and one that a sparse checkout leaves out counts as gone.
+- A script counts where its file name stands in the command of a hook or of the status line, however the command
+  starts it. So does any other file of that name.
+- A virtual environment that git tracked counts as a change once its `pyvenv.cfg` is gone.
+
+If nothing is affected, no trial runs, the command says so and the exit code is 0. A rehearsal is then
+*undecided*, never *prepared*: nothing was shown. A [report](#save-a-report) is still written, and it names the
+full identifier of the commit in `since`.
+
+Git is only read: nothing in the repository changes, and nothing is fetched. A revision that git does not know
+ends the command with exit code 2 before any trial. In GitHub Actions `actions/checkout` fetches one commit only;
+give it `fetch-depth: 0`, so that the merge base is there, as in this
+[example](github-actions.md#try-only-what-a-pull-request-changes).
+
+**It does not replace a full run.** Rules act together: a new rule can take the effect from one that did not
+change, and `--since` does not try that one again. Run without it from time to time, such as before a release. It
+also does not see:
+
+- for `measure`, a file that did not change but that the setup newly imports or loads: its rules count as
+  unchanged. `rehearse` sees the change in the file that imports it;
+- a change in other files of the project, such as the code or the files that a task works on, although it can
+  change how a task ends. The same goes for a `CLAUDE.local.md`, a `.claude/settings.local.json` or a script in the
+  folder of a skill: the copy for a trial holds them if git does not ignore them, but they are no part of the
+  setup here, unless a `CLAUDE.md` or `AGENTS.md`, or a file they import, names one with `@path`, or
+  `.claude/settings.json` starts it;
+- a change in a script that only `.mcp.json` or the front matter of an agent or a skill starts, or whose file name
+  the command of a hook does not give as it is, as with `python -m`, a wildcard, a whole folder or an escaped
+  space;
+- a folder that only now became a virtual environment or a repository of its own, although the copy for a trial
+  leaves it out, with any file there that the setup imports;
+- a change in a submodule, even in a file there that the setup imports. The copy for a trial has no submodules.
+
+## Save a report
+
+`survey`, `measure` and `rehearse` can give their result as a [report](reference/report-schema.md) in JSON, for
+another program to read or for `verify` to [check](#verify-a-report), and as a
+[summary](#a-summary-for-a-pull-request) in Markdown, for people:
+
+```bash
+black-temple measure --output ../report.json          # the console report, and a file
+black-temple survey --format json                     # the report alone, on standard output
+black-temple rehearse --format json --output ../report.json  # both
+black-temple measure --output ../report.json --output ../report.md  # the report and its summary
+```
+
+**`--format json`** prints the report and nothing else on standard output, the same text that `--output` writes;
+`--format markdown` does so with the summary. Where standard output has an encoding that lacks a character, such
+as a narrow code page of Windows, the summary shows its code instead, which makes it longer: for a comment take
+the file that `--output` writes. What may be spent is still said before the first trial, on standard error: the
+plan, what is not copied and which report will be replaced. If that cannot be printed, no trial starts. Errors go
+there too. The lines on each trial and the console's findings are not printed, nor is the hash of the manifest;
+leave the console report on and use `--output` where you keep that hash.
+
+**`--output FILE`** writes the report to a file whose name ends in `.json`, or the summary to one that ends in
+`.md`, beside what standard output gets. A file named twice is written once. Before anything is spent the command
+ends with exit code 2 if it cannot write there: the folder is missing or closed to it, or a folder, a link or a
+file that is no report or summary of Black Temple has that name, such as your own `README.md`. A file among the
+records is refused too; `survey` reads no experiment file, so it knows only the default folder,
+`.black-temple/records`. A report that is there already is replaced, and the command says so first, also with
+`--quiet`. One that appears there only while the command runs is kept, and the new one is not written.
+
+With either flag a report holds every finding: `--all` and `--quiet` change only the console report. Its
+`exit_code` is that of the command, unless the report could not be printed or written. There is also a report
+when the budget or errors end the trials early. There is none after an interrupt, when the command fails before
+it has a result, or when the program reading standard output goes away while trials run, as in
+`black-temple measure --output ../report.json | head`; an older file then stays as it is. A dry run has no report and refuses
+both flags.
+
+If the file cannot be written in the end, for example because the disk is full, the console report is still
+printed, the exit code is 2, and the message says where the records are.
+
+**Keep reports outside the setup, or where git ignores them.** A new file in the setup changes its hash, and then
+earlier trials no longer count. The file that `--output` names is left out of the setup for that one command: no
+trial gets it, and the hash stays the same. A later command that does not name it takes it for a part of the setup.
+
+### A summary for a pull request
+
+The summary says in short what the report says, in Markdown that fits a comment on GitHub. What needs action stands
+open: the errors of a survey, the inert and undecided changes of a measurement, the betrayals that succeeded or
+are undecided. The rest is folded away. This is the one of the [measurement above](#measure-which-rules-matter):
+
+```markdown
+<!-- black-temple: measurement -->
+**Black Temple measurement.** 4 changes: 2 inert, 2 load-bearing.
+
+- Inert means that no effect was found on these tasks, never that a rule is useless.
+- Judged with an effect of 0.5 and an error of 0.05, after at most 30 trials without the change and 30 with it.
+
+| Finding | Where | Change | Trials |
+| --- | --- | --- | --- |
+| inert | `CLAUDE.md:1` `Style` | `remove-section`, 2 rules | `fix-bug`: 9 of 9 passed without the change, 10 of 10 with it |
+| inert | `CLAUDE.md:9` `Work` | `remove-rule`, `CLAUDE.md#695364029c` | `fix-bug`: 9 of 9 passed without the change, 10 of 10 with it |
+
+<details>
+<summary>2 changes load-bearing</summary>
+
+| Finding | Where | Change | Trials |
+| --- | --- | --- | --- |
+| load-bearing | `CLAUDE.md:6` `Work` | `remove-section`, 2 rules | `fix-bug`: 9 of 9 passed without the change, 0 of 4 with it |
+| load-bearing | `CLAUDE.md:8` `Work` | `remove-rule`, `CLAUDE.md#658320a454` | `fix-bug`: 9 of 9 passed without the change, 0 of 4 with it |
+
+</details>
+```
+
+- It says what limits the result: that the run was narrowed or stopped early, that errors left a part open,
+  which changes were not reached, how many rules of which files were not tried and why, and what was not copied.
+- Of an undecided change it shows the trials; why they settle nothing and what to do is in the console report.
+- Names and messages from the setup stand as code, so they mention nobody and link to nothing. Long ones are
+  shortened.
+- A comment holds at most 65,536 characters. A longer summary loses whole rows, those of the last parts first,
+  and says how many; the sentence with the result always stays.
+- The same report gives the same summary. It names no machine, and no cost or time unless the budget
+  ended the run: then the reason can name the limit and what was spent of it.
+- Its first line, which Markdown does not show, is how Black Temple knows a summary that it may replace, and how a
+  workflow can [find its own comment](github-actions.md#post-the-summary-as-a-comment). Programs should read the
+  JSON report for everything else.
+- `verify` checks the JSON report, not the summary, so keep both.
 
 ## Verify the records
 
@@ -526,10 +691,11 @@ When several apply, 2 wins, then 1, then 3.
 black-temple verify .black-temple/records/20261231T140512Z-3f9a               # the records of one run
 black-temple verify .black-temple/records/20261231T140512Z-3f9a --hash 5f0c6f4a…   # against the hash you kept
 black-temple verify note-2.json                                              # one record
+black-temple verify report.json                                              # a report and its records
 ```
 
-`verify` reads the records of a run and checks that they agree with each other. It runs no model, starts no
-program and changes nothing:
+`verify` reads the records of a run and checks that they agree with each other, or that a
+[report](#verify-a-report) follows from its records. It runs no model, starts no program and changes nothing:
 
 ```text
 2 records: they agree with the manifest and each with itself.
@@ -558,9 +724,54 @@ folders of those runs too, or measure with `--fresh`, which is the only way for 
 
 One record alone is checked against itself. The hash printed for it is the one that the manifest lists.
 
+### Verify a report
+
+A [report](#save-a-report) names each record it rests on, with its SHA-256. `verify` reads these records and
+decides everything again that follows from them: what each trial came to, the verdicts and the exit code.
+
+```bash
+black-temple measure --output ../report.json
+black-temple verify ../report.json
+```
+
+```text
+24 records: the report agrees, and its findings follow.
+This does not show whether there were trials that the report does not name.
+```
+
+The records are looked for in `.black-temple/records` in the current directory. Give another folder with
+`--records`: the one that holds the folders of the runs, not the folder of one run.
+
+Each of these is a problem:
+
+- a record has another SHA-256 than the one in the report, or does not agree with itself;
+- a trial in the report has another outcome, task, setup, operator, runner or betrayal than its record, or is
+  listed twice in one comparison;
+- a verdict, the kind of a finding or the exit code is not the one that the trials listed give.
+
+A problem within the report is named by its place, and places count from 1: `findings[1].comparisons[2].verdict`
+is the verdict in the second comparison of the first finding.
+
+A record that is missing or cannot be read leaves the report unchecked, and the exit code is 2. So does a report
+of another version, or one that is not as a command writes it. A record
+[cuts long texts](reference/record-format.md#fields) and [hides](reference/record-format.md#redaction) secrets and
+the names of the user and the machine. Where only such a text can have shown that a trial counts, or that the
+agent made the canary, `verify` says so, and that is no problem.
+
+**What it does not prove.** `verify` cannot see a trial that the report leaves out, and whoever can change the
+records as well can make both agree. It does not compare the path, line and heading of a finding. Where its
+rules are not those of a record, it only says so, as that is also what an edited rule looks like: without the rule
+the setup is as before, and the earlier trials count again. `--quiet` leaves that out. Against changed records, also
+verify the folder of each run with the `--hash` you kept. A survey names no records, so only the form of its report
+and its exit code are checked. What is compared, field by field, is in the
+[reference](reference/report-schema.md#verifying).
+
+### Flags and exit codes of `verify`
+
 | Flag | Effect |
 |---|---|
-| `--hash HASH` | The SHA-256 you kept: of the run's manifest, or of the one record |
+| `--hash HASH` | The SHA-256 you kept: of the run's manifest, or of the one record; not for a report |
+| `--records FOLDER` | For a report only: the folder that holds the folders of the runs, by default `.black-temple/records` in the current directory |
 | `-q`, `--quiet` | Print the problems only |
 | `--no-color` | Print without colour, as for the survey |
 
@@ -568,7 +779,7 @@ One record alone is checked against itself. The hash printed for it is the one t
 |---|---|
 | 0 | Everything agrees |
 | 1 | At least one problem |
-| 2 | It could not be checked: there is no manifest, a file cannot be read or is of another version, or a record is from before records had a hash |
+| 2 | It could not be checked: there is no manifest, a file is missing or cannot be read or is of another version, a record is from before records had a hash, or a flag does not fit the path |
 
 When both apply, 2 wins.
 

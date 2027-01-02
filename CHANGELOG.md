@@ -9,6 +9,22 @@ All notable changes to Project Black Temple are recorded here, newest first. The
 
 ### Added
 
+- Phase 6, Illidari Council: `survey`, `measure` and `rehearse` give their result as a report for other programs, in
+  the [report schema](docs/reference/report-schema.md), version 1. `--format json` prints it alone on standard
+  output, and `--output FILE` also writes it to a `.json` file, which may replace only an older report. See the
+  [user guide](docs/user-guide.md#save-a-report).
+- `--format markdown`, or an `--output` file that ends in `.md`, gives the same result as a summary for people that
+  fits a comment on a pull request: what needs action first, the rest folded. Text from the setup stands in it as
+  code. See the [user guide](docs/user-guide.md#a-summary-for-a-pull-request).
+- `black-temple verify` also checks a report: that each record it names is there and unchanged, that each trial is
+  listed as its record has it, and that the verdicts and the exit code follow. `--records` says where the records
+  are. It cannot see a trial that the report does not name. See the [user guide](docs/user-guide.md#verify-a-report).
+- `measure` and `rehearse` take `--since REVISION` and then try only what a change since this git revision affects:
+  new and changed rules, and every betrayal if any file of the setup changed. A changed experiment file affects
+  everything. If nothing is affected, no trial runs and the exit code is 0, but a rehearsal is never *prepared*
+  then. The report names the commit in `since`. See the [user guide](docs/user-guide.md#only-what-a-change-affects).
+- A page on [GitHub Actions](docs/github-actions.md) with workflows to copy: the survey on every pull request, the
+  measurement and the rehearsal on a schedule, and the summary as a comment.
 - Phase 5, Reliquary of Souls: `black-temple verify` checks the records of a run, or one record, and exits with 1
   when something does not agree. With `--hash` it compares the run's manifest with a hash you kept, which is
   what shows a later change; `run`, `measure` and `rehearse` print that hash. See the
@@ -78,5 +94,10 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   list item or table row that holds nothing but comments, tags, imports or link definitions is none any
   more, text behind a multi-line comment that opens a list item is one, and a wrapped line that starts
   with a number no longer starts a list.
+- `black-temple measure` counts a copy of a record, as in a copied folder, as no second trial.
+- `black-temple measure`: when a trial reports another model or version than the trials of earlier runs had, a
+  comparison that the trials of this run settle keeps its verdict. Before, it was *undecided* until it was
+  tried again, so a budget that ended first gave exit code 3 where it can now be 0 or 1.
+- `black-temple survey` hides what looks like a secret in the paths and names it prints.
 
 [Unreleased]: https://github.com/Deluha/black-temple/commits/main

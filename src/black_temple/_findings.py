@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from black_temple._text import printable
+from black_temple._redact import Secrets
+from black_temple._text import count, printable
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
 ERROR = "error"
 """The files alone prove that something is broken."""
@@ -24,6 +25,9 @@ UNKNOWN_COMMAND = "unknown-command"
 UNROUTED_FILE = "unrouted-file"
 REPEATED_RULE = "repeated-rule"
 NOT_LOADED = "not-loaded"
+
+NO_ERRORS = "Nothing to act on."
+"""What to say of a setup without an error."""
 
 KINDS: Mapping[str, str] = MappingProxyType(
     {
@@ -68,6 +72,17 @@ def finding(kind: str, path: str, line: int, message: str) -> Finding:
     return Finding(kind, KINDS[kind], path, line, printable(message))
 
 
-def shorten(name: str) -> str:
+def shorten(name: str, most: int = _MAX_NAME) -> str:
     """Return a name taken from the setup, cut to a length that keeps a message readable."""
-    return name if len(name) <= _MAX_NAME else f"{name[: _MAX_NAME - 1]}…"
+    return name if len(name) <= most else f"{name[: most - 1]}…"
+
+
+def tally(files: int, rules: int, severities: Sequence[str]) -> str:
+    """Return how large a setup is, and how many findings of each severity it has."""
+    errors, notes = (count(severities.count(each), each) for each in (ERROR, NOTE))
+    return f"{count(files, 'file')}, {count(rules, 'rule')}: {errors}, {notes}."
+
+
+def shown(name: str) -> str:
+    """Return a name taken from the setup as a message shows it: without secrets, and shortened."""
+    return shorten(Secrets().hide(name))  # hidden first: a secret that was cut is not recognised

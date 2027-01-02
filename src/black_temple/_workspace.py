@@ -33,6 +33,13 @@ from black_temple._text import newlines
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 
+WHY_OMITTED = (
+    "Nested repositories, virtual environments, folders that tools fill, and links that are "
+    "absolute, lead out of the setup or cannot be made here are no part of a trial. If a task "
+    "needs them, put the files into the setup."
+)
+"""What to say of the paths that a ``Snapshot`` names as ``omitted``."""
+
 _PREFIX = "black-temple-"
 _CACHE = "__pycache__"
 _NUL = "\0"
@@ -228,7 +235,7 @@ class Snapshot:
         root = _real(root)
         _expect_outside(root)
         in_git = any((place / ".git").exists() for place in (root, *root.parents))
-        listed = _tracked(root) if in_git else _scan(root, closed=FOREIGN_MARKS)
+        listed = tracked(root) if in_git else _scan(root, closed=FOREIGN_MARKS)
         branch = _branch(root) if in_git else _DEFAULT_BRANCH
         with _temporary_folder() as copy:
             own, omitted = _own(root, listed, without)
@@ -327,12 +334,18 @@ def _with_line_ends(text: str, original: str) -> str:
 # Which files there are
 
 
-def _tracked(root: Path) -> list[str]:
-    """Return the files git tracks below the root, and the new ones it does not ignore."""
+def tracked(root: Path) -> list[str]:
+    """Return the files git tracks below the root, and the new ones it does not ignore.
+
+    One that was deleted but is still tracked is among them. A nested repository ends in a slash.
+
+    Raises:
+        WorkspaceError: Git is missing or fails, there is no such file, or a name is not UTF-8.
+    """
     # With the user's own settings, which may name more files to ignore. A monitor of the file
     # system is the one program that listing could start, and the repository chooses it.
     options = ("-z", "--cached", "--others", "--exclude-standard")
-    done = _git(root, "-c", "core.fsmonitor=false", "ls-files", *options)
+    done = run_git(root, "-c", "core.fsmonitor=false", "ls-files", *options)
     _expect_success(done, "list the files of the setup")
     paths = [path for path in done.stdout.split("\0") if path]
     if not paths:  # as in a folder that the repository around it ignores
@@ -664,22 +677,38 @@ def _commit(root: Path, branch: str) -> None:
         ),
     )
     for step in steps:
-        _expect_success(_git(root, *step, settings=_COPY_GIT), "prepare the working copy")
+        _expect_success(run_git(root, *step, settings=_COPY_GIT), "prepare the working copy")
 
 
 def _branch(root: Path) -> str:
     """Return the name of the current branch, or a usual one where no branch is checked out."""
     # Not --short, which gives heads/x where a tag has the name x as well.
-    done = _git(root, "symbolic-ref", "--quiet", "HEAD")
+    done = run_git(root, "symbolic-ref", "--quiet", "HEAD")
     return done.stdout.strip().removeprefix("refs/heads/") or _DEFAULT_BRANCH
 
 
-def _git(root: Path, *arguments: str, settings: Mapping[str, str] | None = None) -> Finished:
+def run_git(
+    root: Path,
+    *arguments: str,
+    purpose: str = "make the working copy",
+    settings: Mapping[str, str] | None = None,
+) -> Finished:
+    """Run git in a folder and return how it ended, which may be a failure.
+
+    Args:
+        root: The folder.
+        arguments: What follows ``git``.
+        purpose: What git is needed for, as an error says it.
+        settings: More variables of its environment.
+
+    Raises:
+        WorkspaceError: Git cannot be started, took too long or printed too much.
+    """
     env = {**minimal_environment(), "GIT_TERMINAL_PROMPT": "0", **(settings or {})}
     try:
         done = run_program(["git", *arguments], cwd=root, env=env, timeout=_GIT_TIMEOUT)
     except ProgramError as err:
-        message = f"git is needed to make the working copy. {err}"
+        message = f"git is needed to {purpose}. {err}"
         raise WorkspaceError(message) from err
     if done.timed_out or done.truncated:
         message = "git took too long or printed too much. Is the setup the folder you meant?"

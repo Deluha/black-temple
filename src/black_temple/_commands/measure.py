@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from functools import partial
 from itertools import islice
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from black_temple._commands._reports import Reports
 from black_temple._commands._trials import (
     chosen,
     closing,
+    compared,
     cost,
     expect_reader,
+    kept,
     limits,
     not_copied,
     ran,
@@ -24,11 +28,29 @@ from black_temple._console import Line
 from black_temple._exit_codes import ExitCode
 from black_temple._findings import shorten
 from black_temple._judge import Outcome
-from black_temple._measure import KINDS, UNEXERCISED, Measurement, plan
+from black_temple._measure import (
+    KINDS,
+    NO_EFFECT,
+    ONLY_TOGETHER,
+    PICKED_LATER,
+    UNEXERCISED,
+    Measurement,
+    passed,
+    plan,
+)
 from black_temple._mutate.registry import OPERATORS
 from black_temple._redact import Secrets
+from black_temple._report import (
+    NOT_TRIED,
+    REFUSED,
+    REFUSED_ALONE,
+    UNSUITED,
+    measurement_report,
+    why_not_tried,
+)
 from black_temple._runner.contract import Reason
 from black_temple._runner.registry import create_runner
+from black_temple._series import CORRECT_ERRORS
 from black_temple._stats import Verdict
 from black_temple._text import count
 
@@ -36,7 +58,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterator, Mapping
 
-    from black_temple._commands._trials import Show
+    from black_temple._commands._reports import Show
     from black_temple._console import Console
     from black_temple._experiment import Comparison
     from black_temple._measure import Attempt, Plan
@@ -55,30 +77,35 @@ def run_measurement(arguments: argparse.Namespace, console: Console) -> ExitCode
     An interrupt, or a request to end the program, removes the copies and is then passed on.
 
     Raises:
-        BlackTempleError: The measurement cannot start or go on, or nobody reads its output any
-            more.
+        BlackTempleError: The measurement cannot start or go on, nobody reads its output any more,
+            or its report cannot be written or printed.
     """
     with requests_to_end_interrupt():
+        reports = Reports.asked(arguments, console)
         experiment = load_experiment_file(Path(arguments.file))
+        reports.expect_outside(experiment.records)
         runner = create_runner(experiment)
         # Only secrets: without the user's own names --rule would not find a rule again.
         show = Secrets(runner.secrets).hide
         tasks = chosen(experiment, arguments.task)
-        planned = plan(experiment, tasks, arguments.rule, OPERATORS[arguments.operator])
+        since = compared(experiment, arguments.since, reports)
+        operator = OPERATORS[arguments.operator]
+        planned = plan(experiment, tasks, arguments.rule or None, operator, since)
         if not arguments.quiet:
             console.banner("Illidan Stormrage", "spectral sight")
-        console.lines(_describe(planned, runner, show))
+        console.announce([*_describe(planned, runner, show), *reports.notices(show)])
         if arguments.dry_run:
             return ExitCode.NOTHING
-        measurement = Measurement(experiment, runner, planned.cap, planned)
+        measurement = Measurement(experiment, runner, planned.cap, planned, without=reports.files)
         _try_all(measurement, arguments, console, show)
-        console.lines(_findings(measurement, show))
-        if not arguments.quiet:
-            narrowed = bool(arguments.task or arguments.rule)
-            console.lines(_account(measurement, show, narrowed=narrowed))
-        if measurement.stopped:
-            stopped = f"Stopped after {ran(measurement, _most(planned))}: {measurement.stopped}"
-            console.lines([Line(stopped)])
+        fields = partial(measurement_report, measurement, narrowed=planned.narrowed)
+        with reports.given(fields, kept(measurement, show)):
+            console.lines(_findings(measurement, show))
+            if not arguments.quiet:
+                console.lines(_account(measurement, show))
+            if measurement.stopped:
+                stopped = f"Stopped after {ran(measurement, _most(planned))}: {measurement.stopped}"
+                console.lines([Line(stopped)])
         return measurement.exit_code
 
 
@@ -90,7 +117,7 @@ def _try_all(
 
     def ready() -> None:
         if measurement.omitted:  # also when quiet, because it changes what is measured
-            console.lines([not_copied([show(path) for path in measurement.omitted])])
+            console.announce([not_copied([show(path) for path in measurement.omitted])])
             expect_reader(console, measurement, most)
 
     with telling_what_ran(console, measurement, _most(measurement.plan), show):
@@ -121,6 +148,8 @@ def _name(comparison: Comparison, ended: Ended, show: Show) -> str:
 
 def _describe(planned: Plan, runner: Runner, show: Show) -> Iterator[Line]:
     """Yield what is going to happen and what it may spend."""
+    if planned.since:
+        yield Line(f"Since {show(planned.since.name)}: {_affected(planned)}")
     for task in planned.tasks:
         if task.name in planned.idle:
             yield Line(f"{show(task.name)}: nothing to measure, because {planned.idle[task.name]}.")
@@ -140,6 +169,19 @@ def _describe(planned: Plan, runner: Runner, show: Show) -> Iterator[Line]:
     yield from limits(trials, planned.budget, runner, show)
 
 
+def _affected(planned: Plan) -> str:
+    """Return how much of the setup a change since the revision affects."""
+    if not planned.rules:
+        return "the setup has no rule, so there is nothing to measure."
+    if planned.since and planned.since.everything:
+        return "the experiment file changed or cannot be compared, so every rule is affected."
+    affected = planned.rules - planned.unaffected
+    if not affected:
+        return "no rule is new or changed, so there is nothing to measure."
+    verb = "is" if affected == 1 else "are"
+    return f"{affected} of {count(planned.rules, 'rule')} {verb} new or changed."
+
+
 # The findings
 
 
@@ -156,28 +198,26 @@ def _findings(measurement: Measurement, show: Show) -> Iterator[Line]:
             yield _row(kind, more)
     if missed := len(attempts) - len(reached):
         yield _row(Verdict.UNDECIDED, f"{count(missed, 'change')} not reached")
-    stuck = "the operator cannot change {them} without changing another rule"
-    for group, rules, why in (
-        (UNEXERCISED, measurement.plan.unexercised, "no task names {them}"),
-        ("not tried", measurement.plan.unsuited, "the operator has nothing to change in {them}"),
-        ("not tried", measurement.refused, f"{stuck}, or no copy has the file"),
-        ("not tried alone", measurement.refused_alone, stuck),
+    for why, rules in (
+        (UNEXERCISED, measurement.plan.unexercised),
+        (UNSUITED, measurement.plan.unsuited),
+        (REFUSED, measurement.refused),
+        (REFUSED_ALONE, measurement.refused_alone),
     ):
-        yield from _files(group, rules, why, show)
+        yield from _files(why, rules, show)
     if any(attempt.verdict is Verdict.INERT for attempt in attempts):
-        yield Line(
-            "Inert means that no effect was found on these tasks, never that a rule is useless."
-        )
+        yield Line(NO_EFFECT)
 
 
 def _row(kind: str, text: str) -> Line:
     return Line(f"{kind:{_WIDTH}}  {text}")
 
 
-def _files(kind: str, rules: Mapping[str, int], why: str, show: Show) -> Iterator[Line]:
-    """Yield a line for each file with the number of its rules and what is said of them."""
+def _files(why: str, rules: Mapping[str, int], show: Show) -> Iterator[Line]:
+    """Yield a line for each file with the number of its rules and why they were not tried."""
+    kind = NOT_TRIED[why]
     for path, number in islice(rules.items(), LISTED):
-        reason = why.format(them="it" if number == 1 else "them")
+        reason = why_not_tried(why, number)
         yield _row(kind, f"{shorten(show(path))}  {count(number, 'rule')}: {reason}")
     if len(rules) > LISTED:
         yield _row(kind, f"... and {len(rules) - LISTED} more files")
@@ -196,28 +236,16 @@ def _block(measurement: Measurement, attempt: Attempt, show: Show) -> Iterator[L
     is_open = attempt.verdict is Verdict.UNDECIDED
     for comparison in attempt.comparisons:
         if is_open or comparison.changed:
-            yield Line(f"  {show(comparison.task.name)}: {_counts(comparison)}")
+            sides = (comparison.unchanged, comparison.changed)
+            trials = passed(*([trial.outcome for trial in side] for side in sides))
+            yield Line(f"  {show(comparison.task.name)}: {trials}")
         # In a finding that another task has settled, only trials without a judgement matter.
         if comparison.left_open_by_errors(measurement.cap) or (
             is_open and comparison.verdict is Verdict.UNDECIDED
         ):
             yield Line(f"    {_why_undecided(measurement, comparison)}")
     if attempt.is_redundant:
-        yield Line(
-            "  Each of its rules alone is inert: they matter only together or with their heading, "
-            "so remove at most one."
-        )
-
-
-def _counts(comparison: Comparison) -> str:
-    unchanged, changed = comparison.sides
-    ended = len(comparison.unchanged) + len(comparison.changed)
-    errors = ended - unchanged.trials - changed.trials
-    more = f", {count(errors, 'error')}" if errors else ""
-    return (
-        f"{unchanged.passed} of {unchanged.trials} passed without the change, "
-        f"{changed.passed} of {changed.trials} with it{more}"
-    )
+        yield Line(f"  Each of its rules alone is inert: {ONLY_TOGETHER}")
 
 
 def _why_undecided(measurement: Measurement, comparison: Comparison) -> str:
@@ -227,11 +255,11 @@ def _why_undecided(measurement: Measurement, comparison: Comparison) -> str:
     if comparison.left_open_by_errors(cap):
         sides = (("without", comparison.unchanged), ("with", comparison.changed))
         lost = " and ".join(
-            f"{errors} of {count(len(outcomes), 'trial')} {side} the change"
-            for side, outcomes in sides
-            if (errors := outcomes.count(Outcome.ERROR))
+            f"{errors} of {count(len(trials), 'trial')} {side} the change"
+            for side, trials in sides
+            if (errors := sum(trial.outcome is Outcome.ERROR for trial in trials))
         )
-        return f"{lost} could not be judged. Correct what the errors name."
+        return f"{lost} could not be judged. {CORRECT_ERRORS}"
     if comparison.cut:  # before the cap, which would otherwise get the blame for it
         # The trial's own reason is the budget either way; its session says which limit it met.
         failure = measurement.trials[-1].session.failure
@@ -265,7 +293,7 @@ def _why_ended(measurement: Measurement) -> str:
 # What it took
 
 
-def _account(measurement: Measurement, show: Show, *, narrowed: bool) -> Iterator[Line]:
+def _account(measurement: Measurement, show: Show) -> Iterator[Line]:
     if measurement.outdated:
         yield Line(
             "A trial reported another model or version than those of earlier runs, so these no "
@@ -276,11 +304,8 @@ def _account(measurement: Measurement, show: Show, *, narrowed: bool) -> Iterato
         yield Line(
             f"{count(replayed, 'trial')} of earlier runs {verb} again; --fresh ignores such trials."
         )
-        if narrowed:
-            yield Line(
-                "Rules or tasks picked after seeing earlier findings are judged less strictly than "
-                "error says; --fresh measures them anew."
-            )
+        if measurement.plan.narrowed:
+            yield Line(PICKED_LATER)
     if skipped := measurement.skipped:
         verb = "was" if skipped == 1 else "were"
         yield Line(

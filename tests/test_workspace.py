@@ -38,6 +38,7 @@ def temporary(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monk
     home = str(tmp_path_factory.mktemp("home"))
     for name in ("HOME", "USERPROFILE", "XDG_CONFIG_HOME"):
         monkeypatch.setenv(name, home)
+    monkeypatch.delenv("GIT_CONFIG_GLOBAL", raising=False)
     folder = tmp_path_factory.mktemp("temp").resolve()
     monkeypatch.setattr(tempfile, "tempdir", str(folder))
     return folder

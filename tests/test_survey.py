@@ -487,6 +487,19 @@ def test_no_secret_of_the_settings_is_repeated(root: Path, write: Write) -> None
     assert SECRET not in repr(setup) + repr(findings)
 
 
+def test_no_message_repeats_a_part_of_a_secret(root: Path, write: Write) -> None:
+    # Each name is cut in the middle of the token, and half a token is no longer recognised.
+    name = f"{'a' * 79}/sk-{'hunter2' * 5}"
+    rule = "one two three four five six"
+    write({"CLAUDE.md": f"# H\n\n[x]({name}) [x](#{name})\n@{name}.md\n`{name}.md`\n\n- {rule}"})
+    write({".claude/rules/r.md": f"`npm run {name}` `make {name}` `python {name}.py`"})
+    write({"package.json": "{}", "Makefile": "", f"x/{name}/CLAUDE.md": rule})
+    write({".claude/settings.json": settings(f"sh x/{name}.sh").replace("Stop", name)})
+    messages = [f.message for f in survey(load_setup(root))]
+    assert len(messages) == 9
+    assert not [message for message in messages if "hunter2" in message]
+
+
 def test_the_survey_changes_nothing(root: Path, write: Write) -> None:
     write({"CLAUDE.md": "[x](b.md#y) `sh x/a.sh` `make a`", "b.md": "", "x/a.sh": "touch c.md"})
     write({".claude/settings.json": settings("sh x/a.sh")})

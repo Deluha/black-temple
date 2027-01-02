@@ -11,21 +11,23 @@ from black_temple._errors import BlackTempleError, ExperimentError
 from black_temple._findings import shorten
 from black_temple._judge import Outcome
 from black_temple._redact import Secrets
+from black_temple._since import compare
 from black_temple._text import count, dollars
+from black_temple._workspace import WHY_OMITTED
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Generator, Iterator, Sequence
     from types import FrameType
 
+    from black_temple._commands._reports import Reports, Show
     from black_temple._config import Budget, ExperimentFile
     from black_temple._console import Console
     from black_temple._record import Trial
     from black_temple._runner.contract import Runner
     from black_temple._series import Series
+    from black_temple._since import Since
     from black_temple._task import Task
     from black_temple._trial import Ended
-
-    Show = Callable[[str], str]
 
 _Yielded = TypeVar("_Yielded")
 
@@ -87,15 +89,8 @@ def telling_what_ran(console: Console, series: Series, planned: str, show: Show)
     except (KeyboardInterrupt, Exception) as err:
         interrupted = isinstance(err, KeyboardInterrupt)
         if interrupted or series.trials:
-            kept = ""
-            if series.recorded:  # the last trial has no record if it could not be written
-                verb = "is" if series.recorded == 1 else "are"
-                folder = show(str(series.folder))
-                kept = f" {count(series.recorded, 'record')} {verb} in {folder}."
-                if series.manifest_hash is not None:
-                    kept += f" Manifest hash: {series.manifest_hash}."
             what = "interrupted" if interrupted else "stopped"
-            console.error(f"{what} after {ran(series, planned)}.{kept}")
+            console.error(f"{what} after {ran(series, planned)}.{kept(series, show)}")
         raise
 
 
@@ -107,7 +102,7 @@ def expect_reader(console: Console, series: Series, most: int) -> None:
     if console.unread and len(series.trials) < most:
         message = (
             "nobody reads the output any more, so no further trial was started. "
-            "Send the output to a file to run them all."
+            "Send standard output to a file to run them all."
         )
         raise BlackTempleError(message)
 
@@ -117,6 +112,11 @@ def chosen(experiment: ExperimentFile, names: Sequence[str]) -> tuple[Task, ...]
     known = [task.name for task in experiment.tasks]
     expect_known(names, known, f"{experiment.path.name} has no task")
     return tuple(task for task in experiment.tasks if not names or task.name in names)
+
+
+def compared(experiment: ExperimentFile, revision: str | None, reports: Reports) -> Since | None:
+    """Return what ``--since`` compares the setup with, or None without the flag."""
+    return None if revision is None else compare(experiment, revision, without=reports.files)
 
 
 def expect_known(names: Sequence[str], known: Collection[str], problem: str) -> None:
@@ -135,6 +135,20 @@ def expect_known(names: Sequence[str], known: Collection[str], problem: str) -> 
 def ran(series: Series, planned: str) -> str:
     """Return how many trials ran of those ``planned``, a text such as ``4 trials``."""
     return f"{len(series.trials)} of {planned}"
+
+
+def kept(series: Series, show: Show) -> str:
+    """Return where the records are, as sentences to add to an error; nothing where there is none.
+
+    The last trial has no record if it could not be written.
+    """
+    if not series.recorded:
+        return ""
+    verb = "is" if series.recorded == 1 else "are"
+    text = f" {count(series.recorded, 'record')} {verb} in {show(str(series.folder))}."
+    if series.manifest_hash is not None:
+        text += f" Manifest hash: {series.manifest_hash}."
+    return text
 
 
 def limits(trials: str, budget: Budget, runner: Runner, show: Show) -> Iterator[Line]:
@@ -158,11 +172,7 @@ def not_copied(omitted: Sequence[str]) -> Line:
     # Made printable by the console; cut, because a name can be very long.
     named = ", ".join(shorten(path) for path in omitted[:_OMITTED])
     more = f" and {len(omitted) - _OMITTED} more" if len(omitted) > _OMITTED else ""
-    return Line(
-        f"Not copied: {named}{more}. Nested repositories, virtual environments, folders that tools "
-        "fill, and links that are absolute, lead out of the setup or cannot be made here are no "
-        "part of a trial. If a task needs them, put the files into the setup."
-    )
+    return Line(f"Not copied: {named}{more}. {WHY_OMITTED}")
 
 
 def report(ended: Ended, name: str) -> Iterator[Line]:

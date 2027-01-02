@@ -18,7 +18,8 @@ from black_temple._versions import EXPERIMENT_FORMAT_VERSION
 if TYPE_CHECKING:
     from black_temple._task import Task
 
-_RECORDS = ".black-temple/records"
+RECORDS = ".black-temple/records"
+"""Where the records go if the file does not say, relative to its folder."""
 _REFERENCE = "docs/reference/experiment-file.md"
 _POSITION = re.compile(r"\((at line \d+, column \d+|at end of document)\)$")
 
@@ -178,7 +179,7 @@ def _read_rehearse(table: Table) -> Rehearse:
 
 def _read_records(table: Table, folder: Path, root: Path) -> Path:
     # Asked for, not looked up with "in", so that the table knows the key when another is misspelt.
-    directory = table.path("directory") if table.optional_text("directory") else _RECORDS
+    directory = table.path("directory") if table.optional_text("directory") else RECORDS
     table.done()
     records = _resolved(table, "directory", folder / directory)
     if records == root:  # the records are left out of a copy, so nothing would be tried

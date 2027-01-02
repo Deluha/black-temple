@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from black_temple._output import OutputError, RunDirectory
+from black_temple._output import OutputError, RunDirectory, write_report
 
 STARTED = dt.datetime(2026, 12, 31, 15, 5, 12, tzinfo=dt.timezone(dt.timedelta(hours=1)))
 
@@ -146,3 +146,22 @@ def test_a_folder_without_its_gitignore_is_not_left_behind(
     assert not records.exists()
     RunDirectory.create(records, STARTED)
     assert (records / ".gitignore").is_file()
+
+
+def test_a_report_is_a_normal_new_file_and_leaves_no_other(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "plain").write_text("", encoding="utf-8")
+    monkeypatch.setattr(secrets, "token_hex", lambda _: "0")
+    report = tmp_path / "a.json"
+    for text in ("one\n", "two\n"):
+        write_report(report, text, lambda _: True, replace=True)
+        assert report.read_bytes() == text.encode()
+    assert report.stat().st_mode == (tmp_path / "plain").stat().st_mode
+    assert {path.name for path in tmp_path.iterdir()} == {"plain", "a.json"}
+    # Should the name of the unfinished file be taken, that file is somebody's.
+    (tmp_path / ".a.json.0.tmp").write_text("mine", encoding="utf-8")
+    with pytest.raises(OutputError, match=r"a\.json cannot be written"):
+        write_report(report, "three", lambda _: True, replace=True)
+    assert report.read_bytes() == b"two\n"
+    assert (tmp_path / ".a.json.0.tmp").read_text(encoding="utf-8") == "mine"

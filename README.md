@@ -4,7 +4,8 @@
 setup survives a betrayal, and back the answer with a record someone else can check.
 
 > **Status: in development.** Surveying a setup, running tasks against it, measuring its rules,
-> rehearsing betrayals and verifying the records they leave work; reports for a pipeline are planned.
+> rehearsing betrayals, saving a report or a summary for a pull request and verifying the records they
+> leave work.
 > The scope, the build order and each phase's status are in [`ROADMAP.md`](https://github.com/Deluha/black-temple/blob/main/ROADMAP.md).
 
 ## What it does
@@ -82,7 +83,12 @@ This covers only what --betrayal names: 2 of the 8 betrayals there are.
 ```
 
 `black-temple verify` checks the records of a run against each other and, with `--hash`, against the hash that
-the run printed.
+the run printed. It also checks that a
+[report](https://github.com/Deluha/black-temple/blob/main/docs/reference/report-schema.md) follows from the
+records it names; `survey`, `measure` and `rehearse` write one with `--output report.json`, or print it with
+`--format json`. With `--output report.md` or `--format markdown` they give a summary that fits a comment on a
+pull request, and `measure` and `rehearse` with `--since REVISION` try only what a change affects. Workflows to
+copy are in [GitHub Actions](https://github.com/Deluha/black-temple/blob/main/docs/github-actions.md).
 
 The commands, what they find and their exit codes are in the
 [user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).

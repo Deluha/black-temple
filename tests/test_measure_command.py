@@ -469,8 +469,9 @@ def test_a_finished_measurement_is_shown_again_without_a_trial(root: Path, capsy
 
 @pytest.mark.parametrize("narrower", [["--rule", PUSH], ["--task", "fix"]])
 def test_a_choice_made_after_a_look_is_said_to_be_judged_less_strictly(
-    capsys: Capture, narrower: list[str]
+    write: Write, capsys: Capture, narrower: list[str]
 ) -> None:
+    write({"black-temple.toml": FILE + SECOND_TASK, "docs/CLAUDE.md": "- One.\n"})
     said = (
         " of earlier runs count again; --fresh ignores such trials.\n"
         "Rules or tasks picked after seeing earlier findings are judged less strictly than error "
@@ -484,8 +485,9 @@ def test_a_choice_made_after_a_look_is_said_to_be_judged_less_strictly(
     fresh = output(capsys)
     main(["measure", *narrower, "--quiet"])
     quiet = output(capsys)
-    main(["measure"])
-    whole = output(capsys)
+    main(["measure", "--task", "fix", "--task", "docs"])
+    whole = output(capsys)  # all are named, so nothing was picked
+    assert "of earlier runs count again" in whole
     assert said in again
     for text in (first, fresh, quiet, whole):
         assert "less strictly" not in text
