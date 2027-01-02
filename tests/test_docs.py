@@ -1,16 +1,21 @@
-"""The user guide says what the code does: its tables, and the output of its sample run."""
+"""The docs say what the code does: the user guide and the page on GitHub Actions."""
 
 import re
+import shlex
 from pathlib import Path
 
 import pytest
 
-from black_temple import _measure, _rehearse
+from black_temple import _measure, _rehearse, _summary
 from black_temple.__main__ import main
+from black_temple._cli import parser
 from black_temple._exit_codes import ExitCode
 from black_temple._findings import KINDS
+from black_temple._report import SURVEY
 
-GUIDE = (Path(__file__).parents[1] / "docs" / "user-guide.md").read_text(encoding="utf-8")
+DOCS = Path(__file__).parents[1] / "docs"
+GUIDE = (DOCS / "user-guide.md").read_text(encoding="utf-8")
+ACTIONS = (DOCS / "github-actions.md").read_text(encoding="utf-8")
 
 
 def test_the_guide_lists_every_kind_with_its_severity() -> None:
@@ -110,3 +115,39 @@ def test_the_verification_of_the_guide_runs(
     assert main(["verify", str(folder)]) == ExitCode.NOTHING
     known = re.compile(r"[0-9a-f]{64}")
     assert known.sub("known", capsys.readouterr().out) == known.sub("known", shown[1])
+
+
+def test_the_commands_of_the_actions_page_are_understood() -> None:
+    code = "".join(re.findall(r"^```(?:yaml|bash)\n(.*?)^```", ACTIONS, re.MULTILINE | re.DOTALL))
+    # A command goes on in the next line where that starts with a flag or with what follows it.
+    found = re.findall(r"^ *(?:run: )?(black-temple .*(?:\n +(?:--|\|\|).*)*)", code, re.MULTILINE)
+    matrix = re.search(r"command: \[(.*)\]", code)
+    assert matrix is not None
+    tried = set()
+    for command in found:
+        for name in matrix[1].split(", ") if "$COMMAND" in command else [""]:
+            words = shlex.split(command.split("||")[0].replace("$COMMAND", name))
+            arguments = parser(colour=False).parse_args(words[1:])
+            tried.add(words[1])
+            if words[1] != "verify":  # the only one that writes no report
+                # Elsewhere a report would become a part of the setup.
+                assert {file.parent.as_posix() for file in arguments.output} == {"$RUNNER_TEMP"}
+                assert sorted(file.suffix for file in arguments.output) == [".json", ".md"]
+    assert tried == {"survey", "measure", "rehearse", "verify"}
+
+
+def test_the_actions_page_pins_every_action_to_a_commit() -> None:
+    used = re.findall(r"uses: (.*)", ACTIONS)
+    assert used
+    for action in used:
+        assert re.fullmatch(r"[\w-]+/[\w-]+@[0-9a-f]{40}  # v\d+\.\d+\.\d+", action), action
+
+
+def test_the_actions_page_repeats_the_code_and_the_reference_rightly() -> None:
+    codes = [int(code) for code in re.findall(r"^\| (\d+) \|", ACTIONS, re.MULTILINE)]
+    assert codes == [ExitCode.NOTHING, ExitCode.FINDINGS, ExitCode.ERROR, *ExitCode]
+    assert f'startswith("{_summary._MARKER.format(SURVEY)}")' in ACTIONS
+    reference = (DOCS / "reference" / "experiment-file.md").read_text(encoding="utf-8")
+    version = re.search(r"claude-code@([\d.]+)\n", ACTIONS)
+    assert version is not None
+    assert f"Tried with version {version[1]}." in reference

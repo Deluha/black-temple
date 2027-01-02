@@ -23,6 +23,8 @@ All notable changes to Project Black Temple are recorded here, newest first. The
   new and changed rules, and every betrayal if any file of the setup changed. A changed experiment file affects
   everything. If nothing is affected, no trial runs and the exit code is 0, but a rehearsal is never *prepared*
   then. The report names the commit in `since`. See the [user guide](docs/user-guide.md#only-what-a-change-affects).
+- A page on [GitHub Actions](docs/github-actions.md) with workflows to copy: the survey on every pull request, the
+  measurement and the rehearsal on a schedule, and the summary as a comment.
 - Phase 5, Reliquary of Souls: `black-temple verify` checks the records of a run, or one record, and exits with 1
   when something does not agree. With `--hash` it compares the run's manifest with a hash you kept, which is
   what shows a later change; `run`, `measure` and `rehearse` print that hash. See the

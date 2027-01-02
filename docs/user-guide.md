@@ -3,7 +3,7 @@
 ```{note}
 This guide grows with each phase of the roadmap. Surveying a setup, running tasks against it,
 measuring its rules, rehearsing betrayals, saving a report or a summary of each and verifying the records
-work today.
+work today. [GitHub Actions](github-actions.md) has workflows that do so on pull requests and on a schedule.
 ```
 
 ## Installation
@@ -576,7 +576,8 @@ full identifier of the commit in `since`.
 
 Git is only read: nothing in the repository changes, and nothing is fetched. A revision that git does not know
 ends the command with exit code 2 before any trial. In GitHub Actions `actions/checkout` fetches one commit only;
-give it `fetch-depth: 0`, so that the merge base is there.
+give it `fetch-depth: 0`, so that the merge base is there, as in this
+[example](github-actions.md#try-only-what-a-pull-request-changes).
 
 **It does not replace a full run.** Rules act together: a new rule can take the effect from one that did not
 change, and `--since` does not try that one again. Run without it from time to time, such as before a release. It
@@ -672,7 +673,8 @@ are undecided. The rest is folded away. This is the one of the [measurement abov
 - The same report gives the same summary. It names no machine, and no cost or time unless the budget
   ended the run: then the reason can name the limit and what was spent of it.
 - Its first line, which Markdown does not show, is how Black Temple knows a summary that it may replace, and how a
-  workflow can find its own comment. Programs should read the JSON report for everything else.
+  workflow can [find its own comment](github-actions.md#post-the-summary-as-a-comment). Programs should read the
+  JSON report for everything else.
 - `verify` checks the JSON report, not the summary, so keep both.
 
 ## Verify the records

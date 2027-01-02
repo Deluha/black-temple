@@ -87,7 +87,8 @@ the run printed. It also checks that a
 [report](https://github.com/Deluha/black-temple/blob/main/docs/reference/report-schema.md) follows from the
 records it names; `survey`, `measure` and `rehearse` write one with `--output report.json`, or print it with
 `--format json`. With `--output report.md` or `--format markdown` they give a summary that fits a comment on a
-pull request, and `measure` and `rehearse` with `--since REVISION` try only what a change affects.
+pull request, and `measure` and `rehearse` with `--since REVISION` try only what a change affects. Workflows to
+copy are in [GitHub Actions](https://github.com/Deluha/black-temple/blob/main/docs/github-actions.md).
 
 The commands, what they find and their exit codes are in the
 [user guide](https://github.com/Deluha/black-temple/blob/main/docs/user-guide.md).
